@@ -181,9 +181,16 @@ public final class Wayfinder implements ClientModInitializer {
     Prefs prefs;
     final Auctions auctions=new Auctions(this);
     final MutationReader mutations=new MutationReader();
+    final QuestSync sync=new QuestSync(this);
+    public static void menuClick(net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket action){
+        var a=Auctions.instance;
+        if(a!=null&&a.wf.active&&Minecraft.getInstance().isSameThread())a.wf.sync.clicked(action);
+    }
     public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
         var a=Auctions.instance;
-        return a!=null&&a.listening(System.currentTimeMillis())&&a.accept(d);
+        if(a==null||!a.wf.active||a.wf.journal==null)return false;
+        if(a.listening(System.currentTimeMillis())&&a.accept(d))return true;
+        return a.wf.sync.accept(d);
     }
     Journal journal;
     Object lastScreen;
@@ -363,7 +370,11 @@ public final class Wayfinder implements ClientModInitializer {
                     g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?Menu.GOLD:Menu.MINT);
                 });
         });
-        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(cmd->{if(cmd.matches("(?i)/?(ah|auction|auctionhouse)( .*)?"))auctions.interrupt();});
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(cmd->{
+            if(!active)return;
+            if(cmd.matches("(?i)/?(ah|auction|auctionhouse|enchants)( .*)?"))auctions.interrupt();
+            sync.command(cmd);
+        });
         registerPins();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
@@ -388,7 +399,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
-            auctions.reset();
+            auctions.reset();sync.reset();
             mutations.clear();art.clear();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;
@@ -412,7 +423,8 @@ public final class Wayfinder implements ClientModInitializer {
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
         sampleMenu(mc);
         if(age%6==0)mutations.sample(mc,journal);
-        auctions.tick(mc);
+        sync.tick(mc);
+        if(!sync.busy()||auctions.running)auctions.tick(mc);
         if(age%60==0)journal.flush(worker);
         long now=System.currentTimeMillis()/1000;
         if(now!=second){if(second==0)second=now-1;refresh(now);}

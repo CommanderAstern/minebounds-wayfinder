@@ -8,7 +8,7 @@ Wayfinder is an unofficial client-side Fabric mod for Minecraft Java 26.4.1. Pre
 2. Download the Wayfinder JAR from [Releases](https://github.com/CommanderAstern/minebounds-wayfinder/releases). Replace the previous Wayfinder JAR in the instance's Mods folder.
 3. Join MineBounds and press **M**. The [player guide](README.txt) covers controls, settings and limitations.
 
-The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. This 1.6.4 preview stores each block quest separately. Open **Modify → Upgrades** once per enchant. A tilde marks an estimate. Market icons use the active pack. Cards and packs without a known rarity use standard artwork. Automatic auction scanning starts paused. A full scan clears the current auction search.
+The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. This 1.6.5 preview stores each block quest separately. Open **Modify → Upgrades** once per enchant. A tilde marks an estimate. Market icons use the active pack. Cards and packs without a known rarity use standard artwork. Use **Enchants → Progress** to refresh learned quests. Automatic scans start paused. Filter public listings with **@seller**. Missing from two complete passes means the sale outcome is unknown. A full scan clears the current auction search.
 
 ## Preview features
 

@@ -926,6 +926,20 @@ final class Menu extends Screen {
         var quests=journal().data.quests;
         int a=x+5,W=w-10,t=body;
         int pos=prefs.num("questOffset",3,4),control=Math.min(161,W/2);
+        var sync=wf.sync;
+        var learned=quests.values().stream().filter(sync::ready).toList();
+        int third=W/3;
+        button(g,a,t,third-2,18,sync.automatic?"Auto ON":"Auto OFF",sync.automatic?TEAL:RAISED,MINT,sync::toggle);
+        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":"Check now",TEAL,MINT,()->{
+            if(sync.busy())sync.cancel();
+            else if(learned.isEmpty())sync.status="Use /enchants > enchant > Modify > Upgrades first";
+            else sync.start(learned.stream().min(Comparator.comparingLong(Journal.Quest::synced)).orElseThrow().name());
+        });
+        button(g,a+2*third,t,W-2*third,18,learned.size()+" / "+quests.size()+" learned",PANEL,FAINT,
+            ()->sync.status="Use /enchants > enchant > Modify > Upgrades once per session");
+        t+=21;
+        text(g,sync.status,a+4,t+1,MINT,W-8);
+        t+=13;
         switcher(g,a,t,W-control-3,18,"Upgrade HUD","mutationHud");
         button(g,a+W-control,t,control,18,"Offset  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
         t+=22;
@@ -946,16 +960,20 @@ final class Menu extends Screen {
             g.fill(a,t,a+W,t+step-3,PANEL);g.fill(a,t,a+2,t+step-3,color);
             var icon=UpgradeLayout.icons.get(q.name());if(icon!=null)sprite(g,icon,a+7,t+7,19);
             String cost=q.cost()>0?"    /    "+Book.fmt(q.cost())+" shards":"";
-            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span);
+            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span-(W>=375&&sync.ready(q)?68:0));
             String state=q.ready(prefs.reduction())?(q.local()==0?"Goal met":"Confirm in Upgrades"):Book.fmt(q.goal()-q.total(prefs.reduction()))+" left";
             text(g,q.count(prefs.reduction())+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
             g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total(prefs.reduction())/q.goal()),yBar+3,color);
             if(step>44)text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"   +   "+Book.fmt(q.local())+" local"+(prefs.reduction()>0?"  -"+prefs.reduction()+"%  =  "+Book.fmt(q.credit(prefs.reduction()))+" est.":"")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
+            if(W>=375&&sync.ready(q)){
+                int left=r-68;
+                button(g,left,t+3,65,15,"Sync",TEAL,MINT,()->sync.start(q.name()));
+            }
             button(g,r,t+3,side,16,W>=440?"Calculator":"Levels",TEAL,MINT,()->{
                 tab(7);choose(q.name());offset=Math.clamp(options.indexOf(q.name()),0,Math.max(0,options.size()-rows));
             });
-            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",RAISED,GOLD,()->journal().forget(q.name()));
+            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",RAISED,GOLD,()->{if(q.name().equals(sync.target))sync.cancel();sync.routes.remove(q.name());journal().forget(q.name());});
             t+=step;
         }
         if(paged){
@@ -965,7 +983,7 @@ final class Menu extends Screen {
         }else if(t+12<bottom){
             g.enableScissor(a,t,a+W,bottom);
             t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,TEXT)+5;
-            wrapped(g,"~ includes estimated local breaks. Reopen Upgrades to confirm credited blocks before upgrading.",a+5,t,W-12,FAINT);
+            wrapped(g,"~ includes local breaks. Auto checks learned quests after mining, at most once per enchant every 2 min.",a+5,t,W-12,FAINT);
             g.disableScissor();
         }
     }

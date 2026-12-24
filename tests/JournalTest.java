@@ -11,6 +11,18 @@ final class JournalTest {
         String quest="ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ\nᴘʀᴇꜱᴇᴛ 2\ue123ʟᴇᴠᴇʟ 86 / 100\n19,250\nɴᴇxᴛ ʟᴇᴠᴇʟ\n52.1%\n51.7% →\nshard bonus\nʀᴇǫᴜɪʀᴇᴅ ᴍᴜᴛᴀᴛɪᴏɴ ǫᴜᴇꜱᴛ\n699/700\nʙʟᴏᴄᴋꜱ ᴍɪɴᴇᴅ";
         j.observe("Mutation level 1/5\n1/1 slots",10);check(j.data.quests.isEmpty());
         j.observe(quest,20);check("51.7%  >  52.1%".equals(j.data.quests.get("Archaeologist").stats().get("Shard bonus")));check(j.data.quests.get("Archaeologist").cost()==19250&&j.data.quests.get("Archaeologist").progress()==699);
+        var select=new QuestSync.Button("icon","Archaeologist   Tier I   Click to select");
+        var modify=new QuestSync.Button("Modify","");
+        var viewButton=new QuestSync.Button("Upgrades","");
+        var route=java.util.List.of(select,modify,viewButton);
+        var tracked=j.data.quests.get("Archaeologist");
+        check(QuestSync.safe(route,tracked));
+        check(!QuestSync.safe(java.util.List.of(select,modify,new QuestSync.Button("Upgrade","")),tracked));
+        check(!QuestSync.safe(java.util.List.of(select,modify,modify),tracked));
+        check(QuestSync.unique(java.util.Map.of(1,modify,2,modify),modify)==null);
+        check(QuestSync.unique(java.util.Map.of(1,viewButton,2,modify),modify)==2);
+        check(!QuestSync.valid(new QuestSync.Route(route,85,700),tracked));
+        check(!QuestSync.valid(new QuestSync.Route(route,86,701),tracked));
         j.mined();j.mined();check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").local()==1&&j.toast.contains("confirm"));
         j.observe(quest.replace("699/700","700/700"),30);check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").ready());
         String other=quest.replace("ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ","Black Hole").replace("699/700","8/10").replace("86 / 100","50 / 100");
