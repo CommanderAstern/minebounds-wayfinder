@@ -24,7 +24,8 @@ try{
   }
  }
 }finally{$api.Dispose()}
-$cp="$game;$loader;$FabricApi;$build\deps\*;"
+$mixin=(Get-ChildItem "$Prism/libraries/net/fabricmc/sponge-mixin" -Recurse -Filter '*.jar'|Sort-Object LastWriteTime -Descending|Select-Object -First 1).FullName
+$cp="$mixin;$game;$loader;$FabricApi;$build\deps\*;"
 $ver=Get-Content -Raw "$Prism\meta\net.minecraft\26.4.1.json"|ConvertFrom-Json
 foreach($lib in $ver.libraries){
   $v=$lib.name.Split(':')
@@ -34,12 +35,12 @@ foreach($lib in $ver.libraries){
 }
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath $cp -d "$build\classes" (Get-ChildItem src/wayfinder/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Compile failed'}
-$jar="$build\Wayfinder-1.3.0.jar"
+$jar="$build\Wayfinder-1.4.1.jar"
 & "$bin\jar.exe" --create --file $jar -C "$build\classes" . -C res .
 if($LASTEXITCODE){throw 'JAR assembly failed'}
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath "$jar;$cp" -d "$build\tests" (Get-ChildItem tests/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Test compile failed'}
 & "$bin\java.exe" -Xmx256m -cp "$jar;$build\tests;$cp" wayfinder.Verify
 if($LASTEXITCODE){throw 'Tests failed'}
-Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.3.0.jar"
+Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.4.1.jar"
 Write-Output "Verified $jar"

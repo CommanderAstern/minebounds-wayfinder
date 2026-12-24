@@ -35,7 +35,7 @@ final class Prefs {
         if(list.isEmpty())throw new IllegalArgumentException();
         return List.copyOf(list);
     }
-    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")?"false":"true"));}
+    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")||k.equals("autoAuction")?"false":"true"));}
     int num(String k,int def,int max){
         try{return Math.clamp(Integer.parseInt(values.getProperty(k,""+def)),1,max);}
         catch(NumberFormatException ex){return def;}

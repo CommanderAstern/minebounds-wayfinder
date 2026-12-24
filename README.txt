@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.3.0   /   COMMUNITY TEST BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.4.1   /   COMMUNITY TEST BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,49 +8,68 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.3.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.4.1.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.3.0
+TOOLS IN 1.4.1
 
-M > Mines > Blocks lists the materials for that destination. Click a
+M > Map > Mines > Blocks lists the materials for that destination. Click a
 material to filter the mines. Three locations have no published list.
 Map motion and the mutation overlay can be disabled in Settings.
 
-M > Calc or /wf calc opens the enchant calculator. Search by effect,
+M > Enchants > Calculator or /wf calc opens the enchant calculator. Search by effect,
 adjust the starting and target levels and add upgrades to a build.
 Set a weight budget in Build. Mutations lets you plan slot use.
 Starting levels are reference values unless the selected block quest
 has a synced level or you have set an override. ~ indicates estimates.
-The build total excludes unlock costs. Planning never edits your gear.
+The build total excludes unlock costs. The Enchants list uses the
+site inventory artwork. Open an enchant's mutation inventory to sync
+its five options, costs, effects, slots and equipped markers. Session
+item icons are used when loaded, with themed item icons as a fallback.
+Gold marks equipped options. Click a card header to plan locally.
+Each saved reading describes the last preset seen for that enchant. Planning never edits your gear.
 
 Use /enchants and select your enchant, Modify, then Upgrades. If the
 dialog shows a Required Mutation Quest with Blocks Mined, Wayfinder
-syncs that quest. M > Track or /wf track shows the latest reading.
+syncs that quest. M > Enchants > Progress or /wf track shows the latest reading.
 Between syncs, ~ is an estimate from local breaks. Area effects, other
 activities and server filtering can affect credit. Reopen Upgrades to
 verify or sync a new goal. Upgrade manually. The HUD tracks one quest.
 
-Browse /ah normally. M > AH or /wf ah shows a local history of the
-pages viewed. Select an item and enter a maximum price per unit,
-then Watch. Matching public asks are flagged on a page you view.
+M > Market or /wf ah shows local asking prices. Scan all requests a
+single pass. Auto is off by default in the community build. Switch it
+on for repeated background scans in Exiles. This sends /ah, clears a
+saved search if shown and follows only the labeled Next Page control
+once per page, at least 1.8 seconds apart. A pass takes around 11
+minutes for 320 pages with normal latency. The next starts 10 minutes
+after completion. Use Stop or turn Auto off to cancel. Unread counts
+pages with no recognized asks. Wayfinder continues only when the next
+page control is identified. An unexpected page, missing control or timeout
+ends the pass. Auto retries from page one after 10 to 40 minutes.
+Scan all retries immediately. Opening /ah yourself takes priority. The scanner pauses
+for other menus. It never selects, buys, sells or removes listings.
+Server rules and availability can change. Use Auto only where allowed.
+Prices are observations at different times. Listings can shift between
+pages. The chart shows up to 60 recent asks, newest at right.
+Select an item and enter a maximum price per unit,
+then Watch. Matching public asks trigger a HUD alert.
 Off removes the watch. Average and low are asking prices per unit,
 grouped by displayed name, excluding the My Listings view. Different
 rolls can share a name. Prices are not verified sales. Listings with
 the same name, seller, quantity and price may merge when revisited.
 The history uses up to 3,000 sightings within seven days. Personal
 listings retain the last status actually displayed. Disappearance
-alone never counts as a sale or withdrawal. No automatic interaction.
+alone never counts as a sale or withdrawal.
 
 Quest, auction summaries and limits stay in config/wayfinder/journal-
-<player UUID>.json. The mod reads visible server dialog text locally.
+<player UUID>.json. Menu readings and mutation summaries are processed locally.
 It saves no raw dialogs, seller names or chat. Server UI changes can
 affect parsing. Requires no additional service or network connection.
 
 FIRST ROUTE
 
-Open Skulls, choose Nearest or search W25, then select Navigate. You can
+Open Map > Spawn, choose Nearest or search W25, then select Navigate. You can
 also type /wf skull W25. Scroll to zoom, drag to pan and press Fit to
 frame yourself and the selection. Click another dot to select it.
 The mint arrow shows you and your heading. The gold pin is your target.
@@ -59,7 +78,7 @@ The minimap pins distant targets to the edge.
 
 2.5D ATLAS
 
-Open the map with M. Skulls opens on Wardenfall. Click Expand (Full on
+Open the map with M. Spawn opens on Wardenfall. Click Expand (Full on
 small screens) for a larger map. World shows the entire public surface.
 Fit frames you and the selected pin or planned route. Scroll to zoom at
 the cursor, drag to pan, and click a pin to choose it. Back returns to
@@ -74,17 +93,16 @@ display resolution does not add new block measurements. Pins and routes
 are drawn over the terrain, including when a target is below a roof or
 in a cave. Check the target Y coordinate in game.
 
-Skulls lists all 30 Wardenfall Fossil Dragon Plushie locations. Use a
+Spawn lists all 30 Wardenfall Fossil Dragon Plushie locations. Use a
 loaded plushie normally to hide the local marker. If Auto next skull is
 on, using a tracked plushie selects the nearest remaining skull.
 This does not verify a server claim. Check /collectables in game.
 Use Mark found or Restore in the menu to correct a mark. Found pins are
-still searchable. Leads lists two previously confirmed locations and ten
-unverified terrain matches. A terrain pattern alone cannot confirm a find.
+still searchable. The only collectible markers are the 30 spawn plushies.
 
 ROUTES IN MINECRAFT
 
-Press M > Routes. Choose From and select any of the 38 mines, then
+Press M > Map > Routes. Choose From and select any of the 38 mines, then
 Set start. Use here starts at your current position. You can also pick
 a mine under Mines and click From here.
 
@@ -150,7 +168,6 @@ QUICK COMMANDS
 /wf skip             Skip the starting mine and continue
 /wf next             Nearest unmarked skull by horizontal distance
 /wf skull W25        Track a specific skull
-/wf lead A1          Track a collectible lead
 /wf mine A           Navigate to a mine
 /wf find Wardenfall  Search for a place
 /wf block Andesite   Find a matching location
@@ -165,15 +182,17 @@ LOCAL DATA AND PERFORMANCE
 The public map supplies a 1,624 by 1,420 surface grid.
 Learn terrain adds height samples from already loaded chunks to your
 local route graph, one chunk every three ticks at most. The map coverage
-toggle tints nearby sampled chunks when zoomed in. The base image stays
-the same. Collision checks use loaded game blocks on the client thread.
+toggle tints nearby sampled chunks when zoomed in. Inspect zooms into the selected area. At close range Wayfinder
+draws shaded tiles from learned 1x1 surface colors and heights with
+the public 2x2 grid as fallback. Tile generation runs in the background.
+No underground reconstruction is implied. The cache holds 32 tiles. Collision checks use loaded game blocks on the client thread.
 Large route searches and cache writes run on one background worker.
 A route can be incomplete even where coverage is shown.
 
 Settings and finds are local to the Minecraft instance. People using the
 same instance share these marks. No private recordings, tokens, inventory
 data, remote control or telemetry are included. To clear learned heights,
-close Minecraft and remove config/wayfinder/survey.gz. Disable Learn
+close Minecraft and remove config/wayfinder/survey.gz and surface-v2.gz. Disable Learn
 terrain to stop new sampling. Removing settings.properties also resets
 marks and preferences. Back up your files before resetting.
 

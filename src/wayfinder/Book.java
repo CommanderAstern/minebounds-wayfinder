@@ -8,7 +8,7 @@ import com.google.gson.Gson;
 final class Book {
     record Stat(String name,String[] values){String at(int level){return values[values.length==1?0:level-1];}}
     record Mutation(String name,int cost,String effect){}
-    record Enchant(String name,int tier,int weight,String description,int level,int unlock,boolean known,
+    record Enchant(String name,int icon,int tier,int weight,String description,int level,int unlock,boolean known,
                    int[] prices,boolean[] seen,List<Stat> stats,List<Mutation> mutations){
         int cost(int from,int to){return prices[to-1]-prices[from-1];}
     }

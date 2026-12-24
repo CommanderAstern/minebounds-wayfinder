@@ -9,6 +9,7 @@ class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
     public static void main(String[] args)throws Exception{
         JournalTest.run();
+        ExtrasTest.run();
         MarkerTest.main(args);
         var press=new net.minecraft.client.input.MouseButtonEvent(50,60,
           new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));
@@ -44,7 +45,7 @@ class Verify {
         Prefs reload=new Prefs(folder);
         check(reload.clocks(0).size()==5&&reload.on("done.W25")&&reload.num("rows",2,6)==4,"persistence");
         check(reload.on("nearby")&&!reload.on("done.W12"),"new player");
-        check(a.all.size()==391,"catalogue");
+        check(a.all.size()==379,"catalogue");
         for(int i=1;i<=30;i++)check(a.all.containsKey("W"+i),"skull");
         for(char c='A';c<='Z';c++)check(a.lookup("mine",""+c,spawn).getFirst().type().equals("Mine "+c),"mine "+c);
         Point s=new Point(.5,0,.5),t=new Point(6.5,0,.5);
@@ -82,7 +83,7 @@ class Verify {
             }
             check(in.read()==-1,"projection length");
         }
-        System.out.println("2.5D height alignment, orientation, all 391 destinations and flat mode passed.");
+        System.out.println("2.5D height alignment, orientation, all 379 destinations and flat mode passed.");
         Routes routes=new Routes(a);
         check(routes.mines.size()==38&&routes.camps.size()==272,"catalogue count");
         check(routes.camps.stream().map(Place::name).distinct().count()==89,"mob types");
@@ -130,13 +131,13 @@ class Verify {
             if(!foot.path().isEmpty())check(foot.path().getLast().dist(trip.to().p())<=16,"walk endpoint");
             if(!flight.stops().isEmpty())check(flight.stops().getLast()==a.nearestFlight(trip.to().p()),"landing");
         }
-        for(var p:a.all.values())if(List.of("mines","special","skull","lead").contains(p.layer())){
+        for(var p:a.all.values())if(List.of("mines","special","skull").contains(p.layer())){
             counts.merge(p.layer(),1,Integer::sum);
             long now=System.nanoTime();var route=g.route(spawn,p.p());
             ms.add((System.nanoTime()-now)/1000000);
             if(route.isEmpty()){
                 var flights=a.flights(spawn,p.p());
-                if(!p.layer().equals("lead"))check(flights.size()>1,"flight fallback "+p.name());
+                check(flights.size()>1,"flight fallback "+p.name());
                 for(int i=1;i<flights.size();i++)check(flights.get(i-1).flights().contains(flights.get(i).id()),"connection");
                 System.out.print(p.name()+" | ");continue;
             }
@@ -145,7 +146,7 @@ class Verify {
         }
         check(success.get("skull")==30,"all skulls");
         Collections.sort(ms);
-        System.out.println("Approximate "+rough);System.out.println("\nSurface routes from Wardenfall "+success+" out of "+counts+" median="+ms.get(40)+"ms p95="+ms.get(76)+"ms");
+        System.out.println("Approximate "+rough);System.out.println("\nSurface routes from Wardenfall "+success+" out of "+counts+" median="+ms.get(40)+"ms p95="+ms.get(ms.size()*95/100)+"ms");
         for(String f:List.of("timers.tsv","survey.gz","settings.properties"))Files.deleteIfExists(folder.resolve(f));Files.delete(folder);
     }
 }

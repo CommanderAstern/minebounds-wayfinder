@@ -1,0 +1,215 @@
+package wayfinder;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.*;
+import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
+import wayfinder.Atlas.Ground;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.zip.*;
+import java.io.*;
+import java.nio.file.*;
+
+final class DetailMap {
+    static final int SIDE=96,S=8,PX=SIDE*S;
+    final Path file;
+    final Map<Integer,int[]> chunks=new ConcurrentHashMap<>();
+    final LinkedHashMap<Key,Identifier> cache=new LinkedHashMap<>(32,.75f,true);
+    final ExecutorService painter=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"Wayfinder relief");t.setDaemon(true);t.setPriority(3);return t;});
+    volatile Ground base;
+    byte[] rgb;
+    int changes;
+    volatile long revision;
+    volatile long paintedRevision;
+    void refresh(){
+        if(revision==paintedRevision)return;
+        paintedRevision=revision;
+        var manager=Minecraft.getInstance().getTextureManager();
+        for(var id:cache.values())manager.release(id);
+        cache.clear();ready=null;
+    }
+    record Key(int x,int z,boolean tilted){}
+    record Result(Key key,int[] pixels){}
+    volatile Result ready;
+    volatile boolean busy;
+    DetailMap(Path folder){file=folder.resolve("surface-v2.gz");}
+    void load(Ground g){
+        if(g==null||base!=null)return;
+        try(var in=new GZIPInputStream(getClass().getResourceAsStream("/wf-tint.gz"))){
+            rgb=in.readNBytes(Ground.N*3);
+            if(rgb.length!=Ground.N*3)return;
+        }catch(IOException ex){return;}
+        if(Files.isRegularFile(file))try(var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(file))))){
+            if(in.readInt()!=0x57463231)throw new IOException();
+            int size=in.readInt();if(size<0||size>36134)throw new IOException();
+            for(int i=0;i<size;i++){
+                int key=in.readInt();int[] data=new int[256];for(int j=0;j<256;j++)data[j]=in.readInt();
+                if(key>=0&&key<36134)chunks.put(key,data);
+            }
+        }catch(IOException e){System.err.println("Wayfinder could not load all surface tiles");}
+        base=g;
+    }
+    void save()throws IOException{
+        if(changes==0)return;
+        Path tmp=file.resolveSibling("surface-v2.tmp");
+        try(var out=new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(tmp))))){
+            out.writeInt(0x57463231);out.writeInt(chunks.size());
+            for(var entry:chunks.entrySet()){out.writeInt(entry.getKey());for(int v:entry.getValue())out.writeInt(v);}
+        }
+        Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);changes=0;
+    }
+    void merge(int key,int[] tile){
+        if(base==null)return;
+        int start=(key%203)*8+(key/203)*8*Ground.W,matching=0;
+        for(int j=0;j<256;j++){
+            int i=start+(j%16)/2+(j/32)*Ground.W;
+            int h=(tile[j]>>>23)-65;
+            if(h>-64&&base.y(i)>-64&&Math.abs(h-base.y(i))<7)matching++;
+        }
+        if(matching>=92&&!Arrays.equals(chunks.get(key),tile)){chunks.put(key,tile);changes++;revision++;}
+    }
+    // 9 bits of height and RGB 7/8/8. Missing local samples use the registered public grid.
+    static int pack(int h,int color){return h<=-64||h>446?0:((h+65)<<23)|((color&0xfe0000)>>>1)|(color&65535);}
+    static int color(int v){return ((v&0x7f0000)<<1)|(v&65535);}
+    static int light(int c,int n){
+        return Math.min(255,(c>>16)*n/256)<<16|Math.min(255,((c>>8)&255)*n/256)<<8|Math.min(255,(c&255)*n/256);
+    }
+    static int blend(int c,int d,int pct){
+        int a=256-pct;
+        return (((c&0xff00ff)*a+(d&0xff00ff)*pct)>>>8&0xff00ff)|(((c&0xff00)*a+(d&0xff00)*pct)>>>8&0xff00);
+    }
+    static int hash(int x,int z){
+        int t=x*1597334677^z*381201581;t^=t>>>16;t*=0x45d9f3b;t^=t>>>16;return t&255;
+    }
+    int source(int x,int z){
+        x-=Ground.X;z-=Ground.Z;
+        if(x<0||z<0||x>=Ground.W*2||z>=Ground.H*2)return 0;
+        int i=x/2+z/2*Ground.W;
+        int[] tile=chunks.get((x>>4)+203*(z>>4));
+        int v=tile==null?0:tile[(x&15)+(z&15)*16];
+        int h=base.y(i);
+        if(h<=-64)return 0;
+        if(v!=0&&Math.abs((v>>>23)-65-h)<=20&&color(v)!=0)return v;
+        return pack(h,((rgb[i*3]&255)<<16)|((rgb[i*3+1]&255)<<8)|(rgb[i*3+2]&255));
+    }
+    int[] render(Key key){
+        int[] image=new int[PX*PX];
+        Arrays.fill(image,0xff101f30);
+        int u=key.x*SIDE,v=key.z*SIDE;
+        boolean tilt=key.tilted;
+        var view=Relief.view(tilt);
+        int x0=tilt?(int)(.8*u+v)-95:u-1,z0=tilt?(int)(-.6*(u+SIDE)+v*4/3.)-130:v-1;
+        int nx=tilt?SIDE*2+353:SIDE+2,nz=tilt?SIDE*2+465:SIDE+2;
+        int[] src=new int[nx*nz];
+        for(int j=0;j<nz;j++)for(int i=0;i<nx;i++){
+            int x=x0+i,z=z0+j;
+            if(tilt&&Math.abs(.8*x-.6*z-u-SIDE*.5)>SIDE*.5+10)continue;
+            src[i+j*nx]=source(x,z);
+        }
+        int[] heights=new int[src.length];
+        for(int i=0;i<src.length;i++){
+            if(src[i]==0){heights[i]=-65;continue;}
+            int x=x0+i%nx,z=z0+i/nx;
+            int y=(src[i]>>>23)-65;
+            if(tilt){
+                int ix=((x-Ground.X)>>1),iz=((z-Ground.Z)>>1);
+                y+=(int)view.surface(Ground.X+ix*2+1,Ground.Z+iz*2+1)-base.y(ix+iz*Ground.W);
+            }
+            heights[i]=y;
+        }
+        for(int j=1;j<nz-1;j++)for(int i=1;i<nx-1;i++){
+            int k=i+j*nx,x=x0+i,z=z0+j;
+            if(src[k]==0)continue;
+            int y=heights[k],south=y-heights[k+nx],east=y-heights[k+1];
+            double ax=tilt?.8*x-.6*z:x,az=tilt?.36*x+.48*z-.52*(y-96):z;
+            if(ax<u-1||ax>u+SIDE+1||az>v+SIDE||az+(tilt?.52*Math.max(0,Math.max(east,south)):0)<v-1)continue;
+            int c=color(src[k]),r=c>>16,g=c>>8&255,b=c&255;
+            int flag=base.flags((x-Ground.X)/2+(z-Ground.Z)/2*Ground.W);
+            boolean wet=(flag&4)!=0,lava=(flag&32)!=0,green=g>r*.96&&g>b*1.13;
+            int noise=hash(x,z);
+            if(wet)c=blend(0x11638c,0x40d9c7,(int)(60+32*Math.sin(z*.4+x*.34)+noise*.15));
+            else if(lava)c=blend(0xcb3c22,0xffc13d,noise*2/3);
+            else if(green)c=blend(c,blend(0x105749,0xa1d565,Math.min(255,g*5/4)),150);
+            else if(r>g*1.2&&g>b)c=blend(c,0xffab5d,39);
+            else c=blend(c,blend(0x1d2540,0xdbe9fa,g),91);
+            int west=heights[k-1]-y,north=heights[k-nx]-y;
+            int occlusion=Math.max(0,west)+Math.max(0,north)+Math.max(0,-south)+Math.max(0,-east);
+            int shade=0;
+            if(i>6&&j>6)for(int t=1;t<=6;t++)shade=Math.max(shade,heights[k-t-((t+1)/2)*nx]-y-t);
+            int brightness=Math.clamp(261+(noise-128)/(green?6:13)-Math.min(44,occlusion*7)-Math.min(55,shade*12)+Math.clamp(east+south,-2,3)*7,145,326);
+            c=light(c,brightness);
+            int dx=(int)Math.round((ax-u)*S),dy=(int)Math.round((az-v)*S);
+            for(int a=tilt?-5:0;a<(tilt?7:S);a++){
+                int xx=dx+a;if(xx<0||xx>=PX)continue;
+                double q=(a+.5)/S;
+                int start=tilt?(int)Math.round((q<0?-.8*q:.45*q)*S):0;
+                int stop=tilt?(int)Math.round((q<.2?.75+.45*q:1-.8*q)*S):S;
+                int depth=tilt?(int)Math.round(.52*S*Math.max(0,q<.2?south:east)):0;
+                for(int t=Math.max(-dy,start);t<Math.min(PX-dy,stop+depth);t++){
+                    int grain=hash(x*41+a,z*71+t);
+                    int tone;
+                    if(t<stop){
+                        tone=245+grain/(green?6:12);
+                        if(wet)tone=grain>238&&t==stop-2?338:254;
+                        else if(t==start&&west<0)tone+=36;
+                        else if(t==stop-1&&depth>0)tone+=24;
+                        if(green&&grain>215)tone+=35;
+                    }else{
+                        int gy=t-stop;
+                        tone=(q<.2?195:146)-Math.min(52,gy/2)+grain/10;
+                        if((gy&3)==3)tone-=19;
+                    }
+                    image[(dy+t)*PX+xx]=0xff000000|light(c,tone);
+                }
+            }
+        }
+        if(tilt)for(int i=PX+1;i<image.length-PX-1;i++){
+            if(image[i]!=0xff101f30)continue;
+            if(image[i-PX]!=0xff101f30&&image[i+PX]!=0xff101f30)image[i]=image[i-PX];
+            else if(i%PX!=0&&i%PX!=PX-1&&image[i-1]!=0xff101f30&&image[i+1]!=0xff101f30)image[i]=image[i-1];
+        }
+        return image;
+    }
+    static final class Tile extends TextureProvider2d {
+        final int[] pixels;
+        Tile(int[] p){pixels=p;}
+        @Override public TextureContents prepareState(ResourceManager manager,Identifier id){
+            NativeImage image=new NativeImage(PX,PX,false);
+            for(int i=0;i<pixels.length;i++)image.setPixel(i%PX,i/PX,pixels[i]);
+            return new TextureContents(image,new TextureMetadataSection(true,true,MipmapStrategy.AUTO,0));
+        }
+    }
+    void draw(Chart c,GuiGraphicsExtractor graphics){
+        if(base==null||c.zoom()<1.75||c.w()/c.zoom()>SIDE*5||c.h()/c.zoom()>SIDE*4)return;
+        int centerX=(int)Math.floor(c.cx()/SIDE),centerZ=(int)Math.floor(c.cz()/SIDE);
+        var manager=Minecraft.getInstance().getTextureManager();
+        Result result=ready;
+        if(result!=null){
+            ready=null;
+            var k=result.key;
+            Identifier id=Identifier.fromNamespaceAndPath("mb_wayfinder","surface/"+k.x+"_"+k.z+"_"+(k.tilted?1:0));
+            if(cache.size()>=32){var old=cache.pollFirstEntry();manager.release(old.getValue());}
+            manager.registerProvider(id,new Tile(result.pixels));cache.put(k,id);
+        }
+        Key missing=null;
+        double best=Double.POSITIVE_INFINITY;
+        for(int z=centerZ-3;z<=centerZ+3;z++)for(int x=centerX-3;x<=centerX+3;x++){
+            int a=x*SIDE,b=z*SIDE;
+            if(c.x(a+SIDE)<=c.left()||c.x(a)>=c.left()+c.w()||c.y(b+SIDE)<=c.top()||c.y(b)>=c.top()+c.h())continue;
+            Key k=new Key(x,z,c.view().tilted());var id=cache.get(k);
+            if(id!=null)c.layer(graphics,id,a,b,SIDE,SIDE);
+            else{
+                double d=Math.hypot(a+SIDE*.5-c.cx(),b+SIDE*.5-c.cz());
+                if(d<best){best=d;missing=k;}
+            }
+        }
+        if(missing!=null&&!busy&&ready==null){
+            var k=missing;busy=true;long rev=paintedRevision;
+            painter.execute(()->{try{var r=new Result(k,render(k));if(rev==paintedRevision)ready=r;}finally{busy=false;}});
+        }
+    }
+}

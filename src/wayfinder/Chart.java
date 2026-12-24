@@ -161,6 +161,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     void paint(GuiGraphicsExtractor g,Wayfinder wf,Place focus,List<Place> pins,boolean mini,Routes.Preview plan){
         g.enableScissor(left,top,left+w,top+h);
         background(g);
+        if(!mini)wf.survey.detail.draw(this,g);
         g.fill(left,top,left+w,top+h,mini?0x23091a2a:0x10091928);
         boolean motion=!mini&&wf.prefs.on("motion");
         if(motion&&view.tilted())Atmosphere.draw(g,this);

@@ -11,8 +11,54 @@ import wayfinder.Atlas.*;
 final class Menu extends Screen {
     static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
         MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
-    static final String[] TABS={"Skulls","Leads","Mines","Places","Alerts","Settings","Routes","Calc","Track","AH"};
-    static final int[] ORDER={0,1,2,6,3,7,8,9,4,5};
+    static final String[] TABS={"Spawn","","Mines","Places","Alerts","Settings","Routes","Calc","Track","AH"};
+    static final int[] ORDER={0,7,9,4,5},LAYERS={0,2,6,3};
+    static final String[] GROUPS={"Map","Enchants","Market","Alerts","Settings"};
+    static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
+    static final net.minecraft.resources.Identifier SHEET=Chart.texture("enchants");
+    boolean inMap(){return tab<=3||tab==6;}
+    void sprite(GuiGraphicsExtractor g,Book.Enchant e,int a,int b,int size){
+        int id=e.icon(),u=(int)Math.round(41.5+48.24*(id%11)),v=(int)Math.round(42+48.16*(id/11));
+        g.fill(a-1,b-1,a+size+1,b+size+1,e.tier()==1?0xff5eafa7:e.tier()==2?0xff8a77ce:0xffdca061);
+        g.blit(SHEET,a,b,a+size,b+size,u/593f,(u+40)/593f,v/368f,(v+40)/368f);
+    }
+    void item(GuiGraphicsExtractor g,String name,int x,int y){
+        var icon=icons.computeIfAbsent(name,k->net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(
+          net.minecraft.resources.Identifier.withDefaultNamespace(k)).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance());
+        g.item(icon,x,y);
+    }
+    void navigation(GuiGraphicsExtractor g){
+        for(int i=0;i<ORDER.length;i++){
+            int id=ORDER[i],a=x+5+(w-8)*i/5,b=x+5+(w-8)*(i+1)/5,t=y+23;
+            boolean active=id==tab||id==0&&inMap()||id==7&&tab==8;
+            boolean icon=b-a>font.width(GROUPS[i])+26;
+            button(g,a,t,b-a-2,19,icon?"":GROUPS[i],active?TEAL:PANEL,active?MINT:FAINT,()->{pickFrom=false;tab(id);});
+            if(icon){
+                int l=a+(b-a-font.width(GROUPS[i])-20)/2;
+                item(g,NAV[i],l,t+1);text(g,GROUPS[i],l+20,t+6,active?MINT:TEXT,b-l-22);
+            }
+            if(active)g.fill(a,t+18,b-2,t+19,MINT);
+        }
+        if(inMap()||tab==7||tab==8){
+            int n=inMap()?4:2;
+            for(int i=0;i<n;i++){
+                int id=inMap()?LAYERS[i]:7+i;
+                int l=x+5+(w-8)*i/n,r=x+5+(w-8)*(i+1)/n;
+                String label=inMap()?TABS[id]:i==0?"Calculator":"Progress";
+                button(g,l,y+45,r-l-2,15,label,id==tab?RAISED:BG,id==tab?GOLD:FAINT,()->{pickFrom=false;tab(id);});
+            }
+        }
+        if(tab==9){
+            var scan=wf.auctions;
+            int left=x+5,t=y+45;
+            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:FAINT,()->{scan.toggle();if(scan.enabled())onClose();});
+            button(g,left+74,t,66,16,scan.running||scan.manual?"Stop":"Scan all",PANEL,GOLD,()->{
+                if(scan.running||scan.manual){if(scan.enabled())scan.toggle();else scan.halt("Stopped");}
+                else{scan.start();onClose();}
+            });
+            text(g,scan.label(),left+147,t+4,scan.failed?GOLD:TEXT,w-160);
+        }
+    }
     final Wayfinder wf;
     final Prefs prefs;
     final List<Hit> buttons=new ArrayList<>();
@@ -90,11 +136,15 @@ final class Menu extends Screen {
         button(g,end-39,t+4,39,15,"World",0xe80b1d29,TEXT,this::worldView);
         end-=41;
         button(g,end-31,t+4,31,15,view().tilted()?"2.5D":"Flat",0xe80b1d29,GOLD,()->{prefs.toggle("relief");fit();});
+        if(wide>242&&selected!=null)button(g,r-92,b-20,51,16,"Inspect",0xea0b1d29,GOLD,()->{
+            manualCamera=true;cx=view().u(selected.p());cz=view().v(selected.p());zoom=Math.clamp(Math.min(wide,high)/58.,3.,7.);
+        });
         button(g,r-39,b-20,16,16,"-",0xea0b1d29,TEXT,()->zoom(1/1.5));
         button(g,r-21,b-20,17,16,"+",0xea0b1d29,MINT,()->zoom(1.5));
         if(high>115&&wide>200){
             String hint=tab==6&&pickFrom?"Select a starting mine":tab==6&&mobs?"Mapped camps":tab==6?"Route preview":tab==0?"Wardenfall":TABS[tab];
             if(expanded)hint+="  /  "+list.size()+" pins";
+            if(zoom>=1.75&&wide>=267)hint+="   /   Detail";
             int tw=font.width(hint);
             g.fill(l+5,b-19,l+tw+17,b-5,0xdb0b1c2b);
             g.fill(l+5,b-19,l+7,b-5,GOLD);
@@ -159,8 +209,9 @@ final class Menu extends Screen {
     Menu(Wayfinder wf,int tab){
         super(Component.literal("Wayfinder • MineBounds"));
         this.wf=wf;prefs=wf.prefs;this.tab=tab;
+        wf.survey.detail.refresh();
         if(tab==0&&wf.dest!=null){
-            tab=switch(wf.dest.layer()){case "skull"->0;case "lead"->1;case "mines","special"->2;default->3;};
+            tab=switch(wf.dest.layer()){case "skull"->0;case "mines","special"->2;default->3;};
             this.tab=tab;selected=wf.dest;
             if(Routes.mob(wf.dest)){this.tab=6;mobs=true;}
         }
@@ -168,8 +219,8 @@ final class Menu extends Screen {
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
         w=Math.min(1160,width-12);h=Math.min(670,height-12);x=(width-w)/2;y=(height-h)/2;
-        body=y+43+(w<500?17:0);bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
-        row=h>=248?25:17;rows=Math.max(1,(bottom-top()-39)/row);
+        body=y+(tab==4||tab==5?46:64);bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
+        row=h>=280?28:18;rows=Math.max(1,(bottom-top()-39)/row);
         if(expanded){
             if(tab==0&&query.isBlank())skullView();else fit();
             return;
@@ -191,7 +242,7 @@ final class Menu extends Screen {
         var items=new ArrayList<Place>();
         for(Place p:wf.atlas.all.values()){
             boolean show=switch(p.layer()){
-                case "skull"->tab==0;case "lead"->tab==1;case "mines","special"->tab==2;default->tab==3;};
+                case "skull"->tab==0;case "mines","special"->tab==2;default->tab==3;};
             if(!show)continue;
             if(letter&&!p.type().equalsIgnoreCase("Mine "+q))continue;
             if(!q.isEmpty()&&!Atlas.norm(p.label()+p.type()+p.role()+p.layer()+String.join(" ",p.blocks())).contains(q)&&
@@ -261,17 +312,17 @@ final class Menu extends Screen {
         text(g,"WAYFINDER",x+23,y+8,TEXT,70);
         long count=wf.skulls.stream().filter(wf::hidden).count();
         int center=x+w/2;
-        text(g,count+" / 30 skulls",center-36,y+6,GOLD,80);
-        g.fill(center-36,y+17,center+29,y+19,RAISED);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,GOLD);
+        if(inMap()){
+            text(g,count+" / 30 spawn",center-36,y+6,GOLD,80);
+            g.fill(center-36,y+17,center+29,y+19,RAISED);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,GOLD);
+        }else if(w>390){
+            String heading=tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":journal().data.loadouts.size()+" / 61 mutation sets read";
+            g.centeredText(font,heading,center,y+8,FAINT);
+        }
         if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",RAISED,GOLD,()->{wf.launch(wf.queued);onClose();});
         if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",RAISED,GOLD,wf::stop);
         button(g,x+w-22,y+4,17,15,"X",PANEL,TEXT,this::onClose);
-        for(int i=0;i<ORDER.length;i++){
-            int columns=w<500?5:10;
-            int id=ORDER[i],a=x+5+(w-8)*(i%columns)/columns,b=x+5+(w-8)*(i%columns+1)/columns,t=y+23+i/columns*17;
-            button(g,a,t,b-a-2,16,id==5&&w<540?"Setup":TABS[id],id==tab?TEAL:PANEL,id==tab?MINT:FAINT,()->{pickFrom=false;tab(id);});
-            if(id==tab)g.fill(a,t+15,b-2,t+16,MINT);
-        }
+        navigation(g);
         if(tab>=7)tools(g);else if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
         super.extractRenderState(g);
     }
@@ -289,11 +340,10 @@ final class Menu extends Screen {
             if(p==selected)g.fill(a,b,a+2,b+row-1,MINT);
             String label=(tab==2||tab==6)&&rail<155&&p.layer().equals("mines")?p.type().substring(5)+"  "+p.name():p.label(),dist=found?"Found":Math.round(me.dist(p.p()))+"m";
             if(tab==0)label="Skull "+p.name();
-            if(tab==1)label=p.name()+"  "+(p.type().equals("Unverified")?"?":"OK");
             int tw=font.width(dist);
             text(g,label,a+5,b+4,found?FAINT:TEXT,rail-15-tw);
             text(g,dist,a+rail-5-tw,b+4,p==selected?MINT:FAINT,tw);
-            if(row>=25)text(g,tab==0?"Fossil Dragon":tab==1?p.type():Routes.mob(p)?p.type()+"  /  "+(int)Math.floor(p.p().x())+"  "+(int)Math.floor(p.p().z()):tab==2&&!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),a+5,b+14,FAINT,rail-10);
+            if(row>=25)text(g,tab==0?"Fossil Dragon":Routes.mob(p)?p.type()+"  /  "+(int)Math.floor(p.p().x())+"  "+(int)Math.floor(p.p().z()):tab==2&&!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),a+5,b+14,FAINT,rail-10);
         }
         int page=bottom-16;
         button(g,a,page,19,16,"<",RAISED,TEXT,()->scroll(-rows));
@@ -308,17 +358,17 @@ final class Menu extends Screen {
         Place p=selected;
         boolean done=wf.hidden(p);
         String coords=p.p().coords();
-        if(tab==0||tab==1)coords=(int)Math.floor(p.p().x())+"  "+(int)p.p().y()+"  "+(int)Math.floor(p.p().z());
+        if(tab==0)coords=(int)Math.floor(p.p().x())+"  "+(int)p.p().y()+"  "+(int)Math.floor(p.p().z());
         int tw=font.width(coords);
         text(g,p.label(),l+1,bottom-39,TEXT,wide-tw-9);
         text(g,coords,l+wide-tw-1,bottom-39,MINT,tw);
         String sub=switch(tab){
             case 0 -> "Fossil Dragon  •  Wardenfall";
-            case 1 -> p.type()+"  •  "+p.role();
+            
             case 2 -> p.blocks().isEmpty()?p.type():String.join(", ",p.blocks());
             default -> p.type()+"  "+p.role();
         };
-        text(g,sub,l+1,bottom-29,tab==1?GOLD:FAINT,wide-2);
+        text(g,sub,l+1,bottom-29,FAINT,wide-2);
         int split=wide/2;
         if(tab==2){
             int part=wide/3;
@@ -327,7 +377,7 @@ final class Menu extends Screen {
             button(g,l+2*part,bottom-17,wide-part*2,17,"Navigate",MINT,BG,()->{wf.start(p);onClose();});
             return;
         }
-        if(tab<2)button(g,l,bottom-17,split-2,17,done?"Restore":"Mark found",RAISED,GOLD,()->{wf.mark(p);filter();});
+        if(tab==0)button(g,l,bottom-17,split-2,17,done?"Restore":"Mark found",RAISED,GOLD,()->{wf.mark(p);filter();});
         else button(g,l,bottom-17,split-2,17,"Via flight",RAISED,TEXT,()->{wf.via(p);onClose();});
         if(!done)button(g,l+split,bottom-17,wide-split,17,"Navigate",MINT,BG,()->{wf.start(p);onClose();});
     }
@@ -464,19 +514,25 @@ final class Menu extends Screen {
             Hit hit=new Hit(a,t,rail,row-1,()->choose(name));buttons.add(hit);
             g.fill(a,t,a+rail,t+row-1,selected?TEAL:hit.at(g.mouseX(),g.mouseY())?OVER:PANEL);
             if(selected)g.fill(a,t,a+2,t+row-1,MINT);
-            text(g,(marked?"*  ":"")+name,a+6,t+4,marked?GOLD:TEXT,rail-10);
+            int pad=6;
+            if(tab==7){
+                int side=row>=25?20:14;
+                sprite(g,book(name),a+5,t+(row-side)/2,side);pad=side+11;
+            }
+            text(g,(marked?"* ":"")+name,a+pad,t+4,marked?GOLD:TEXT,rail-pad-4);
             if(row>=25){
                 String sub;
                 if(tab==7){var e=book(name);sub="Tier "+e.tier()+"   /   "+e.weight()+" weight";}
                 else sub=groups.get(name).size()+" sightings"+(marked?"   /   Watching":"");
-                text(g,sub,a+6,t+14,FAINT,rail-10);
+                if(tab==7&&journal().data.loadouts.containsKey(name)&&rail>=193)sub+="   /   "+journal().data.loadouts.get(name).used()+" slots";
+                text(g,sub,a+pad,t+16,FAINT,rail-pad-5);
             }
         }
         button(g,a,bottom-16,22,16,"<",RAISED,TEXT,()->scroll(-rows));
         button(g,a+rail-22,bottom-16,22,16,">",RAISED,TEXT,()->scroll(rows));
         g.centeredText(font,options.isEmpty()?"0":(offset+1)+" / "+options.size(),a+rail/2,bottom-12,FAINT);
         if(choice.isEmpty()){
-            text(g,tab==9&&groups.isEmpty()?"Open /ah and browse a page to begin.":"No matches",l+5,body+6,GOLD,W-10);
+            text(g,tab==9&&groups.isEmpty()?"Select Scan all to collect prices.":"No matches",l+5,body+6,GOLD,W-10);
             if(tab==9)limitBox.setVisible(false);
             return;
         }
@@ -527,6 +583,15 @@ final class Menu extends Screen {
         for(var entry:Book.all)if(inBuild(entry.name())){
             weight+=entry.weight();sum+=plannedCost(entry);
         }
+        if(bottom-b>186){
+            g.fill(a,b,a+W,b+40,PANEL);
+            sprite(g,e,a+5,b+4,32);
+            text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,TEXT,W-49);
+            text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,FAINT,W-49);
+            var set=journal().data.loadouts.get(choice);
+            String extra=q!=null?"Quest  "+q.count()+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
+            text(g,extra,a+44,b+28,q==null?GOLD:MINT,W-49);b+=43;
+        }
         String[] names={"Levels","Mutations","Build"};
         for(int i=0;i<3;i++){
             int k=i;
@@ -541,7 +606,7 @@ final class Menu extends Screen {
             if(bottom-b>38){
                 int t=b;
                 g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
-                text(g,e.name()+"   /   Tier "+e.tier()+"   /   "+e.weight()+" weight",l,b,MINT,W-12);b+=14;
+                if(bottom-body<=186){text(g,e.name()+"   /   Tier "+e.tier()+"   /   "+e.weight()+" weight",l,b,MINT,W-12);b+=14;}
                 b=wrapped(g,e.description(),l,b,W-12,FAINT)+5;
                 for(var stat:e.stats()){
                     String s=stat.name()+"     "+stat.at(start)+(stat.values().length>1?"  >  "+stat.at(end):"");
@@ -553,26 +618,52 @@ final class Menu extends Screen {
                     }
                     b=wrapped(g,s,l,b,W-12,TEXT)+3;
                 }
-                text(g,"Unlock  "+(e.known()?"":"~")+Book.fmt(e.unlock())+"   /   ~ estimated",l,b,FAINT,W-10);b+=14;
+                b+=3;
+                item(g,"amethyst_shard",l,b);
+                text(g,"Unlock  "+(e.known()?"":"~")+Book.fmt(e.unlock())+" shards",l+20,b+4,GOLD,W-34);b+=21;
+                text(g,"To level 100    ~"+Book.fmt(e.cost(start,100))+" shards",l,b,FAINT,W-12);b+=15;
+                if(q!=null&&b>=t&&b+18<=bottom-20)button(g,a,b,W,17,"View block quest",TEAL,MINT,()->tab(8));if(q!=null)b+=20;
                 g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
             }
         }else if(section==1){
             int used=0;
-            for(var m:e.mutations())if(prefs.values.containsKey("mut."+choice+"."+m.name()))used+=m.cost();
-            text(g,"Slots   "+used+" / 5   •   Select to plan",l,b+1,used>5?GOLD:MINT,W-8);b+=14;
+            var set=journal().data.loadouts.get(choice);
+            int available=set==null?5:set.level();
+            for(var m:e.mutations())if(prefs.values.containsKey("mut."+choice+"."+m.name()))used+=trait(m).cost();
+            for(int i=0;i<5;i++){
+                int u=l+i*10;g.fill(u,b+3,u+8,b+11,i<used?(i>=available?0xfff08d70:MINT):i<available?OVER:0xff293142);
+                if(i>=available&&i>=used)g.fill(u+2,b+6,u+6,b+8,FAINT);
+            }
+            text(g,"Plan  "+used+"/5"+(set==null?"":"     Equipped  "+set.used()+"/"+available),l+55,b+3,used>available?GOLD:MINT,W-65);
+            b+=16;
+            if(bottom-b>118){
+                String hint=set==null?"Visit the mutation menu to sync your slots.":"Last read "+Journal.age(set.seen())+"   •   Gold marks equipped mutations";
+                text(g,hint,l,b,FAINT,W-12);b+=14;
+            }
             g.enableScissor(a,b,a+W,bottom-19);int startY=b;b-=detailPage*12;
+            int j=0;
             for(var m:e.mutations()){
+                var trait=trait(m);
                 String k="mut."+choice+"."+m.name();boolean checked=prefs.values.containsKey(k);
                 int t=b;
-                String title=(checked?"[+]  ":"[ ]  ")+m.name()+"    /    "+m.cost()+(m.cost()==1?" slot":" slots");
-                int height=Math.max(0,Math.min(17,bottom-19-t));
+                String title=m.name();
+                int height=Math.max(0,Math.min(22,bottom-19-t));
                 if(t>=startY&&height>=12){
                     var hit=new Hit(a,t,W,height,()->prefs.set(k,checked?null:"1"));buttons.add(hit);
                     g.fill(a,t,a+W,t+height,hit.at(g.mouseX(),g.mouseY())?OVER:checked?TEAL:RAISED);
-                    text(g,title,l,t+4,checked?MINT:TEXT,W-10);
                 }
-                else text(g,title,l,t+3,MINT,W-10);
-                b=wrapped(g,m.effect(),l,b+20,W-12,FAINT)+6;
+                if(trait.equipped())g.fill(a,t,a+2,t+22,GOLD);
+                var icon=wf.mutations.artwork.get(choice+"/"+title);
+                if(icon!=null)g.item(icon,a+5,t+3);
+                else item(g,mutationIcon(m,j),a+5,t+3);
+                int right=a+W-7;
+                for(int i=0;i<trait.cost();i++){
+                    int u=right-i*9;
+                    g.fill(u-7,t+7,u,t+14,checked?MINT:0xffbd9df6);g.fill(u-6,t+8,u-3,t+10,TEXT);
+                }
+                String suffix=(checked?"  +":"")+(trait.equipped()&&W>=204?"   Equipped":"");
+                text(g,title+suffix,a+26,t+7,trait.equipped()?GOLD:checked?MINT:TEXT,W-37-trait.cost()*9);
+                b=wrapped(g,trait.cost()+(trait.cost()==1?" slot   ":" slots   ")+trait.effect(),a+7,b+26,W-14,FAINT)+6;j++;
             }
             g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+30)/12);
         }else{
@@ -580,12 +671,28 @@ final class Menu extends Screen {
             button(g,a+W-68,b,68,16,"Cap "+budget,RAISED,GOLD,()->prefs.set("budget",budget==130?140:budget==140?150:130));b+=21;
             text(g,"~"+Book.fmt(sum)+" shards • upgrades",l,b,GOLD,W-10);b+=15;
             g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
-            for(var z:Book.all)if(inBuild(z.name()))b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l,b,W-12,TEXT)+4;
+            for(var z:Book.all)if(inBuild(z.name())){
+                sprite(g,z,l,b+1,16);b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l+23,b+5,W-36,TEXT)+6;
+            }
             if(weight==0)wrapped(g,"Select an enchant and add it to your plan.",l,b,W-12,FAINT);
             g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
         }
         if(section==0&&bottom-body<=114)detailMax=0;
         pageBar(g,a,W,added?"Remove from build":"Add to build",()->prefs.set("plan."+choice,added?null:"1"));
+    }
+    MutationReader.Trait trait(Book.Mutation m){
+        var set=journal().data.loadouts.get(choice);
+        if(set!=null&&set.traits().containsKey(m.name()))return set.traits().get(m.name());
+        return new MutationReader.Trait(m.cost(),m.effect(),false);
+    }
+    String mutationIcon(Book.Mutation m,int index){
+        String name=m.name().toLowerCase(Locale.ROOT);
+        if(name.contains("enrich"))return "amethyst_shard";
+        if(name.contains("fortun"))return "emerald";
+        if(name.contains("echo"))return "echo_shard";
+        if(name.contains("crystal"))return "end_crystal";
+        if(name.contains("charm"))return "totem_of_undying";
+        return switch(index){case 0->"gold_nugget";case 1->"prismarine_crystals";case 2->"blaze_powder";case 3->"ender_eye";default->"nether_star";};
     }
     int detailMax;
     void pageBar(GuiGraphicsExtractor g,int a,int W,String label,Runnable run){
@@ -600,8 +707,9 @@ final class Menu extends Screen {
         switcher(g,a,t,W,18,"Mutation progress overlay","mutationHud");t+=22;
         if(q!=null){
             g.fill(a,t,a+W,t+42,PANEL);
-            text(g,q.name()+"   /   Level "+q.level()+" > "+(q.level()+1)+(q.cost()>0?"   /   "+Book.fmt(q.cost())+" shards":""),a+7,t+5,MINT,W-12);
-            text(g,q.count()+" blocks    •    "+(q.ready()?(q.local()==0?"Block goal met":"Check goal in Upgrades"):(q.goal()-q.total())+" left"),a+7,t+18,TEXT,W-14);
+            sprite(g,book(q.name()),a+6,t+5,21);
+            text(g,q.name()+"   /   Level "+q.level()+" > "+(q.level()+1)+(q.cost()>0?"   /   "+Book.fmt(q.cost())+" shards":""),a+33,t+5,MINT,W-38);
+            text(g,q.count()+" blocks    •    "+(q.ready()?(q.local()==0?"Block goal met":"Check goal in Upgrades"):(q.goal()-q.total())+" left"),a+33,t+18,TEXT,W-38);
             g.fill(a+7,t+32,a+W-7,t+35,RAISED);g.fill(a+7,t+32,a+7+(int)((W-14)*(double)q.total()/q.goal()),t+35,GOLD);
             t+=47;
             text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"    +    "+q.local()+" local breaks",a+5,t,FAINT,W-12);t+=14;
@@ -624,8 +732,21 @@ final class Menu extends Screen {
         String summary=stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
         g.fill(a,b,a+W,b+30,PANEL);text(g,choice+"    •    7 days",a+5,b+4,MINT,W-10);
         text(g,summary,a+5,b+17,GOLD,W-10);b+=34;
+        if(bottom-b>154&&stats.getCount()>1){
+            var recent=offers.stream().filter(o->!o.own()).limit(60).toList();
+            double max=stats.getMax(),min=stats.getMin();
+            g.fill(a,b,a+W,b+41,PANEL);
+            for(int i=0;i<recent.size();i++){
+                var r=recent.get(recent.size()-i-1);int width=W-12;
+                int u=a+6+i*width/recent.size(),v=a+6+(i+1)*width/recent.size();
+                int ht=max==min?15:(int)Math.round(25*(r.unit()-min)/(max-min))+5;
+                g.fill(u,b+36-ht,Math.max(u+1,v-1),b+36,r.unit()<=stats.getAverage()?MINT:GOLD);
+            }
+            b+=45;
+            text(g,"Recent asks   •   Latest on right   /   High "+Book.price(max),a+5,b,FAINT,W-10);b+=14;
+        }
         if(bottom-b>96){
-            text(g,"Per item   /   Seen on pages you open   /   Your listings excluded from averages",a+5,b,FAINT,W-10);b+=15;
+            text(g,"Per item   /   Public asks only   /   Auto scans clear the AH search",a+5,b,FAINT,W-10);b+=15;
         }
         int end=bottom-35;
         g.enableScissor(a,b,a+W,end);

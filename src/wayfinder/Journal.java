@@ -17,6 +17,7 @@ final class Journal {
     }
     static class Data {
         Quest quest;
+        Map<String,MutationReader.Loadout> loadouts=new TreeMap<>();
         Map<String,String> stats=new TreeMap<>();
         List<Offer> history=new ArrayList<>();
         Map<String,Double> limits=new TreeMap<>();
@@ -40,7 +41,7 @@ final class Journal {
     void flush(java.util.concurrent.Executor worker){
         if(!dirty||file==null||!issue.isEmpty())return;
         dirty=false;
-        var copy=new Data();copy.quest=data.quest;copy.stats=Map.copyOf(data.stats);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
+        var copy=new Data();copy.quest=data.quest;copy.loadouts=Map.copyOf(data.loadouts);copy.stats=Map.copyOf(data.stats);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
         worker.execute(()->{
             try{
                 Path tmp=file.resolveSibling(file.getFileName()+".tmp");
@@ -62,7 +63,8 @@ final class Journal {
     }
     static final Pattern COUNT=Pattern.compile("([\\d,]+)\\s*/\\s*([\\d,]+)");
     static final Pattern LEVEL=Pattern.compile("(?i)level\\s+(\\d+)\\s*/\\s*100");
-    static final Pattern STACK=Pattern.compile("(.+?)\\s+[x×](\\d+)$");
+    static final Pattern STACK=Pattern.compile("(.+?)\\s+[x×X](\\d[\\d,]{0,8})$");
+    static final Pattern SELLER=Pattern.compile("(?i)^by\\s+(.{1,64}?)\\s+[-–—•·]\\s*.+$");
     static final Pattern AMOUNT=Pattern.compile("[0-9][0-9,]{0,17}");
     static long number(String s){return Long.parseLong(s.replace(",",""));}
     static Quest quest(List<String> f,long now){
@@ -93,13 +95,14 @@ final class Journal {
         for(int i=2;i<f.size();i++){
             String detail=f.get(i),price=f.get(i-2),name=f.get(i-1);
             String status=detail.toLowerCase(Locale.ROOT);
-            if(!AMOUNT.matcher(price).matches()||name.length()>96||name.contains("[minebounds:"))continue;
-            if(!own&&(!detail.startsWith("by ")||!detail.contains(" - ")))continue;
+            if(!AMOUNT.matcher(price).matches()||name.isBlank()||name.length()>96||name.contains("[minebounds:"))continue;
+            var sellerLine=SELLER.matcher(detail);
+            if(!own&&!sellerLine.matches())continue;
             if(own&&!status.matches("^(listed|sold|expired|removed|cancelled|canceled)\\b.*"))continue;
             String state=own?status.split(" ")[0]:"seen";
-            int seller=own?0:detail.substring(0,detail.indexOf(" - ")).hashCode();
+            int seller=own?0:("by "+sellerLine.group(1).strip()).hashCode();
             var stack=STACK.matcher(name);int qty=1;
-            if(stack.matches()){qty=Integer.parseInt(stack.group(2));name=stack.group(1);}
+            if(stack.matches()){qty=Math.toIntExact(number(stack.group(2)));name=stack.group(1);}
             if(qty<=0||number(price)<=0)continue;
             int ordinal=repeated.merge(name+"|"+price+"|"+qty+"|"+seller,1,Integer::sum);
             result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now));
@@ -126,7 +129,9 @@ final class Journal {
             banner=next.name()+"  •  "+next.count()+" blocks  /  Synced";
             notify(next.name()+(next.ready()?" • Block goal met":" • "+next.count()+" blocks"));
         }
-        var offers=offers(f,now);
+        recordOffers(offers(f,now),now);
+    }
+    void recordOffers(List<Offer> offers,long now){
         if(offers.isEmpty())return;
         var seen=new LinkedHashMap<String,Offer>();
         for(var old:data.history)if(now-old.seen<604800)seen.put(old.key(),old);
@@ -140,7 +145,7 @@ final class Journal {
             }
         }
         bargain=match!=null;
-        banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > AH for history":"AH  •  "+match.name+"   "+price(match.unit())+" each   /   Under watch limit";
+        banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > Market for history":"AH  •  "+match.name+"   "+price(match.unit())+" each   /   Under watch limit";
         if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");
         var all=new ArrayList<>(seen.values());data.history=new ArrayList<>(all.subList(Math.max(0,all.size()-3000),all.size()));dirty=true;
     }

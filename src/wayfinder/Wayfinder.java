@@ -81,7 +81,7 @@ public final class Wayfinder implements ClientModInitializer {
             lastHide=System.nanoTime();
             boolean follow=chosen==dest&&prefs.on("advance");
             mark(chosen);
-            tell(chosen.name()+" hidden locally. Restore in Skulls.");
+            tell(chosen.name()+" hidden locally. Restore in Map > Spawn.");
             if(follow)nearest();
         }
     }
@@ -184,6 +184,12 @@ public final class Wayfinder implements ClientModInitializer {
     final Plushies plushies=new Plushies();
     final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Wayfinder map");t.setDaemon(true);return t;});
     Prefs prefs;
+    final Auctions auctions=new Auctions(this);
+    final MutationReader mutations=new MutationReader();
+    public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
+        var a=Auctions.instance;
+        return a!=null&&a.waiting&&a.accept(d);
+    }
     Journal journal;
     Object lastScreen;
     void sampleMenu(Minecraft mc){
@@ -194,6 +200,7 @@ public final class Wayfinder implements ClientModInitializer {
             try{
                 var raw=String.join("\n",DialogText.read(d));
                 journal.observe(raw,System.currentTimeMillis()/1000);
+                mutations.dialog(d,journal);
             }catch(ReflectiveOperationException|RuntimeException ex){prefs.issue="Could not read this server menu";}
         }
     }
@@ -282,9 +289,9 @@ public final class Wayfinder implements ClientModInitializer {
             case "stop" -> {stop();tell("Route cleared.");}
             case "next" -> nearest();
             case "via" -> {if(dest==null)tell("Choose a destination first.");else {var next=queued;via(finish!=null?finish:dest);queued=next;}}
-            case "skull","lead" -> {
-                var p=atlas.all.get((kind.equals("lead")?"lead-":"")+q.strip().toUpperCase(Locale.ROOT));
-                if(p==null||!p.layer().equals(kind))tell("Unknown pin. Try /wf skull W25 or /wf lead A1.");
+            case "skull" -> {
+                var p=atlas.all.get(q.strip().toUpperCase(Locale.ROOT));
+                if(p==null||!p.layer().equals(kind))tell("Unknown pin. Try /wf skull W25.");
                 else start(p);
             }
             default -> {
@@ -305,7 +312,7 @@ public final class Wayfinder implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
             var root=literal("wf").executes(c->command("menu",""));
             for(String k:List.of("stop","alerts","next","via","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
-            for(String k:List.of("route","skull","lead","mine","find","block","mob","flight"))
+            for(String k:List.of("route","skull","mine","find","block","mob","flight"))
                 root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
             dispatcher.register(root);
         });
@@ -322,6 +329,7 @@ public final class Wayfinder implements ClientModInitializer {
                     g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?Menu.GOLD:Menu.MINT);
                 });
         });
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(cmd->{if(cmd.matches("(?i)/?(ah|auction|auctionhouse)( .*)?"))auctions.interrupt();});
         registerPins();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
@@ -346,6 +354,10 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
+            auctions.reset();
+            mutations.clear();
+            if(journal!=null&&!worker.isShutdown())journal.flush(worker);
+            journal=null;
             lastScreen=null;
             cancelPreview();stop();world=mc.level;active=false;pending=-1;until=0;second=0;held=false;
             if(!worker.isShutdown())worker.execute(survey::flush);
@@ -363,6 +375,8 @@ public final class Wayfinder implements ClientModInitializer {
         age++;
         if(journal==null)journal=new Journal(prefs.folder.resolve("journal-"+mc.player.getUUID()+".json"));
         sampleMenu(mc);
+        if(age%6==0)mutations.sample(mc,journal);
+        auctions.tick(mc);
         if(age%60==0)journal.flush(worker);
         long now=System.currentTimeMillis()/1000;
         if(now!=second){if(second==0)second=now-1;refresh(now);}

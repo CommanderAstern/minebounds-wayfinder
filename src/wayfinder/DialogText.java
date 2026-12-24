@@ -5,10 +5,11 @@ import net.minecraft.server.dialog.*;
 import net.minecraft.server.dialog.body.PlainMessage;
 import net.minecraft.network.chat.Component;
 public final class DialogText {
-    public static List<String> read(DialogScreen<?> screen) throws ReflectiveOperationException {
+    public static List<String> read(DialogScreen<?> screen) throws ReflectiveOperationException {return lines(value(screen));}
+    static Dialog value(DialogScreen<?> screen) throws ReflectiveOperationException {
         var field=DialogScreen.class.getDeclaredField("dialog");
         field.setAccessible(true);
-        return lines((Dialog)field.get(screen));
+        return (Dialog)field.get(screen);
     }
     static List<String> lines(Dialog d){
         var out=new ArrayList<String>();

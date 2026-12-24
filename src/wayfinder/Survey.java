@@ -13,6 +13,7 @@ import java.util.zip.*;
 // merges validated samples into the route graph and serializes the local cache.
 final class Survey {
     final Path file;
+    final DetailMap detail;
     final ExecutorService worker;
     final Map<Integer,short[]> tiles=new ConcurrentHashMap<>();
     final BitSet seen=new BitSet();
@@ -20,7 +21,7 @@ final class Survey {
     int step,dirty;
     volatile String error="";
     static final int COLS=203,ROWS=177;
-    Survey(Path dir,ExecutorService w){file=dir.resolve("survey.gz");worker=w;}
+    Survey(Path dir,ExecutorService w){detail=new DetailMap(dir);file=dir.resolve("survey.gz");worker=w;}
     Ground ground(){
         if(map!=null)return map;
         try{map=new Ground();}catch(IOException e){error="Terrain unavailable";return null;}
@@ -33,6 +34,7 @@ final class Survey {
                 merge(key,a);
             }
         }catch(IOException e){error="Partial survey • rebuilding";}
+        detail.load(map);
         return map;
     }
     void sample(ClientLevel world,int sx,int sz){
@@ -45,8 +47,16 @@ final class Survey {
             if(chunk==null)continue;
             short[] values=new short[64];
             for(int i=0;i<64;i++)values[i]=(short)chunk.getHeight(Heightmap.Types.WORLD_SURFACE,2*(i%8)+1,2*(i/8)+1);
+            int[] surface=new int[256];
+            for(int i=0;i<256;i++){
+                int bx=x*16+i%16,bz=z*16+i/16;
+                int y=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,bx,bz);
+                if(y<chunk.getMinY())continue;
+                var p=new net.minecraft.core.BlockPos(bx,y,bz);
+                surface[i]=DetailMap.pack(y,chunk.getBlockState(p).getMapColor(world,p).col);
+            }
             seen.set(key);
-            worker.execute(()->{if(ground()!=null&&merge(key,values)&&++dirty>=96)flush();});
+            worker.execute(()->{if(ground()!=null){detail.merge(key,surface);if(merge(key,values))dirty++;if(dirty>=96||detail.changes>=240)flush();}});
             break;
         }
     }
@@ -67,6 +77,7 @@ final class Survey {
         tiles.put(key,values);return true;
     }
     void flush(){
+        try{detail.save();}catch(IOException ex){error="Surface save failed";}
         if(dirty==0)return;
         Path tmp=file.resolveSibling("survey.tmp");
         try{
