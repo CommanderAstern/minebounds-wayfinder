@@ -20,7 +20,21 @@ final class Journal {
     }
     record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
         double unit(){return (double)total/quantity;}
-        String key(){return name+"|"+quantity+"|"+total+"|"+seller+"|"+ordinal+"|"+own;}
+        String signature(){return name+"|"+quantity+"|"+total+"|"+seller;}
+        String key(){return signature()+"|"+ordinal+"|"+own;}
+        boolean absent(){return !own&&!state.equals("seen");}
+        String label(){
+            if(own)return "Yours • "+state;
+            return switch(state){
+                case "missed" -> "Missed once • seen";
+                case "missing" -> "Missing • seen";
+                default -> "Seen";
+            };
+        }
+        Offer missed(){
+            if(own||state.equals("missing"))return this;
+            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen);
+        }
     }
     static class Data {
         // Read the old single-quest fields once, then write only the per-enchant records.
@@ -139,7 +153,7 @@ final class Journal {
             var sellerLine=SELLER.matcher(detail);
             if(!own&&!sellerLine.matches())continue;
             if(own&&!status.matches("^(listed|sold|expired|removed|cancelled|canceled)\\b.*"))continue;
-            String state=own?status.split(" ")[0]:"seen";
+            String state=own?status.split("\\b",2)[0]:"seen";
             int seller=own?0:("by "+sellerLine.group(1).strip()).hashCode();
             var stack=STACK.matcher(name);int qty=1;
             if(stack.matches()){qty=Math.toIntExact(number(stack.group(2)));name=stack.group(1);}
@@ -200,6 +214,15 @@ final class Journal {
             if(alert!=null){notify(banner);dealUntil=until;}
         }else if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");
         var all=new ArrayList<>(seen.values());data.history=new ArrayList<>(all.subList(Math.max(0,all.size()-3000),all.size()));dirty=true;
+    }
+    // Identical stacks can change page and ordinal. Any matching sighting
+    // prevents a disappearance inference for the entire ambiguous group.
+    void compareBrowse(Set<String> found,long started){
+        var updated=new ArrayList<Offer>(data.history.size());
+        for(var o:data.history){
+            updated.add(o.own||o.seen>=started||found.contains(o.signature())?o:o.missed());
+        }
+        data.history=updated;dirty=true;
     }
     void forget(String name){
         if(data.quests.remove(name)!=null){dirty=true;if(!toast.startsWith("AH"))until=0;}

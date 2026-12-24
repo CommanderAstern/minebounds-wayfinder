@@ -701,7 +701,7 @@ final class Menu extends Screen {
             groups.clear();marketHistory=journal().data.history;
             long cutoff=System.currentTimeMillis()/1000-604800;
             for(var o:journal().data.history.reversed()){
-                if(marketFilter==3&&(o.seen()<cutoff+604800-1800||!Resale.below(journal(),o,cutoff+604800)))continue;
+                if(marketFilter==3&&(o.absent()||o.seen()<cutoff+604800-1800||!Resale.below(journal(),o,cutoff+604800)))continue;
                 if(o.seen()<cutoff||marketFilter==2&&!o.own()||marketFilter==1&&!journal().data.limits.containsKey(o.name()))continue;
                 groups.computeIfAbsent(o.name(),k->new ArrayList<>()).add(o);
             }
@@ -1057,14 +1057,14 @@ final class Menu extends Screen {
         for(int i=first;i<offers.size()&&b<end;i++,b+=19){
             var o=offers.get(i);
             g.fill(a,b,a+W,b+17,(i-first)%2==0?PANEL:BG);
-            boolean below=quote!=null&&!o.own()&&o.unit()<quote.unit();
+            boolean below=quote!=null&&!o.own()&&!o.absent()&&o.unit()<quote.unit();
             if(below)g.fill(a,b,a+2,b+17,MINT);
             String title=Book.price(o.unit())+" each   x"+o.quantity();
             if(below&&W>210)title+="  /  +"+Book.price(quote.unit()*((double)o.quantity())-o.total())+" gross";
             if(W>320&&!below)title+="    /    "+Book.fmt(o.total())+" total";
-            String tail=(o.own()?"Yours • "+o.state():"Seen")+"  "+Journal.age(o.seen());
+            String tail=o.label()+"  "+Journal.age(o.seen());
             int tw=font.width(tail);
-            text(g,title,a+5,b+5,below||o.unit()<=d.limits.getOrDefault(choice,-1d)?MINT:TEXT,W-tw-15);
+            text(g,title,a+5,b+5,o.absent()?FAINT:below||o.unit()<=d.limits.getOrDefault(choice,-1d)?MINT:TEXT,W-tw-15);
             text(g,tail,a+W-tw-6,b+5,o.own()?GOLD:FAINT,tw);
         }
         detailMax=Math.max(0,offers.size()-1);g.disableScissor();

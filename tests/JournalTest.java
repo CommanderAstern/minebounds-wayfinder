@@ -42,6 +42,22 @@ final class JournalTest {
         j.observe(own.replace("Listed","Sold"),320);check(j.data.history.getLast().state().equals("sold"));
         j.observe(own.replace("Listed","Removed"),325);check(j.data.history.getLast().state().equals("removed"));
         j.observe(ah,330);check(j.data.history.getFirst().state().equals("removed"));
+        var compare=new Journal(null);
+        compare.observe(ah,100);compare.observe(own.replace("Listed","Sold:"),101);
+        var fresh=new Journal.Offer("Other",1,100,3,1,false,"seen",200);
+        for(int i=0;i<2;i++){
+            var pass=new Auctions.Pass();
+            pass.record(new Auctions.Page(1,1,false),java.util.List.of(fresh),compare,200);
+            check(pass.compare(compare));
+            check(compare.data.history.getFirst().state().equals(i==0?"missed":"missing"));
+            check(compare.data.history.getFirst().seen()==100&&compare.data.history.get(2).state().equals("sold"));
+        }
+        compare.observe(ah,300);check(!compare.data.history.getLast().absent());
+        var partial=new Auctions.Pass();
+        partial.record(new Auctions.Page(1,2,false),java.util.List.of(fresh),compare,310);
+        check(!partial.compare(compare));
+        partial.record(new Auctions.Page(2,2,false),java.util.List.of(),compare,315);
+        check(!partial.compare(compare)&&compare.data.history.stream().noneMatch(Journal.Offer::absent));
         j.flush(Runnable::run);
         var restored=new Journal(path);
         check(restored.data.quests.equals(j.data.quests)&&!restored.data.quests.isEmpty());check(restored.data.history.size()==3&&restored.data.limits.get("Pet Kibble")==1000&&restored.data.quests.get("Archaeologist").level()==86);

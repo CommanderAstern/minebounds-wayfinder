@@ -16,14 +16,26 @@ final class Auctions {
     // listing text is a gap, not the end of a 300+ page browse.
     static final class Pass {
         int page,total,count,gaps;
+        long started;
+        boolean reliable=true;
+        final Set<String> found=new HashSet<>();
         int expected(){return page+1;}
         boolean complete(){return page>0&&page==total;}
         boolean accepts(Page p){return p!=null&&p.index==expected()&&!complete()&&(!p.filtered||page==0);}
         void record(Page p,List<Journal.Offer> rows,Journal journal,long second){
             if(!accepts(p)||p.filtered)throw new IllegalArgumentException("Not an expected public page");
+            if(page==0)started=second;
+            // MineBounds Browse currently shows five offers per full page.
+            if(rows.isEmpty()||rows.size()>5||p.index<p.pages&&rows.size()!=5)reliable=false;
+            for(var o:rows)found.add(o.signature());
             page=p.index;total=p.pages;count+=rows.size();
             if(rows.isEmpty())gaps++;
             else journal.recordOffers(rows,second);
+        }
+        boolean compare(Journal journal){
+            if(!complete()||!reliable||gaps>0)return false;
+            journal.compareBrowse(found,started);
+            return true;
         }
         String summary(){return count+" asks"+(gaps==0?"":" • "+gaps+" unread");}
     }
@@ -243,11 +255,14 @@ final class Auctions {
                 clearing=false;seeking=0;
                 Resale.dialog(wf,dialog,raw,now/1000);
                 var offers=Journal.offers(f,now/1000);
+                long sellers=f.stream().filter(v->Journal.SELLER.matcher(v).matches()).count();
+                if(sellers!=offers.size())pass.reliable=false;
                 pass.record(p,offers,wf.journal,now/1000);
                 if(pass.page<=3||pass.page%25==0||pass.complete()||offers.isEmpty())
                     System.out.println("[Wayfinder] AH "+pass.page+"/"+pass.total+" • "+pass.summary());
                 wf.journal.banner="";
                 if(pass.complete()){
+                    System.out.println("[Wayfinder] AH comparison "+(pass.compare(wf.journal)?"complete":"skipped due to partial data"));
                     completed(now);
                     return true;
                 }

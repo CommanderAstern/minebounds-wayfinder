@@ -111,8 +111,13 @@ grouped by displayed name, excluding the My Listings view. Different
 rolls can share a name. Prices are not verified sales. Listings with
 the same name, seller, quantity and price may merge when revisited.
 The history uses up to 3,000 sightings within seven days. Personal
-listings retain the last status actually displayed. Disappearance
-alone never counts as a sale or withdrawal.
+listings retain the last status actually shown in My Listings.
+A public offer absent from one complete Browse pass shows Missed once.
+After two it shows Missing. The time is the last actual sighting.
+A matching offer resets the count. One-page refreshes and incomplete
+passes cannot mark offers absent. Missing offers leave Below vendor
+but stay in price history. A sale, expiry and withdrawal can all look
+the same in Browse. Page changes during a scan can also hide offers.
 
 Quest, auction summaries and limits stay in config/wayfinder/journal-
 <player UUID>.json. Menu readings and mutation summaries are processed locally.
