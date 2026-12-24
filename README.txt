@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.1.0   /   COMMUNITY TEST BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.2.0   /   COMMUNITY TEST BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,7 +8,7 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.1.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.2.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press O or type /wf. Remap Wayfinder in Controls if O is already in use.
 
@@ -17,9 +17,26 @@ FIRST ROUTE
 Open Skulls, choose Nearest or search W25, then select Navigate. You can
 also type /wf skull W25. Scroll to zoom, drag to pan and press Fit to
 frame yourself and the selection. Click another dot to select it.
-The map faces north. The mint square is you. The white tick shows facing.
-The gold pin is your target. The minimap pins distant targets to the edge.
+The mint arrow shows you and your heading. The gold pin is your target.
+The minimap pins distant targets to the edge.
 3D markers show horizontal distance and the height difference.
+
+2.5D ATLAS
+
+Open the map with O. Skulls opens on Wardenfall. Click Expand (Full on
+small screens) for a larger map. World shows the entire public surface.
+Fit frames you and the selected pin or planned route. Scroll to zoom at
+the cursor, drag to pan, and click a pin to choose it. Back returns to
+the list. Hover over another marker to see its name.
+
+2.5D is the default. The gold tip of the compass points north, toward
+the upper right in this view. Click 2.5D to switch to north-up Flat mode,
+then Flat to return. The choice persists for both map and minimap.
+The renderer uses public surface heights, precomputed lighting and
+different levels of detail. Wardenfall has a close-up render. Higher
+display resolution does not add new block measurements. Pins and routes
+are drawn over the terrain, including when a target is below a roof or
+in a cave. Check the target Y coordinate in game.
 
 Skulls lists all 30 Wardenfall Fossil Dragon Plushie locations. Use a
 loaded plushie normally to hide the local marker. If Auto next skull is
@@ -109,7 +126,7 @@ QUICK COMMANDS
 
 LOCAL DATA AND PERFORMANCE
 
-The public map supplies a 1,624 by 1,420 image and surface grid.
+The public map supplies a 1,624 by 1,420 surface grid.
 Learn terrain adds height samples from already loaded chunks to your
 local route graph, one chunk every three ticks at most. The map coverage
 toggle tints nearby sampled chunks when zoomed in. The base image stays

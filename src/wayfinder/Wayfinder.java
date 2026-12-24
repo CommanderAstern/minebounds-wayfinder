@@ -305,7 +305,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(server==null||server.ip==null)return;
             String host=server.ip.split(":",2)[0].toLowerCase(Locale.ROOT).replaceFirst("\\.$","");
             if(!host.equals("minebounds.com")&&!host.endsWith(".minebounds.com"))return;
-            active=true;worker.execute(survey::ground);
+            active=true;worker.execute(()->Relief.view(true));worker.execute(survey::ground);
         }
         age++;
         long now=System.currentTimeMillis()/1000;
@@ -373,8 +373,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(prefs.on("mini")){
                 int x=w-size-6,y=6;
                 g.fill(x-2,y-2,x+size+2,y+size+2,0xe3091721);
-                Chart.draw(g,this,x,y,size,size,p.x(),p.z(),size/96.,dest,List.of(),true);
-                g.text(mc.font,"N",x+size/2-3,y+2,0xfff1fff9);
+                Chart.mini(g,this,x,y,size,p,dest);
             }
             int space=Math.min(w-12,235);
             String line=status.startsWith("Fly to ")?status:dest.label()+"  /  "+Math.round(p.dist(dest.p()))+"m  /  "+status;

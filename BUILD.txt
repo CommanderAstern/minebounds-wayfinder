@@ -6,4 +6,8 @@ Run the following with the path to that instance's Fabric API JAR.
 
 Use -Prism and -Jdk to override the default Prism data and JDK directories.
 The build uses local dependencies, creates a new build directory and runs the offline checks against the compiled JAR.
-The final Wayfinder-1.1.0.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
+The map assets are ready to use. Optional offline rebuild commands from the source folder
+java -Xmx1100m tools/Bake.java path/to/ground.BbN-uhSk.bin
+java tools/Glyphs.java
+The first command requires the original MineBounds public ground binary including the color plane.
+The final Wayfinder-1.2.0.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.

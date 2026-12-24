@@ -51,6 +51,34 @@ class Verify {
         check(path.size()==9&&path.getLast().equals(Pos.of(t)),"detour");
         check(Walk.step((x,y,z)->Cell.AIR,Pos.of(s),1,0)==null,"cliff");
         check(Walk.step((x,y,z)->y==1?Cell.BLOCKED:Cell.AIR,Pos.of(s),1,0)==null,"head");
+        check(cfg.on("relief"),"default tilted");
+        Relief projection=Relief.view(true);
+        check(projection.tilted()&&!Relief.FLAT.tilted(),"load relief");
+        check(Math.abs(projection.u(100,0)-80)<1e-6&&Math.abs(projection.u(0,100)+60)<1e-6,"compass axes");
+        check(Math.abs(projection.yaw(Math.PI)-Math.atan2(.6,.48))<1e-6,"north");
+        var bounds=new Relief.Bounds(projection);
+        for(Place poi:a.all.values()){
+            double u=projection.u(poi.p()),v=projection.v(poi.p());
+            check(u>=Relief.X&&u<Relief.X+Relief.W&&v>=Relief.Y&&v<Relief.Y+Relief.H,"world extents "+poi.name());
+            check(Relief.FLAT.u(poi.p())==poi.p().x()&&Relief.FLAT.v(poi.p())==poi.p().z(),"flat map");
+            if(poi.layer().equals("skull")){
+                check(u>Relief.DX&&u<Relief.DX+Relief.DW&&v>Relief.DY&&v<Relief.DY+Relief.DH,"Wardenfall extent");
+                bounds.add(poi.p());
+            }
+        }
+        check(bounds.scale(400,200)>0,"scale");
+        try(var in=new java.io.DataInputStream(new java.util.zip.GZIPInputStream(Verify.class.getResourceAsStream("/wf-relief.gz")))){
+            for(int i=0;i<Ground.N;i++){
+                int height=in.readShort();
+                if(i%47==0&&height>-64&&i%Ground.W<Ground.W-1&&i/Ground.W<Ground.H-1){
+                    double x=Ground.X+2*(i%Ground.W)+1,z=Ground.Z+2*(i/Ground.W)+1;
+                    check(projection.surface(x,z)==height,"height registration");
+                    check(Math.abs(projection.v(x,z)-(.36*x+.48*z-.52*(height-96)))<.001,"projected sample");
+                }
+            }
+            check(in.read()==-1,"projection length");
+        }
+        System.out.println("2.5D height alignment, orientation, all 391 destinations and flat mode passed.");
         Routes routes=new Routes(a);
         check(routes.mines.size()==38&&routes.camps.size()==272,"catalogue count");
         check(routes.camps.stream().map(Place::name).distinct().count()==89,"mob types");
@@ -117,3 +145,4 @@ class Verify {
         for(String f:List.of("timers.tsv","survey.gz","settings.properties"))Files.deleteIfExists(folder.resolve(f));Files.delete(folder);
     }
 }
+
