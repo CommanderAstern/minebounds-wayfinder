@@ -42,6 +42,15 @@ final class AtlasMarketTest {
             check(index.search(0,"A",here).getFirst().type().equals("Mine A"),"letter search");
             check(index.search(0,"Crystal Elk",here).stream().anyMatch(Routes::mob),"mob search");
             check(index.search(0,"Skull W25",here).getFirst().id().equals("W25"),"skull search");
+            for(String[] pair:new String[][]{
+                {"Card Pack","set_one_pack"},{"Rare Card Pack","set_one_rare_pack"},
+                {"Card Pack (Ultra Rare)","set_one_ultra_rare_pack"},{"Zombie Horse Card","setone_common_zombie_horse"},
+                {"Uncommon Creeper Card","setone_uncommon_creeper"},{"Warden Card [Rare]","setone_rare_warden"},
+                {"Ultra Rare Elder Guardian Card","setone_ur_elder_guardian"},{"Treasure Room Blueprint","blueprint_treasure_room"},
+                {"Sapphire Gemplate","gemplate_sapphire"},{"Silk Moth Egg","pets_egg_silkmoth"},
+                {"Stabilized Core Lv. III","stabilized_core_3"},{"Unstable Core Lv. II","unstable_core_2"},
+                {"Cardinal",""},{"Card Pack Token",""},{"Rare Sword",""}
+            })check(PackArt.alias(PackArt.slug(pair[0])).equals(pair[1]),"market artwork "+pair[0]);
             check(PackArt.head("Crystal Elk").equals("elk")&&PackArt.slug("Experience Bomb").equals("experience_bomb"),"resource names");
             Place p=skulls.getFirst();var prefs=new Prefs(dir);
             MapIndex.eye(prefs,p);check(!MapIndex.visible(prefs,p)&&!MapIndex.found(prefs,p),"eye independent");

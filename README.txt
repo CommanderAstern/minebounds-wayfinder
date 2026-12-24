@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.3   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.4   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.3.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.4.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.3
+TOOLS IN 1.6.4
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -100,6 +100,9 @@ Conflicting quotes are skipped. Check the exact item, currency, quantity
 and sale conditions before buying. Gross difference excludes fees.
 Item and mob artwork uses the active server pack when available. Some
 variants share a head model. Missing models use basic markers or text.
+Market uses the supplied item model when available. Saved card and pack
+names without rarity use standard artwork. The icon alone cannot confirm
+a listing's rarity. Prices and watches still use the original name.
 
 Select an item and enter a maximum price per unit,
 then Watch. Matching public asks trigger a HUD alert.

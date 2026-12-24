@@ -732,7 +732,7 @@ final class Menu extends Screen {
                 int side=row>=25?20:14;
                 sprite(g,book(name),a+5,t+(row-side)/2,side);pad=side+11;
             }
-            if(tab==9&&wf.art.item(g,name,a+4,t+(row-16)/2))pad=24;
+            if(tab==9&&wf.art.item(g,name,a+4,t+(row-16)/2,16))pad=24;
             text(g,(marked?"* ":"")+name,a+pad,t+4,marked?GOLD:TEXT,rail-pad-4);
             if(row>=25){
                 String sub;
@@ -1034,8 +1034,10 @@ final class Menu extends Screen {
         var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
         int b=body;
         String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
-        g.fill(a,b,a+W,b+30,PANEL);text(g,choice+"    •    7 days",a+5,b+4,MINT,W-10);
-        text(g,summary,a+5,b+17,GOLD,W-10);b+=34;
+        g.fill(a,b,a+W,b+30,PANEL);
+        int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
+        text(g,choice+"    •    7 days",a+pad,b+4,MINT,W-pad-5);
+        text(g,summary,a+pad,b+17,GOLD,W-pad-5);b+=34;
         var quote=Resale.valid(journal(),choice,System.currentTimeMillis()/1000);
         if(quote!=null&&bottom-b>=78){
             text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,MINT,W-10);
