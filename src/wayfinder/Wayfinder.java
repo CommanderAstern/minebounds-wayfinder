@@ -124,7 +124,12 @@ public final class Wayfinder implements ClientModInitializer {
     Cell cell(int x,int y,int z){
         if(world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false)==null)return Cell.BLOCKED;
         BlockPos pos=new BlockPos(x,y,z);
-        var s=world.getBlockState(pos);var b=s.getBlock();
+        return classify(world.getBlockState(pos),world,pos);
+    }
+    static Cell classify(net.minecraft.world.level.block.state.BlockState s,net.minecraft.world.level.BlockGetter world,BlockPos pos){
+        var b=s.getBlock();
+        if(b==Blocks.LADDER)return Cell.LADDER;
+        if((b==Blocks.WATER||b==Blocks.SEAGRASS)&&s.getFluidState().isSource())return Cell.WATER;
         if(!s.getFluidState().isEmpty()||b==Blocks.CACTUS||b==Blocks.FIRE||b==Blocks.SOUL_FIRE||
            b==Blocks.POWDER_SNOW||b==Blocks.WITHER_ROSE||b==Blocks.SWEET_BERRY_BUSH||b==Blocks.MAGMA_BLOCK||
            b==Blocks.CAMPFIRE||b==Blocks.SOUL_CAMPFIRE||b==Blocks.POINTED_DRIPSTONE||b==Blocks.COBWEB)return Cell.BLOCKED;
@@ -275,6 +280,8 @@ public final class Wayfinder implements ClientModInitializer {
     long lastHide,second,until;
     Point origin;
     Walk search;
+    boolean localComplete;
+    String cue="";
     KeyMapping key;
     Future<?> task;
     static Point here(Minecraft mc){var p=mc.player;return new Point(p.getX(),p.getY(),p.getZ());}
@@ -291,7 +298,7 @@ public final class Wayfinder implements ClientModInitializer {
     void eye(Place p){MapIndex.eye(prefs,p);checkTarget();}
     void stop(){
         queued=null;advised=false;roughRoute=false;arrivedSkull=null;generation++;if(task!=null)task.cancel(true);
-        task=null;global=List.of();path=List.of();localLine=List.of();dest=null;search=null;cursor=0;status="";
+        localComplete=false;cue="";task=null;global=List.of();path=List.of();localLine=List.of();dest=null;search=null;cursor=0;status="";
     }
     void start(Place p){
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
@@ -455,29 +462,60 @@ public final class Wayfinder implements ClientModInitializer {
             if(MapIndex.skull(target))arrivedSkull=target;
             return;
         }
-        if(global.isEmpty()&&p.dist(dest.p())>=22&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
-        Point to=aim(p);
-        if(search==null&&age-localAge>=12){search=new Walk(p,to,this::cell);localAge=age;}
-        if(search!=null){
-            long deadline=System.nanoTime()+750_000;
-            for(int k=0;k<8;k++){
-                if(search.advance(this::cell,8)){path=new ArrayList<>(search.path());search=null;break;}
+        World blocks=this::cell;
+        Pos at=Walk.standing(blocks,p);
+        boolean steady=mc.player.onGround()||mc.player.onClimbable()||mc.player.isInWater()||Walk.ladder(blocks,at);
+        if(steady&&!path.isEmpty()){
+            path=Walk.follow(blocks,path,at);
+            if(path.isEmpty()){localComplete=false;localAge=-200;}
+        }
+        // A solved detour may temporarily take us farther from the pin than
+        // the surface handoff radius. Stay on it until blocked or off course.
+        if(!localComplete&&steady&&search==null&&age-localAge>=12){
+            if(global.isEmpty()&&p.dist(dest.p())>=22&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
+            Point to=aim(p);
+            search=new Walk(p,to,blocks);localAge=age;
+        }
+        if(search!=null&&steady){
+            long deadline=System.nanoTime()+1_000_000;
+            for(int k=0;k<20;k++){
+                if(search.advance(blocks,8)){
+                    var fresh=Walk.follow(blocks,search.path(),at);
+                    boolean solved=search.reached&&search.target.equals(dest.p());
+                    if(!fresh.isEmpty()&&(solved||path.size()<3||search.reached||
+                            Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
+                        path=fresh;localComplete=solved;
+                    }
+                    if(solved&&!fresh.isEmpty()){
+                        global=List.of();cursor=0;
+                        if(task!=null){generation++;task.cancel(true);task=null;}
+                    }
+                    search=null;localAge=age;
+                    break;
+                }
                 if(System.nanoTime()>=deadline)break;
             }
         }
-        if(!path.isEmpty()){
-            Pos at=Walk.standing(this::cell,p);int i=path.indexOf(at);
-            if(i>0)path=path.subList(i,path.size());
-            if(i<0&&p.dist(path.getFirst().center())>2.5){path=List.of();search=null;localAge=-200;}
-            else if(i>=0&&path.size()>1){
-                Pos next=path.get(1);
-                if(!next.equals(Walk.step(this::cell,at,next.x()-at.x(),next.z()-at.z()))){path=List.of();search=null;localAge=-200;}
-            }
+        if(search!=null&&path.isEmpty()&&age%5==0){
+            var preview=search.path();
+            // Show an entrance early while the lower-floor search continues.
+            if(preview.size()>2&&Math.abs(preview.getLast().y()-search.start.y())>=3)
+                path=Walk.follow(blocks,preview,at);
+        }
+        cue=Walk.instruction(blocks,path);
+        if(cue.isEmpty()){
+            if(localComplete)cue="Follow the trail";
+            else if(path.size()<2)cue=search==null?"No clear path • bearing only":"Finding a passage…";
+            else if(global.isEmpty())cue="Partial trail • checking ahead";
         }
         if(path.size()>1){
             var line=new ArrayList<Point>(path.size());
-            line.add(new Point(p.x(),path.getFirst().surface(this::cell).y(),p.z()));
-            for(int j=1;j<path.size();j++)line.add(path.get(j).surface(this::cell));
+            line.add(new Point(p.x(),p.y(),p.z()));
+            for(int j=1;j<path.size();j++){
+                var next=path.get(j);
+                if(j<=6&&!Walk.valid(blocks,path.get(j-1),next))break;
+                line.add(next.surface(blocks));
+            }
             localLine=line;
         }
     }
@@ -509,8 +547,8 @@ public final class Wayfinder implements ClientModInitializer {
             String title=Routes.destination(dest);
             String distance=(long)Math.ceil(Routes.distance(p,dest.p()))+"m";
             int tw=mc.font.width(distance);
-            String detail=queued==null?status:"Next  •  "+Routes.destination(queued.to());
-            int top=h-65;
+            String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());
+            int top=Math.max(32,h-184);
             g.fill(5,top,space+5,top+26,0xe20d1924);g.fill(5,top,7,top+26,0xff6fe9c3);
             g.text(mc.font,mc.font.plainSubstrByWidth(title,space-tw-14),10,top+4,0xffedfafb);
             g.text(mc.font,distance,space-tw,top+4,0xff71f1c5);

@@ -23,6 +23,13 @@ final class Marker {
         double divisor=edge?scale:cw;
         return new Spot((int)Math.round(w*.5+x/divisor),(int)Math.round(h*.5+y/divisor),edge,behind);
     }
+    static int ladderIndex(java.util.List<Walk.Pos> path){
+        for(int i=0;i+1<path.size()&&i<=8;i++){
+            var a=path.get(i);var b=path.get(i+1);
+            if(a.x()==b.x()&&a.z()==b.z()&&Math.abs(a.y()-b.y())==1)return i;
+        }
+        return -1;
+    }
     private final Matrix4f projection=new Matrix4f();
     private final Vector4f clip=new Vector4f();
     private final Vector4f last=new Vector4f();
@@ -32,7 +39,9 @@ final class Marker {
         int w=g.guiWidth(),h=g.guiHeight();
         if(path.size()>1){
             var stroke=Stroke.begin(0,0,w,h);
-            for(int i=0;i<path.size()&&i<=48;i++){
+            for(int i=0;i<path.size()&&i<=24;i++){
+                // Avoid projecting the next floor through the ground at a ladder.
+                if(i>1&&Math.abs(path.get(i).y()-here.y())>3.5)break;
                 var p=path.get(i);
                 clip.set((float)(p.x()-eye.x),(float)(p.y()+.11-eye.y),(float)(p.z()-eye.z),1);
                 projection.transform(clip);
@@ -40,6 +49,35 @@ final class Marker {
                 last.set(clip);
             }
             stroke.draw(g,h>=400?2.6f:1.9f,Chart.GREEN);
+            // The destination bearing can point away from an entrance. Show
+            // where to turn if the next walkable section is outside the view.
+            int rung=ladderIndex(wf.path);
+            boolean ladder=rung>=0&&rung+1<path.size();
+            Point next=ladder?wf.path.get(rung).center():path.get(Math.min(3,path.size()-1));
+            clip.set((float)(next.x()-eye.x),(float)(next.y()+.35-eye.y),(float)(next.z()-eye.z),1);
+            projection.transform(clip);
+            var turn=project(clip.x,clip.y,clip.w,w,h);
+            if(turn!=null&&(ladder||turn.edge())){
+                String label=ladder?(wf.path.get(rung+1).y()<wf.path.get(rung).y()?"Ladder down":"Ladder up"):"Trail";
+                int x=turn.x(),y=turn.y()-15;
+                if(ladder&&rung==0){
+                    x=w/2;y=h/2+23;
+                }else if(turn.edge()){
+                    double angle=Walk.turn(here,next,mc.player.getYRot());
+                    if(Math.abs(angle)>45){
+                        label=angle<0?"< "+label:label+" >";
+                        x=angle<0?8:w-8;y=h/2;
+                    }else{
+                        label+=turn.y()>h/2?" v":" ^";
+                        x=w/2;y=turn.y()>h/2?h-92:62;
+                    }
+                }
+                int tw=mc.font.width(label);
+                x=Math.clamp(x-tw/2,8,w-tw-8);
+                y=Math.clamp(y,12,h-22);
+                g.fill(x-4,y-3,x+tw+4,y+11,0xe6151425);
+                g.text(mc.font,label,x,y,Chart.GREEN);
+            }
         }
         if(wf.prefs.on("nearby"))for(var p:skulls){
             Point q=p.p();

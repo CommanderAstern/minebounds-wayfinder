@@ -5,7 +5,8 @@ import wayfinder.Atlas.Point;
 // Diagonals require clear, supported shoulders on both sides of a level step.
 final class Walk {
     enum Cell {
-        AIR, FLOOR, HALF, COVER, BLOCKED;
+        AIR, FLOOR, HALF, COVER, LADDER, WATER, BLOCKED;
+        boolean clear(){return this==AIR||this==LADDER;}
         boolean floor(){return this==FLOOR||this==HALF||this==COVER;}
         double inset(){return this==HALF?.5:this==COVER?.9375:0;}
     }
@@ -23,63 +24,160 @@ final class Walk {
     final Point target;
     private Node best;
     private int visits;
+    final boolean layered;
+    boolean reached;
+    // Reuse collision samples only for this incremental search. Validate the
+    // next edge against the live world before drawing it.
+    final Map<Pos,Cell> samples=new HashMap<>();
+    World cache(World world){
+        return (x,y,z)->{
+            var key=new Pos(x,y,z);
+            var cell=samples.get(key);
+            if(cell==null){cell=world.at(x,y,z);samples.put(key,cell);}
+            return cell;
+        };
+    }
     Walk(Point from,Point target){
         this.start=Pos.of(from);this.target=target;
+        layered=Math.abs(start.y-target.y())>=3;
         best=new Node(start,0,h(start),null);queue.add(best);costs.put(start,0);
     }
     double h(Pos p){
         double x=Math.abs(p.x+.5-target.x()),z=Math.abs(p.z+.5-target.z());
-        return 10*Math.max(x,z)+4*Math.min(x,z)+Math.min(8,Math.abs(p.y-target.y()))*3;
+        return 10*Math.max(x,z)+4*Math.min(x,z)+Math.abs(p.y-target.y())*(layered?18:5);
     }
     static Pos standing(World world,Point p){
         Pos at=Pos.of(p);
         Cell low=world.at(at.x,at.y,at.z);
+        if(low==Cell.WATER&&world.at(at.x,at.y-1,at.z)==Cell.FLOOR)return new Pos(at.x,at.y+1,at.z);
         if(low.floor()&&Math.abs(at.y+1-low.inset()-p.y())<.15)return new Pos(at.x,at.y+1,at.z);
         return at;
     }
     Walk(Point from,Point target,World world){this(standing(world,from).center(),target);}
+    static boolean ladder(World w,Pos p){
+        return w.at(p.x,p.y,p.z)==Cell.LADDER||w.at(p.x,p.y-1,p.z)==Cell.LADDER;
+    }
+    static Pos climb(World w,Pos p,int dy){
+        if(Math.abs(dy)!=1)return null;
+        int y=p.y+dy;
+        // The top exit can be one cell of air above the last rung.
+        if(w.at(p.x,Math.min(p.y,y),p.z)!=Cell.LADDER)return null;
+        if(!w.at(p.x,y,p.z).clear()||!w.at(p.x,y+1,p.z).clear())return null;
+        return new Pos(p.x,y,p.z);
+    }
     static Pos step(World w,Pos p,int dx,int dz){
         if(Math.abs(dx)>1||Math.abs(dz)>1||dx==0&&dz==0)return null;
-        if(dx!=0&&dz!=0){
+        boolean diagonal=dx!=0&&dz!=0;
+        if(diagonal){
             Pos a=step(w,p,dx,0),b=step(w,p,0,dz);
-            if(a==null||b==null||a.y!=p.y||b.y!=p.y)return null;
+            if(a==null||b==null||a.y!=p.y||b.y!=p.y||ladder(w,a)||ladder(w,b))return null;
         }
         int x=p.x+dx,y=p.y,z=p.z+dz;
-        if(w.at(x,y+1,z)!=Cell.AIR)return null;
+        if(!w.at(x,y+1,z).clear())return null;
         Cell body=w.at(x,y,z);
         if(body.floor()){
-            if(dx*dz!=0||w.at(p.x,y-1,p.z).inset()-body.inset()>.2)return null;
-            if(w.at(x,y+2,z)!=Cell.AIR||w.at(p.x,y+2,p.z)!=Cell.AIR)return null;
+            if(diagonal||w.at(p.x,y-1,p.z).inset()-body.inset()>.2)return null;
+            if(!w.at(x,y+2,z).clear()||!w.at(p.x,y+2,p.z).clear())return null;
             return new Pos(x,y+1,z);
         }
-        if(body!=Cell.AIR)return null;
         Cell floor=w.at(x,y-1,z);
+        if(body==Cell.LADDER||body==Cell.AIR&&floor==Cell.LADDER)
+            return diagonal?null:new Pos(x,y,z);
+        // Route at the waterline only in one-deep pools over a known full floor.
+        if(body!=Cell.AIR)return null;
         if(floor.floor())return new Pos(x,y,z);
-        if(dx*dz!=0)return null;
-        if(floor==Cell.AIR&&w.at(x,y-2,z)==Cell.FLOOR)return new Pos(x,y-1,z);
+        Cell below=w.at(x,y-2,z);
+        if(floor==Cell.WATER&&below==Cell.FLOOR)return new Pos(x,y,z);
+        if(diagonal)return null;
+        if(floor==Cell.AIR&&below==Cell.WATER&&w.at(x,y-3,z)==Cell.FLOOR)
+            return new Pos(x,y-1,z);
+        if(floor==Cell.AIR&&below.floor()&&below.inset()-w.at(p.x,y-1,p.z).inset()<=.2)
+            return new Pos(x,y-1,z);
         return null;
     }
+    static Pos jump(World w,Pos p,int dx,int dz){
+        if(Math.abs(dx)+Math.abs(dz)!=1)return null;
+        int x=p.x+dx,z=p.z+dz,y=p.y;
+        if(w.at(p.x,y-1,p.z)!=Cell.FLOOR||w.at(x+dx,y-1,z+dz)!=Cell.FLOOR||
+           w.at(x,y-1,z)!=Cell.AIR||w.at(p.x,y,p.z)!=Cell.AIR)return null;
+        // A single shallow gap only. No parkour over lava, hazards or unknown drops.
+        Cell low=w.at(x,y-2,z);
+        if(!low.floor()&&!(low==Cell.AIR&&w.at(x,y-3,z).floor()))return null;
+        for(int i=0;i<=2;i++)for(int dy=0;dy<=3;dy++)
+            if(w.at(p.x+i*dx,y+dy,p.z+i*dz)!=Cell.AIR)return null;
+        return new Pos(x+dx,y,z+dz);
+    }
+    static boolean valid(World w,Pos a,Pos b){
+        int dx=b.x-a.x,dz=b.z-a.z;
+        if(dx==0&&dz==0)return b.equals(climb(w,a,b.y-a.y));
+        if((Math.abs(dx)==2&&dz==0)||(Math.abs(dz)==2&&dx==0))return b.equals(jump(w,a,dx/2,dz/2));
+        return b.equals(step(w,a,dx,dz));
+    }
+    static List<Pos> follow(World w,List<Pos> route,Pos at){
+        if(route.size()<2)return List.of();
+        // Rejoin a nearby segment if the player cut a corner while planning.
+        // Always use Y as well as X/Z, especially when retracing a ladder.
+        int exact=route.indexOf(at);
+        int from=exact>=0?exact+1:1;
+        if(exact<0){
+            from=-1;
+            for(int j=Math.min(14,route.size()-1);j>=1;j--){
+                Pos b=route.get(j);
+                if(Math.abs(b.x-at.x)+Math.abs(b.z-at.z)<=2&&Math.abs(b.y-at.y)<=1&&valid(w,at,b)){
+                    from=j;break;
+                }
+            }
+        }
+        if(from<0||from>=route.size()||!valid(w,at,route.get(from)))return List.of();
+        if(exact==0)return route;
+        if(exact>0)return route.subList(exact,route.size());
+        var joined=new ArrayList<Pos>();joined.add(at);joined.addAll(route.subList(from,route.size()));
+        return joined;
+    }
+    static String instruction(World w,List<Pos> route){
+        for(int i=1;i<route.size()&&i<=24;i++){
+            Pos a=route.get(i-1),b=route.get(i);
+            if(a.x==b.x&&a.z==b.z)
+                return (b.y<a.y?"Ladder down":"Ladder up")+(i==1?"":" in "+(i-1)+" steps")+"  •  "+a.x+", "+a.z;
+            if(i>3)continue;
+            if(Math.abs(a.x-b.x)+Math.abs(a.z-b.z)>1&&(a.x==b.x||a.z==b.z))return "Jump the gap";
+            if(w.at(b.x,b.y-1,b.z)==Cell.WATER)return "Shallow water";
+            if(b.y>a.y&&w.at(a.x,a.y-1,a.z)==Cell.WATER)return "Swim up and jump out";
+            if(i==1&&b.surface(w).y()-a.surface(w).y()>.61)return "Jump up";
+        }
+        return "";
+    }
+    void offer(Node n,Pos m,int cost){
+        if(m==null||Math.abs(m.x-start.x)>40||Math.abs(m.z-start.z)>40||Math.abs(m.y-start.y)>40)return;
+        int g=n.g+cost;
+        if(g>=costs.getOrDefault(m,Integer.MAX_VALUE))return;
+        costs.put(m,g);queue.add(new Node(m,g,g+h(m),n));
+    }
     boolean advance(World world,int budget){
-        while(budget-->0&&!queue.isEmpty()&&visits<1100){
+        World w=cache(world);
+        int cap=layered?12000:2600;
+        while(budget-->0&&!queue.isEmpty()&&visits<cap){
             Node n=queue.remove();Pos p=n.p;
             if(costs.get(p)<n.g)continue;
             visits++;
             if(h(p)<h(best.p))best=n;
-            if(p.center().dist(target)<.75&&Math.abs(p.y-target.y())<=1.1){best=n;return true;}
+            if(p.center().dist(target)<.75&&Math.abs(p.y-target.y())<=1.1){best=n;reached=true;return true;}
+            if(ladder(w,p)){
+                offer(n,climb(w,p,1),14);
+                offer(n,climb(w,p,-1),14);
+            }
             for(int[] d:DIR){
-                Pos m=step(world,p,d[0],d[1]);if(m==null)continue;
-                if(Math.abs(m.x-start.x)>25||Math.abs(m.z-start.z)>25||Math.abs(m.y-start.y)>12)continue;
-                int g=n.g+(m.y!=p.y?16:d[0]*d[1]!=0?14:10);
-                if(g>=costs.getOrDefault(m,Integer.MAX_VALUE))continue;
-                costs.put(m,g);queue.add(new Node(m,g,g+h(m),n));
+                Pos m=step(w,p,d[0],d[1]);
+                if(m!=null)offer(n,m,(m.y!=p.y?16:d[0]*d[1]!=0?14:10)+(w.at(m.x,m.y-1,m.z)==Cell.WATER?10:0));
+                if((m==null||m.y<p.y)&&d[0]*d[1]==0)offer(n,jump(w,p,d[0],d[1]),28);
             }
         }
-        return queue.isEmpty()||visits>=1100;
+        return queue.isEmpty()||visits>=cap;
     }
     List<Pos> path(){
         LinkedList<Pos> result=new LinkedList<>();
         for(Node n=best;n!=null;n=n.parent)result.addFirst(n.p);
-        return result;
+        return new ArrayList<>(result);
     }
     static double turn(Point here,Point there,double yaw){
         double heading=Math.toDegrees(Math.atan2(here.x()-there.x(),there.z()-here.z()));

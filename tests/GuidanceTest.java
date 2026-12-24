@@ -26,6 +26,44 @@ class GuidanceTest {
         check(Walk.standing(half,new Point(.5,.5,.5)).equals(pos)&&pos.surface(half).y()==.5,"half slabs");
         World carpet=(x,y,z)->y==0?Cell.COVER:Cell.AIR;
         check(Walk.standing(carpet,new Point(.5,.0625,.5)).equals(pos),"carpet");
+        World shaft=(x,y,z)->{
+            if(z!=0||x<0||x>5||y<0)return Cell.BLOCKED;
+            if(x==5&&y>=1&&y<16)return Cell.LADDER;
+            if(y==0||y==15&&x!=5)return Cell.FLOOR;
+            return Cell.AIR;
+        };
+        Point high=new Point(.5,16,.5),low=new Point(.5,1,.5);
+        for(var start:List.of(high,low)){
+            Point goal=start==low?high:low;
+            Walk vertical=new Walk(start,goal,shaft);
+            while(!vertical.advance(shaft,8)){}
+            var r=vertical.path();
+            check(vertical.reached&&r.size()>=24&&r.stream().filter(v->v.x()==5).count()>=14&&r.getLast().equals(Pos.of(goal)),"15 block ladder detour");
+            int rung=Marker.ladderIndex(r);
+            check(rung>=4&&rung<=5&&r.get(rung).x()==5,"ladder cue marks entrance");
+            check(Marker.ladderIndex(r.subList(rung,r.size()))==0,"climbing prompt");
+            check(Walk.follow(shaft,r,r.getFirst())==r,"reuse stationary route");
+            check(Walk.instruction(shaft,r).startsWith(start==high?"Ladder down":"Ladder up"),"ladder direction");
+            for(int i=0;i<r.size()-1;i++){
+                check(Walk.valid(shaft,r.get(i),r.get(i+1)),"ladder route remains valid");
+                check(Walk.follow(shaft,r,r.get(i)).size()==r.size()-i,"same XZ on different floors");
+            }
+            World missing=(x,y,z)->x==5&&y==8?Cell.BLOCKED:shaft.at(x,y,z);
+            check(Walk.climb(missing,new Pos(5,9,0),-1)==null,"blocked ladder step");
+        }
+        World trench=(x,y,z)->y==(x==1?-2:0)?Cell.FLOOR:Cell.AIR;
+        check(Walk.valid(trench,pos,new Pos(2,1,0)),"one block gap");
+        for(Cell bad:List.of(Cell.BLOCKED,Cell.AIR,Cell.WATER)){
+            World drop=(x,y,z)->x==1&&y<1?bad:flat.at(x,y,z);
+            check(Walk.jump(drop,pos,1,0)==null,"no unknown or dangerous jumps");
+        }
+        check(Walk.jump((x,y,z)->x==1&&y==3?Cell.BLOCKED:trench.at(x,y,z),pos,1,0)==null,"low ceiling");
+        World ledge=(x,y,z)->x==1&&y==1?Cell.FLOOR:flat.at(x,y,z);
+        check(Walk.valid(ledge,pos,new Pos(1,2,0)),"one block up");
+        check(Walk.step((x,y,z)->x==0&&y==3?Cell.FLOOR:ledge.at(x,y,z),pos,1,0)==null,"jump headroom");
+        World pool=(x,y,z)->x==1&&y==0?Cell.WATER:x==1&&y== -1?Cell.FLOOR:flat.at(x,y,z);
+        check(Walk.valid(pool,pos,new Pos(1,1,0)),"shallow water with bottom");
+        check(!Walk.valid((x,y,z)->x==1&&y<1?Cell.WATER:flat.at(x,y,z),pos,new Pos(1,1,0)),"deep pool");
         Walk diag=new Walk(pos.center(),new Point(12.5,1,12.5));
         while(!diag.advance(flat,8)){}
         check(diag.path().size()==13,"open diagonal");
