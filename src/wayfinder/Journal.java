@@ -10,9 +10,13 @@ final class Journal {
         Quest {stats=stats==null?Map.of():Map.copyOf(stats);}
         Quest read(int credit,long now){return new Quest(name,level,credit,goal,cost,now,0,stats);}
         Quest step(){return new Quest(name,level,progress,goal,cost,synced,local+1,stats);}
-        int total(){return Math.min(goal,progress+local);}
+        int credit(int reduction){return (int)((long)local*(100-Math.clamp(reduction,0,95))/100);}
+        int total(int reduction){return (int)Math.min(goal,(long)progress+credit(reduction));}
+        boolean ready(int reduction){return total(reduction)>=goal;}
+        String count(int reduction){return (local==0?"":"~")+fmt(total(reduction))+" / "+fmt(goal);}
+        int total(){return total(0);}
         boolean ready(){return total()>=goal;}
-        String count(){return (local==0?"":"~")+fmt(total())+" / "+fmt(goal);}
+        String count(){return count(0);}
     }
     record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
         double unit(){return (double)total/quantity;}
@@ -25,6 +29,7 @@ final class Journal {
         Map<String,MutationReader.Loadout> loadouts=new TreeMap<>();
         Map<String,String> stats;
         List<Offer> history=new ArrayList<>();
+        TreeMap<Long,Map<String,PriceTrend.Sample>> prices=new TreeMap<>();
         Map<String,Resale.Quote> quotes=new TreeMap<>();
         Map<String,Double> limits=new TreeMap<>();
     }
@@ -36,6 +41,13 @@ final class Journal {
     boolean bargain;
     boolean resaleAlerts=true;
     long dealUntil;
+    String demo="";
+    long demoUntil;
+    void simulate(boolean vendor){
+        demo=vendor?"AH • TEST • Shard Bomb  1,800 each  <  Collector 2,500  /  x1"
+                   :"AH • TEST • Experience Bomb   225,000 each   /   Under watch limit";
+        demoUntil=System.currentTimeMillis()/1000+9;
+    }
     long until;
     static final Gson JSON=new Gson();
     Journal(Path path){
@@ -50,6 +62,11 @@ final class Journal {
                 d.quests.putIfAbsent(q.name,new Quest(q.name,q.level,q.progress,q.goal,q.cost,q.synced,q.local,d.stats));
                 d.quest=null;d.stats=null;dirty=true;
             }
+            if(d.prices==null)d.prices=new TreeMap<>();
+            if(d.prices.isEmpty()&&!d.history.isEmpty()){
+                for(var o:d.history)PriceTrend.add(d,o);
+                dirty=true;
+            }
             data=d;
         }catch(Exception e){issue="Journal unreadable. Check the local JSON file.";}
     }
@@ -57,6 +74,9 @@ final class Journal {
         if(!dirty||file==null||!issue.isEmpty())return;
         dirty=false;
         var copy=new Data();copy.quests=new LinkedHashMap<>(data.quests);copy.quotes=Map.copyOf(data.quotes);copy.loadouts=Map.copyOf(data.loadouts);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
+        // Completed windows are immutable during normal play. Snapshot every map
+        // so a client tick can never race serialization of an active bucket.
+        data.prices.forEach((time,items)->copy.prices.put(time,Map.copyOf(items)));
         worker.execute(()->{
             try{
                 Path tmp=file.resolveSibling(file.getFileName()+".tmp");
@@ -124,7 +144,7 @@ final class Journal {
         }
         return result;
     }
-    void notify(String message){toast=message;until=System.currentTimeMillis()/1000+9;}
+    void notify(String message){demoUntil=0;toast=message;until=System.currentTimeMillis()/1000+9;}
     void observe(String raw,long now){
         var f=fields(raw);banner="";bargain=false;
         Quest next=quest(f,now);
@@ -153,6 +173,7 @@ final class Journal {
         Offer deal=null,match=null,resale=null,alert=null;
         for(var o:offers){
             var old=seen.remove(o.key());seen.put(o.key(),o);
+            if(old==null||PriceTrend.window(old.seen())!=PriceTrend.window(o.seen()))PriceTrend.add(data,o);
             if(resaleAlerts&&Resale.below(this,o,now)){
                 resale=o;
                 if(old==null||now-old.seen>=300)alert=o;
@@ -163,6 +184,7 @@ final class Journal {
                 if(deal==null||o.unit()<deal.unit())deal=o;
             }
         }
+        PriceTrend.trim(data,now);
         bargain=match!=null;
         banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > Market for history":"AH  •  "+match.name+"   "+price(match.unit())+" each   /   Under watch limit";
         if(resale!=null){
@@ -196,13 +218,14 @@ final class Journal {
         }
         return false;
     }
-    void mined(){
+    void mined(){mined(0);}
+    void mined(int reduction){
         String done=null,almost=null;int goals=0,near=0;
         for(var entry:data.quests.entrySet()){
-            var q=entry.getValue();if(q.ready())continue;
+            var q=entry.getValue();if(q.ready(reduction))continue;
             var n=q.step();entry.setValue(n);dirty=true;
-            if(n.ready()){done=q.name;goals++;}
-            else if(n.total()==Math.ceil(q.goal*.9)){almost=q.name;near++;}
+            if(n.ready(reduction)){done=q.name;goals++;}
+            else if(q.total(reduction)<Math.ceil(q.goal*.9)&&n.total(reduction)>=Math.ceil(q.goal*.9)){almost=q.name;near++;}
         }
         if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Check Upgrades to confirm the goal");
         else if(near>0)notify((near==1?almost:near+" upgrades")+" • About 90% mined");

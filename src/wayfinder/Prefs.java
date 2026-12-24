@@ -35,11 +35,13 @@ final class Prefs {
         if(list.isEmpty())throw new IllegalArgumentException();
         return List.copyOf(list);
     }
-    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")||k.equals("autoAuction")?"false":"true"));}
+    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")||k.equals("autoAuction")||k.equals("rankaOnly")?"false":"true"));}
     int num(String k,int def,int max){
         try{return Math.clamp(Integer.parseInt(values.getProperty(k,""+def)),1,max);}
         catch(NumberFormatException ex){return def;}
     }
+    int reduction(){return 5*(num("mutationReduction",1,20)-1);}
+    void reduceBy(int percent){set("mutationReduction",1+Math.clamp(percent,0,95)/5);}
     void toggle(String k){set(k,!on(k));}
     void set(String k,Object v){
         if(v==null)values.remove(k);else values.setProperty(k,String.valueOf(v));

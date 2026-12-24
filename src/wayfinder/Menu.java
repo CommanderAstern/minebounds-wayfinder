@@ -16,7 +16,8 @@ final class Menu extends Screen {
     static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
     static final String[] PLANNER={"Levels","Mutations","Build","Progress"};
     static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
-    int marketFilter;
+    int marketFilter,trendRange;
+    int settingsPage;
     double targetZoom,anchorX,anchorY;
     long zoomTick;
     int group(){return switch(tab){case 7,8->7;default->tab;};}
@@ -71,10 +72,10 @@ final class Menu extends Screen {
                 if(scan.running||scan.manual){if(scan.enabled())scan.toggle();else scan.halt("Stopped");}
                 else{scan.start();onClose();}
             });
-            int cap=w>480?140:100;
+            int cap=w>480?98:66;
             if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?GOLD:TEXT,w-160-cap);
             if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip="Full scan clears your AH search";
-            switcher(g,x+w-cap-5,t,cap,16,cap>100?"Vendor alerts":"Deals","resaleAlerts");
+            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",TEAL,MINT,()->{tab(5);settingsPage=1;});
         }
     }
     int layer;
@@ -127,7 +128,7 @@ final class Menu extends Screen {
     List<Place> list=List.of();
     Place selected;
     Place from;
-    boolean fly,sync;
+    boolean sync;
     Routes.Preview preview;
     Walk walkPreview;
     @Override public void tick(){
@@ -140,7 +141,7 @@ final class Menu extends Screen {
             Point end=steps.getLast().surface(wf::cell);
             if(steps.size()>1&&end.dist(selected.p())<2.5&&Math.abs(end.y()-selected.p().y())<3){
                 var path=steps.stream().map(step->step.surface(wf::cell)).toList();
-                preview=new Routes.Preview(preview.from(),path,List.of(),false,"Local walk  /  "+(path.size()-1)+" steps",true);
+                preview=new Routes.Preview(preview.from(),path,false,"Local walk  /  "+(path.size()-1)+" steps",true);
                 if(!manualCamera&&!drag)frameRoute();
             }else due=System.nanoTime();
             return;
@@ -148,12 +149,12 @@ final class Menu extends Screen {
     }
     long due;
     int top(){return body;}
-    void cancelPlan(){walkPreview=null;wf.cancelPreview();due=0;preview=null;fly=false;}
+    void cancelPlan(){walkPreview=null;wf.cancelPreview();due=0;preview=null;}
     void setFrom(Place p){cancelPlan();from=p;details=false;fit();}
     void route(Place p){
         if(p==null||wf.hidden(p))return;
         if(p==from)from=null;
-        selected=p;details=false;blockPage=0;fly=false;
+        selected=p;details=false;blockPage=0;
         int index=list.indexOf(p);if(index>=0)offset=Math.clamp(index,0,Math.max(0,list.size()-rows));
         plan();
     }
@@ -161,8 +162,8 @@ final class Menu extends Screen {
         walkPreview=null;wf.cancelPreview();due=0;preview=null;manualCamera=false;
         if(selected!=null){
             Point origin=from==null?Wayfinder.here(minecraft):from.p();
-            preview=new Routes.Preview(origin,List.of(),List.of(),false,"Planning…");
-            if(!fly&&from==null&&origin.dist(selected.p())<=25&&wf.world!=null)
+            preview=new Routes.Preview(origin,List.of(),false,"Planning…");
+            if(from==null&&origin.dist(selected.p())<=25&&wf.world!=null)
                 walkPreview=new Walk(origin,selected.p(),wf::cell);
             else due=System.nanoTime()+60_000_000L;
         }
@@ -170,7 +171,7 @@ final class Menu extends Screen {
     }
     void beginRoute(){
         if(selected==null||wf.hidden(selected))return;
-        wf.begin(new Routes.Trip(from==selected?null:from,selected,fly));onClose();
+        wf.begin(new Routes.Trip(from==selected?null:from,selected));onClose();
     }
     boolean expanded;
     Relief view(){return Relief.view(prefs.on("relief"));}
@@ -184,7 +185,6 @@ final class Menu extends Screen {
         var frame=new Relief.Bounds(view());
         frame.add(preview.from());frame.add(selected.p());
         for(Point v:preview.path())frame.add(v);
-        for(Place v:preview.stops())frame.add(v.p());
         camera(frame);
     }
     void worldView(){
@@ -243,7 +243,7 @@ final class Menu extends Screen {
         int cap=width-126;
         text(g,selected.label(),12,b-4,TEXT,cap);
         text(g,selected.p().coords()+(preview!=null?"    /    "+preview.caption():""),12,b+7,MINT,cap);
-        if(!wf.hidden(selected))button(g,width-105,b-3,98,18,preview==null?"Navigate":"Start route",MINT,BG,this::beginRoute);
+        if(!wf.hidden(selected))button(g,width-105,b-3,98,18,"Navigate",MINT,BG,this::beginRoute);
     }
     @Override public void removed(){wf.cancelPreview();super.removed();}
     Menu(Wayfinder wf,int tab){
@@ -300,7 +300,7 @@ final class Menu extends Screen {
         camera(frame);
     }
     void select(Place p){cancelPlan();selected=p;blockPage=0;details=false;fit();}
-    void tab(int n){walkPreview=null;fly=false;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
+    void tab(int n){settingsPage=0;walkPreview=null;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
     void text(GuiGraphicsExtractor g,String s,int a,int b,int color,int limit){
         g.text(font,font.plainSubstrByWidth(s,Math.max(1,limit)),a,b,color);
     }
@@ -327,7 +327,7 @@ final class Menu extends Screen {
         if(minecraft.player==null||!wf.active)return;
         if(due!=0&&System.nanoTime()>=due&&preview!=null){
             due=0;
-            wf.preview(preview.from(),selected,fly,result->{preview=result;if(!manualCamera&&!drag)frameRoute();});
+            wf.preview(preview.from(),selected,result->{preview=result;if(!manualCamera&&!drag)frameRoute();});
         }
         updateZoom();
         if(expanded){bigMap(g);return;}
@@ -346,8 +346,8 @@ final class Menu extends Screen {
             text(g,count+" / 30 skulls",center-36,y+6,GOLD,80);
             g.fill(center-36,y+17,center+29,y+19,RAISED);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,GOLD);
         }else if(w>390&&wf.queued==null){
-            String heading=group()==2?(wf.dest!=null?"Route active":"World atlas"):tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":tab==8?journal().data.quests.size()+" tracked upgrades":journal().data.loadouts.size()+" / 61 mutation sets read";
-            g.centeredText(font,heading,center,y+8,FAINT);
+            String heading=group()==2?(wf.dest!=null?"To "+Routes.destination(wf.dest):"World atlas"):tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":tab==8?journal().data.quests.size()+" tracked upgrades":journal().data.loadouts.size()+" / 61 mutation sets read";
+            g.centeredText(font,font.plainSubstrByWidth(heading,w-188),center,y+8,FAINT);
         }
         if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",RAISED,GOLD,()->{wf.launch(wf.queued);onClose();});
         if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",RAISED,GOLD,wf::stop);
@@ -424,23 +424,17 @@ final class Menu extends Screen {
         String sub=MapIndex.skull(p)?"Wardenfall  /  Fossil Dragon    •    More collectibles coming soon":
             p.blocks().isEmpty()?p.type()+"  "+p.role():String.join(", ",p.blocks());
         text(g,preview==null?sub:preview.caption()+"   /   From "+Routes.shortName(from),l+labelPad,bottom-29,preview==null?FAINT:preview.rough()?0xffeeb2ff:MINT,wide-labelPad-1);
-        int part=wide/3,t=bottom-17;
-        if(preview!=null){
-            button(g,l,t,part-2,17,"Clear",PANEL,FAINT,()->{cancelPlan();fit();});
-            button(g,l+part,t,part-2,17,fly?"Via flight":"On foot",RAISED,TEXT,()->{fly=!fly;plan();});
-            button(g,l+2*part,t,wide-2*part,17,"Start",MINT,BG,this::beginRoute);return;
-        }
-        if(Routes.mine(p))button(g,l,t,part-2,17,details?"Map":"Blocks",TEAL,MINT,()->{details=!details;blockPage=0;fit();});
-        else if(MapIndex.skull(p))button(g,l,t,part-2,17,wf.found(p)?"Restore":"Found",RAISED,GOLD,()->wf.mark(p));
-        else button(g,l,t,part-2,17,"Flight",TEAL,MINT,()->{fly=true;beginRoute();});
+        int t=bottom-17;
+        // Keep one navigation action. The checklist and eye already live in the sidebar.
+        int aux=preview!=null||Routes.mine(p)?Math.min(90,wide/3):0;
+        if(preview!=null)button(g,l,t,aux-2,17,"Clear",PANEL,FAINT,()->{cancelPlan();fit();});
+        else if(Routes.mine(p))button(g,l,t,aux-2,17,details?"Map":"Blocks",TEAL,MINT,()->{details=!details;blockPage=0;fit();});
         if(wf.hidden(p)){
-            button(g,l+part,t,wide-part,17,"Show pin",TEAL,MINT,()->{
+            button(g,l,t,wide,17,"Show pin",TEAL,MINT,()->{
                 if(!prefs.on("skullsVisible"))prefs.set("skullsVisible",true);
                 if(wf.hidden(p))wf.eye(p);
-            });return;
-        }
-        button(g,l+part,t,part-2,17,"Route",RAISED,TEXT,()->route(p));
-        button(g,l+2*part,t,wide-2*part,17,wide<208?"Go":"Navigate",MINT,BG,this::beginRoute);
+            });
+        }else button(g,l+aux,t,wide-aux,17,"Navigate",MINT,BG,this::beginRoute);
     }
     void alerts(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(34,(bottom-body-16)/7);
@@ -469,12 +463,77 @@ final class Menu extends Screen {
         text(g,sync?"Mint = adjusted   /   Reset to wiki":"~ Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
     }
+    void auctionSettings(GuiGraphicsExtractor g,int a,int half,int r){
+        Auctions scan=wf.auctions;
+        int t=body+r,right=a+half+2;
+        button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:TEXT,scan::toggle);
+        boolean busy=scan.running||scan.manual;
+        button(g,right,t,half,r-2,busy?"Stop scan":"Scan once",TEAL,MINT,()->{
+            if(busy)scan.cancel();else{scan.start();onClose();}
+        });
+        t+=r;
+        button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",RAISED,TEXT,scan::cycleDelay);
+        button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",RAISED,TEXT,scan::cycleInterval);
+        t+=r;
+        switcher(g,a,t,half,r-2,"Scan summary","ahSummary");
+        switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
+        t+=r;
+        g.fill(a,t,a+w-10,t+2*r-2,PANEL);
+        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?GOLD:MINT,w-24);
+        String last=scan.finished==0?"No completed scan this session":"Last scan "+Journal.age(scan.finished);
+        String info=scan.pass.page+" / "+scan.pass.total+" pages   •   "+scan.pass.summary()+"   •   "+last;
+        text(g,info,a+6,t+r+(r-8)/2,TEXT,w-24);
+        t+=2*r;
+        button(g,a,t,half,r-2,"Market",TEAL,MINT,()->tab(9));
+        button(g,right,t,half,r-2,"Reset timing",RAISED,TEXT,()->{
+            prefs.set("ahDelay",1);prefs.set("ahInterval",1);
+            if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
+        });
+        t+=r;
+        text(g,"Scans clear your /ah search. Auto starts paused each launch.",a+4,t+3,GOLD,w-18);
+        if(bottom-t>30)text(g,"Close menus to scan. Repeat time starts after a pass finishes.",a+4,t+17,FAINT,w-18);
+    }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/7);
+        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev"};
+        for(int i=0;i<pages.length;i++){
+            int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
+            button(g,left,body,end-left-2,r-2,pages[i],settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
+        }
+        if(settingsPage==1){auctionSettings(g,a,half,r);return;}
+        if(settingsPage==2){
+            int pct=prefs.reduction(),t=body+r,W=w-10;
+            switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
+            int pos=prefs.num("questOffset",3,4);
+            button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
+            t+=r;
+            int side=Math.min(65,W/5);
+            button(g,a,t,side,r-2,"-5%",RAISED,TEXT,()->prefs.reduceBy(pct-5));
+            button(g,a+W-side,t,side,r-2,"+5%",RAISED,TEXT,()->prefs.reduceBy(pct+5));
+            button(g,a+side+2,t,W-2*side-4,r-2,"Reduce estimate by "+pct+"%",TEAL,MINT,()->prefs.reduceBy(0));
+            t+=r;
+            text(g,"100 local breaks  >  "+(100-pct)+" estimated blocks",a+5,t+(r-8)/2,GOLD,W-10);
+            t+=r;
+            int next=wrapped(g,"Local breaks can overcount because the server may not credit every break. This reduction only changes the estimate since the last sync.",a+6,t+2,W-12,TEXT);
+            if(next+25<bottom-r)wrapped(g,"The server count stays exact. Open Modify > Upgrades to sync again.",a+6,next+6,W-12,FAINT);
+            button(g,a,bottom-r,half,r-2,"Reset to 0%",RAISED,TEXT,()->prefs.reduceBy(0));
+            button(g,a+half+2,bottom-r,half,r-2,"View progress",TEAL,MINT,()->tab(8));
+            return;
+        }
+        if(settingsPage==3){
+            switcher(g,a,body+r,w-10,r-2,"ranka only mode","rankaOnly");
+            wrapped(g,"Hide new MEMBER chat messages on this client. Other ranks and server notifications stay visible.",a+6,body+2*r+6,w-25,FAINT);
+            return;
+        }
+        if(settingsPage==4){
+            text(g,"Preview market alerts",a+6,body+r+(r-8)/2,MINT,w-18);
+            button(g,a,body+2*r,half,r-2,"Watchlist alert",RAISED,TEXT,()->{journal().simulate(false);onClose();});
+            button(g,a+half+2,body+2*r,half,r-2,"Below vendor alert",TEAL,MINT,()->{journal().simulate(true);onClose();});
+            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,body+3*r+6,w-25,FAINT);
+            return;
+        }
         String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Top timers","Hide on use","Mutation overlay","Auto next skull"};
         String[] keys={"markers","mini","learn","coverage","motion","nearby","timers","click","mutationHud","advance"};
-        text(g,"Map & overlays",a+6,body+(r-8)/2,MINT,half-10);
-        text(g,"Navigation & finds",a+half+8,body+(r-8)/2,GOLD,half-10);
         for(int i=0;i<10;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
         int lead=prefs.num("minutes",5,30),cap=prefs.num("rows",2,6);
         button(g,a,body+r*6,half,r-2,"Warn "+lead+" min early",TEAL,MINT,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
@@ -701,7 +760,7 @@ final class Menu extends Screen {
             text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,TEXT,W-49);
             text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,FAINT,W-49);
             var set=journal().data.loadouts.get(choice);
-            String extra=q!=null?"Quest  "+q.count()+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
+            String extra=q!=null?"Quest  "+q.count(prefs.reduction())+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
             text(g,extra,a+44,b+28,q==null?GOLD:MINT,W-49);b+=43;
         }
         int l=a+6;
@@ -718,7 +777,7 @@ final class Menu extends Screen {
                     String s=stat.name()+"     "+stat.at(start)+(stat.values().length>1?"  >  "+stat.at(end):"");
                     if(stat.name().equalsIgnoreCase("Mutation target")){
                         if(q==null||q.level()!=start)continue;
-                        s="Block quest    "+q.count()+"    /    Track";
+                        s="Block quest    "+q.count(prefs.reduction())+"    /    Track";
                     }else if(q!=null&&q.level()==start&&end==start+1&&q.stats().containsKey(stat.name())){
                         s=stat.name()+"     "+q.stats().get(stat.name())+"     /    Synced";
                     }
@@ -827,16 +886,16 @@ final class Menu extends Screen {
         for(var q:quests.values()){
             if(i>=detailPage+per)break;
             if(i++<detailPage)continue;
-            int color=q.ready()?GOLD:MINT,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
+            int color=q.ready(prefs.reduction())?GOLD:MINT,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
             g.fill(a,t,a+W,t+step-3,PANEL);g.fill(a,t,a+2,t+step-3,color);
             var icon=UpgradeLayout.icons.get(q.name());if(icon!=null)sprite(g,icon,a+7,t+7,19);
             String cost=q.cost()>0?"    /    "+Book.fmt(q.cost())+" shards":"";
             text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span);
-            String state=q.ready()?(q.local()==0?"Goal met":"Confirm in Upgrades"):Book.fmt(q.goal()-q.total())+" left";
-            text(g,q.count()+"    /    "+state,a+33,t+18,color,span);
+            String state=q.ready(prefs.reduction())?(q.local()==0?"Goal met":"Confirm in Upgrades"):Book.fmt(q.goal()-q.total(prefs.reduction()))+" left";
+            text(g,q.count(prefs.reduction())+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
-            g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
-            if(step>44)text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"   +   "+Book.fmt(q.local())+" local"+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
+            g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total(prefs.reduction())/q.goal()),yBar+3,color);
+            if(step>44)text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"   +   "+Book.fmt(q.local())+" local"+(prefs.reduction()>0?"  -"+prefs.reduction()+"%  =  "+Book.fmt(q.credit(prefs.reduction()))+" est.":"")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
             button(g,r,t+3,side,16,W>=440?"Calculator":"Levels",TEAL,MINT,()->{
                 tab(7);choose(q.name());offset=Math.clamp(options.indexOf(q.name()),0,Math.max(0,options.size()-rows));
             });
@@ -854,6 +913,69 @@ final class Menu extends Screen {
             g.disableScissor();
         }
     }
+    String trendItem;
+    int trendMode;
+    long trendWindow;
+    PriceTrend.Graph series;
+    static final java.time.format.DateTimeFormatter TIME=java.time.format.DateTimeFormatter.ofPattern("MMM d HH:mm",Locale.ENGLISH).withZone(java.time.ZoneId.systemDefault());
+    static String time(long timestamp){return TIME.format(java.time.Instant.ofEpochSecond(timestamp));}
+    void trend(GuiGraphicsExtractor g,int a,int b,int W,int H){
+        long now=System.currentTimeMillis()/1000;
+        if(series==null||!choice.equals(trendItem)||trendMode!=trendRange||trendWindow!=PriceTrend.window(now)){
+            series=PriceTrend.graph(journal().data,choice,now,trendRange);
+            trendItem=choice;trendMode=trendRange;trendWindow=PriceTrend.window(now);
+        }
+        if(series.high()==0)return;
+        g.fill(a,b,a+W,b+H,PANEL);
+        int step=W>=245?33:26;
+        String[] options={"6h","24h","7d"};
+        for(int i=0;i<3;i++){
+            int j=i;
+            button(g,a+W-4-(3-i)*step,b+3,step-2,14,options[i],trendRange==i?TEAL:BG,trendRange==i?MINT:FAINT,()->trendRange=j);
+        }
+        String unit=switch(trendRange){case 1->"1h";case 2->"6h";default->"15m";};
+        text(g,W<245?"Mean / "+unit:"Mean ask per item   /   "+unit,a+6,b+6,TEXT,W-15-3*step);
+        String hi=Book.price(series.high()),lo=Book.price(series.low());
+        int pad=Math.min(W/3,Math.max(font.width(hi),font.width(lo))+12);
+        int left=a+pad,right=a+W-8,top=b+25,base=b+H-18;
+        var points=series.points();
+        double delta=series.high()-series.low();
+        if(delta>0){
+            text(g,hi,a+6,top-4,FAINT,pad-9);
+            text(g,lo,a+6,base-4,FAINT,pad-9);
+        }else text(g,hi,a+6,(top+base)/2-4,FAINT,pad-9);
+        for(int k=0;k<=2;k++){
+            int y=top+k*(base-top)/2;
+            g.fill(left,y,right,y+1,RAISED);
+        }
+        text(g,time(series.start()),left,base+6,FAINT,right-left-25);
+        text(g,"Now",right-18,base+6,FAINT,22);
+        int hover=g.mouseY()>=top-4&&g.mouseY()<base+5&&g.mouseX()>=left&&g.mouseX()<right?
+            (g.mouseX()-left)*points.length/(right-left):-1;
+        var line=Stroke.begin(left,top-2,right-left,base-top+4);
+        int px=0,py=0;
+        for(int i=0;i<points.length;i++){
+            var sample=points[i];
+            int xx=left+(2*i+1)*(right-left)/(2*points.length);
+            if(i==hover){
+                g.fill(xx,top-3,xx+1,base+4,FAINT);
+                long start=series.start()+(long)i*series.stride();
+                tip=time(start)+"  /  "+(sample==null?"No observations":Book.price(sample.mean())+" each   /   "+sample.count()+" samples");
+            }
+            if(sample==null)continue;
+            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(sample.mean()-series.low())/delta);
+            if(i>0&&points[i-1]!=null)line.line(px,py,xx,yy);
+            g.fill(xx-1,yy,xx+2,base+1,0x5032c49f);
+            px=xx;py=yy;
+        }
+        line.draw(g,1.7f,MINT);
+        for(int i=0;i<points.length;i++)if(points[i]!=null){
+            int xx=left+(2*i+1)*(right-left)/(2*points.length);
+            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(points[i].mean()-series.low())/delta);
+            int r=i==hover?3:2;
+            g.fill(xx-r,yy-r,xx+r+1,yy+r+1,i==hover?GOLD:MINT);
+        }
+    }
     void market(GuiGraphicsExtractor g,int a,int W){
         var d=journal().data;var offers=groups.get(choice);
         var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
@@ -866,18 +988,10 @@ final class Menu extends Screen {
             text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,MINT,W-10);
             b+=14;
         }
-        if(bottom-b>154&&stats.getCount()>1){
-            var recent=offers.stream().filter(o->!o.own()).limit(60).toList();
-            double max=stats.getMax(),min=stats.getMin();
-            g.fill(a,b,a+W,b+41,PANEL);
-            for(int i=0;i<recent.size();i++){
-                var r=recent.get(recent.size()-i-1);int width=W-12;
-                int u=a+6+i*width/recent.size(),v=a+6+(i+1)*width/recent.size();
-                int ht=max==min?15:(int)Math.round(25*(r.unit()-min)/(max-min))+5;
-                g.fill(u,b+36-ht,Math.max(u+1,v-1),b+36,r.unit()<=stats.getAverage()?MINT:GOLD);
-            }
-            b+=45;
-            text(g,"Recent asks   •   Latest on right   /   High "+Book.price(max),a+5,b,FAINT,W-10);b+=14;
+        if(marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
+            int height=Math.min(112,bottom-b-66);
+            trend(g,a,b,W,height);
+            b+=height+4;
         }
         if(bottom-b>96){
             text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Full scans clear your AH search",a+5,b,FAINT,W-10);b+=15;

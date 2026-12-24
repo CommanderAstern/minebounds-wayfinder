@@ -153,21 +153,6 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         }
         stroke.draw(g,mini?1.65f:2.6f,color);
     }
-    void flight(GuiGraphicsExtractor g,List<Place> stops){
-        var stroke=Stroke.begin(left,top,w,h);
-        for(int i=1;i<stops.size();i++){
-            var a=stops.get(i-1).p();var b=stops.get(i).p();
-            float x=fx(a),y=fy(a),dx=fx(b)-x,dy=fy(b)-y;
-            double bend=Math.min(14,Math.hypot(dx,dy)*.14);
-            float u=x,v=y;
-            for(int n=1;n<=24;n++){
-                float f=n/24f,xx=x+dx*f,yy=(float)(y+dy*f-bend*4*f*(1-f));
-                stroke.line(u,v,xx,yy);u=xx;v=yy;
-            }
-        }
-        stroke.draw(g,2.25f,0xffb0eeff);
-        for(var stop:stops)if(inside(px(stop.p()),py(stop.p())))icon(g,28,px(stop.p()),py(stop.p()),11);
-    }
     int symbol(Place p){
         if(p.type().equals("Unverified"))return 22;
         return switch(p.layer()){
@@ -215,13 +200,12 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         if(plan!=null){
             if(plan.local())trail(g,plan.path(),0,plan.from(),null,GREEN,false,true);
             else trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?0xffeda5ff:GOLD,false,plan.from().dist(here)<.5);
-            if(focus!=null&&plan.path().isEmpty()&&plan.stops().isEmpty()&&plan.rough()){
+            if(focus!=null&&plan.path().isEmpty()&&plan.rough()){
                 var guide=Stroke.begin(left,top,w,h);
                 guide.line(fx(plan.from()),plan.from().dist(here)<.5?floorY(plan.from()):fy(plan.from()),fx(focus.p()),fy(focus.p()));
                 guide.draw(g,2.1f,0xffeda5ff);
             }
-            flight(g,plan.stops());
-        }else if(wf.dest!=null&&(mini||focus==wf.dest)&&!wf.status.equals("Arrived")&&!wf.status.equals("Spawn area")&&!wf.status.startsWith("Fly to ")){
+        }else if(wf.dest!=null&&(mini||focus==wf.dest)){
             var local=wf.localLine;
             Point tail=local.isEmpty()?here:local.getLast();
             int join=local.isEmpty()?wf.cursor:joinIndex(wf.global,wf.cursor,tail);

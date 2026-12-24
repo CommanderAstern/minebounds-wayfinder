@@ -37,10 +37,27 @@ final class Auctions {
     // Opt in for the current game process only. A saved setting from an older build
     // must not initiate any server commands when Minecraft starts.
     boolean automatic;
+    static final int[] DELAYS={1800,2500,3000,5000};
+    static final int[] INTERVALS={10,15,30,60};
+    int option(String key,int[] values){
+        return wf==null||wf.prefs==null?0:wf.prefs.num(key,1,values.length)-1;
+    }
+    int interval(){return INTERVALS[option("ahInterval",INTERVALS)];}
+    int delay(){return DELAYS[option("ahDelay",DELAYS)];}
+    void cycleInterval(){
+        wf.prefs.set("ahInterval",(option("ahInterval",INTERVALS)+1)%INTERVALS.length+1);
+        if(enabled()&&!manual&&!running&&status.equals("Complete"))due=finished*1000+interval()*60_000L;
+    }
+    void cycleDelay(){
+        wf.prefs.set("ahDelay",(option("ahDelay",DELAYS)+1)%DELAYS.length+1);
+        if(running&&!waiting)due=Math.max(due,System.currentTimeMillis()+delay());
+    }
+    void cancel(){automatic=false;halt("Stopped");}
+
     boolean enabled(){return automatic;}
     void halt(String reason){
         waiting=running=clearing=manual=false;next=null;
-        status=reason;due=System.currentTimeMillis()+600_000;
+        status=reason;due=System.currentTimeMillis()+interval()*60_000L;
     }
     void interrupt(){if(!sending&&running)halt("Paused for manual use");}
     void reset(){halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
@@ -50,6 +67,7 @@ final class Auctions {
         if(enabled())start();else halt("Stopped");
     }
     String label(){
+        if(manual)return "Queued • close the menu to begin";
         if(running)return (clearing?"Resetting search":pass.page==0?"Opening AH":"Scanning "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
         long remaining=Math.max(0,(due-System.currentTimeMillis()+999)/1000);
         if(enabled()){
@@ -149,13 +167,13 @@ final class Auctions {
                 wf.journal.banner="";
                 if(pass.complete()){
                     finished=now/1000;halt("Complete");failures=0;
-                    if(!wf.journal.bargain&&wf.journal.dealUntil<now/1000)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
+                    if(wf.prefs.on("ahSummary")&&!wf.journal.bargain&&wf.journal.dealUntil<now/1000)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
                     return true;
                 }
             }
             next=navigation(dialog,clearing,pass.expected());
             if(next==null){fail("Page control unavailable");return false;}
-            due=now+1800;return true;
+            due=now+delay();return true;
         }catch(RuntimeException e){fail("Page format changed");return false;}
     }
 }

@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.0   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.1   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,15 +8,15 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.1.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.0
+TOOLS IN 1.6.1
 
 Map has one searchable list for collectibles, mines, places and mobs.
 Use All to see the combined map or filter it to one category. Right-click
-a pin, a row or the terrain for a route preview. Click Start to follow it.
+a pin, a row or the terrain for a route preview. Click Navigate to follow it.
 Enchants groups Levels, Mutations, Build and Progress. Market has Prices,
 Watchlist, My listings and Below vendor. Timers controls mine alerts.
 Settings controls the HUD and map. Press M to show an active destination.
@@ -47,7 +47,11 @@ one panel width above the cards for boosters. Click Offset to change it.
 When the cards cannot all fit, additional groups rotate every six seconds.
 
 A tilde (~) means the total includes estimated local pickaxe breaks.
-Each tracked block quest gets the same local estimate. Area effects, gear
+Settings > Mutations can reduce estimated local credit by 0 to 95 percent
+in steps of five. Some breaks may not count on the server. A 10 percent
+reduction credits 90 of 100 local breaks. This also adjusts alert timing.
+The last server count never changes. A fresh reading resets local breaks.
+Each tracked block quest gets the same local correction. Area effects, gear
 and server eligibility can change actual credit. An explicitly labeled
 action-bar count can refresh a matching quest if the server sends one.
 Reopen Upgrades to verify progress or pick up a new goal. Upgrade manually.
@@ -56,8 +60,8 @@ M > Market or /wf ah shows local asking prices. Scan all requests a
 single pass. Auto starts paused each time you launch Minecraft. Switch it
 on for repeated background scans in Exiles. This sends /ah, clears a
 saved search if shown and follows only the labeled Next Page control
-once per page, at least 1.8 seconds apart. A pass takes around 11
-minutes for 320 pages with normal latency. The next starts 10 minutes
+once per page, at least 1.8 seconds apart by default. A pass takes around 11
+minutes for 320 pages with normal latency. By default the next starts 10 minutes
 after completion. Use Stop or turn Auto off to cancel. Unread counts
 pages with no recognized asks. Wayfinder continues only when the next
 page control is identified. An unexpected page, missing control or timeout
@@ -66,7 +70,18 @@ Scan all retries immediately. Opening /ah yourself takes priority. The scanner p
 for other menus. It never selects, buys, sells or removes listings.
 Server rules and availability can change. Use Auto only where allowed.
 Prices are observations at different times. Listings can shift between
-pages. The chart shows up to 60 recent asks, newest at right.
+pages. The Prices and Watchlist charts show mean public asking prices per item.
+Choose 6h, 24h or 7d. Hover a point for its local time and sample count.
+Each public listing contributes its unit price once per 15-minute window.
+Blank periods have no samples. Older data uses the last recorded sighting.
+The most recent window can be incomplete. These are not sale prices.
+
+Settings > AH scan controls automatic scans, page delay, repeat interval,
+completion notices and vendor alerts. You can also use Market > Scan settings.
+Settings > Dev previews a watchlist or vendor alert on the left HUD for
+nine seconds. Test alerts never send a command or add a price.
+Settings > Fun > ranka only mode hides new MEMBER chat messages locally.
+This optional filter is off by default and uses the current rank badge.
 Vendor alerts compare public asks per unit with gem sell values shown
 in Collector or Black Market item tooltips. Visit the vendor, view items
 in your inventory or browse /ah to learn values. Vendor alerts work only
@@ -143,12 +158,12 @@ distance. For repeated mobs, pick any listed camp or click its dot.
 Safe and hostile labels are map categories. A mapped camp is a possible
 spawn area and does not confirm that a live mob is present.
 
-Click On foot to preview flight connections and Via flight to switch
-back. Press Start to navigate. If you are away from the starting mine,
+Choose Navigate to follow the selected destination. The pointer names
+the destination and shows distance and elevation. Guidance clears within
+two blocks in 3D. Reaching a collectible does not mark it collected. If you are away from the starting mine,
 the first leg guides you there. Step within 12 horizontal blocks and
 8 vertical blocks of the mine marker to advance automatically. Use
 Skip start if you are already inside the mine or want to go directly.
-Flight access depends on your unlocks. Board each flight yourself.
 
 MINES AND PLACES
 
@@ -157,18 +172,15 @@ name or a block name in search. Places includes flight points, bosses,
 NPCs, portals, safe zones, hostile zones and reported trader stops.
 A trader stop is a possible location, not a live sighting.
 
-Navigate starts walking guidance. Via flight plans a route through
-connected flight points. Board manually and follow the next stop on the
-HUD. Stops assume you have access. After the last landing, follow local
-guidance. Pick Navigate again to abandon transfers. Stop route clears it.
+Navigate starts walking guidance. Stop route clears it.
 
 Gold lines show a two-block surface estimate. Purple lines (Approx.)
 may cross steep elevation breaks or rooftops. The solid mint line follows
 collision checks in loaded blocks. Local only means the public map
-could not connect the two locations. Try /wf via or walk toward an
+could not connect the two locations. Walk toward an
 entrance. The marker is a bearing, not proof of a walkable passage.
 Underground passages, doors, half slabs, jumps, hazards and changed
-terrain can cause gaps. Walking and boarding flights are manual.
+terrain can cause gaps. Walking is manual.
 
 ALERTS
 
@@ -203,7 +215,6 @@ QUICK COMMANDS
 /wf block Andesite   Find a matching location
 /wf mob Crystal Elk  Navigate to the nearest mapped Crystal Elk camp
 /wf flight A         Find a flight stop
-/wf via              Use flight connections for the current target
 /wf alerts           Open mine clocks
 /wf stop             Cancel guidance
 

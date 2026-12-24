@@ -26,6 +26,42 @@ class Verify {
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(1,0,0),5,pin)),"miss");
         var folder=Files.createTempDirectory("wf-check");
         Prefs cfg=new Prefs(folder);
+        check(!cfg.on("rankaOnly")&&cfg.on("ahSummary"),"mute opt-in and scan summary defaults");
+        check(Wayfinder.memberChat("ABC \ua8f6 \ue154\ua8eb [Player head] Player: hi"),"member glyph");
+        check(Wayfinder.memberChat("[MEMBER] Name: test"),"badge");
+        check(!Wayfinder.memberChat("\ua8f6 \ue154\ua8ee [Player head] Name: member hi"),"higher rank");
+        check(!Wayfinder.memberChat("Name: [MEMBER] Someone: hey")&&!Wayfinder.memberChat("Member joined"),"ordinary text");
+        var quest=new Journal.Quest("Test",42,485,750,1,1,100,Map.of());
+        check(cfg.reduction()==0&&quest.total(0)==585,"raw estimate");
+        cfg.reduceBy(10);
+        check(new Prefs(folder).reduction()==10&&quest.total(10)==575&&quest.progress()==485,"only reduce local credit");
+        check(quest.read(570,3).total(10)==570,"server sync clears offset base");
+        var calibration=new Journal(null);
+        calibration.data.quests.put("Test",quest.read(741,4));
+        for(int i=0;i<9;i++)calibration.mined(10);
+        check(!calibration.data.quests.get("Test").ready(10),"no premature upgrade alert");
+        calibration.mined(10);
+        check(calibration.data.quests.get("Test").ready(10)&&calibration.toast.contains("confirm"),"adjusted goal reached");
+        cfg.reduceBy(0);
+        var sample=new Journal(folder.resolve("trend.json"));
+        long then=900000;
+        var current=List.of(new Journal.Offer("Stone",2,100,1,1,false,"seen",then),
+            new Journal.Offer("Stone",1,100,2,1,false,"seen",then),
+            new Journal.Offer("Stone",1,900,3,1,true,"listed",then));
+        sample.recordOffers(current,then);sample.recordOffers(current,then);
+        sample.recordOffers(List.of(new Journal.Offer("Stone",2,100,1,1,false,"seen",then+1800)),then+1800);
+        var graph=PriceTrend.graph(sample.data,"Stone",then+1800,0);
+        check(graph.points()[21].mean()==75&&graph.points()[21].count()==2&&graph.points()[22]==null&&graph.points()[23].mean()==50,"means, gaps and rescans");
+        check(PriceTrend.graph(sample.data,"Stone",then+1800,1).points()[23].count()==3,"hourly rollup");
+        sample.flush(Runnable::run);
+        var loaded=new Journal(sample.file);
+        check(PriceTrend.graph(loaded.data,"Stone",then+1800,2).points()[27].mean()==200.0/3,"trend persistence");
+        loaded.simulate(true);loaded.simulate(false);
+        check(loaded.demo.contains("TEST")&&!loaded.dirty&&loaded.data.history.size()==3,"preview isolation");
+        PriceTrend.trim(loaded.data,then+604800+1800);
+        check(loaded.data.prices.isEmpty(),"expire old windows");
+        Files.delete(sample.file);
+        System.out.println("Price windows, duplicates, persistence, alert demos and member badge checks passed.");
         check(cfg.mines.size()==6&&cfg.issue.isEmpty(),"schedule");
         Atlas a=new Atlas();var spawn=a.all.get("warp:spawn").p();
         for(var m:cfg.mines){
@@ -126,12 +162,15 @@ class Verify {
         Map<String,Integer> rough=new HashMap<>(),success=new HashMap<>(),counts=new HashMap<>();List<Long> ms=new ArrayList<>();
         g=new Ground();
         for(var trip:List.of(ab,elk)){
-            var foot=routes.preview(trip.from().p(),trip.to(),false,g);
-            var flight=routes.preview(trip.from().p(),trip.to(),true,g);
-            System.out.println("Mine A to "+trip.to().name()+" / "+foot.caption()+" / "+flight.caption());
-            check(!foot.path().isEmpty()||!flight.stops().isEmpty(),"route or flight");
+            var foot=routes.preview(trip.from().p(),trip.to(),g);
+            System.out.println("Mine A to "+trip.to().name()+" / "+foot.caption());
+            check(!foot.path().isEmpty()||foot.rough()&&foot.caption().contains("Bearing"),"walking route or bearing");
             if(!foot.path().isEmpty())check(foot.path().getLast().dist(trip.to().p())<=16,"walk endpoint");
-            if(!flight.stops().isEmpty())check(flight.stops().getLast()==a.nearestFlight(trip.to().p()),"landing");
+            var goal=trip.to().p();
+            check(Routes.arrived(new Point(goal.x()+2,goal.y(),goal.z()),trip.to()),"two-block arrival");
+            check(!Routes.arrived(new Point(goal.x(),goal.y()+2.01,goal.z()),trip.to()),"different floor");
+            check(!Routes.arrived(new Point(goal.x()+1.5,goal.y(),goal.z()+1.5),trip.to()),"diagonal outside radius");
+            check(Routes.destination(trip.to()).contains(trip.to().name()),"target in pointer");
         }
         for(var p:a.all.values())if(List.of("mines","special","skull").contains(p.layer())){
             counts.merge(p.layer(),1,Integer::sum);

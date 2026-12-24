@@ -28,7 +28,14 @@ final class Routes {
     static boolean reached(Point pos,Place mine){
         return pos.dist(mine.p())<=12&&Math.abs(pos.y()-mine.p().y())<=8;
     }
-    record Trip(Place from,Place to,boolean fly){
+    static String destination(Place p){
+        if(MapIndex.skull(p))return "Skull "+p.name();
+        if(p.name().equals("Map point"))return "Map point  "+p.p().coords();
+        return p.label();
+    }
+    static double distance(Point a,Point b){return Math.hypot(a.dist(b),a.y()-b.y());}
+    static boolean arrived(Point pos,Place goal){return distance(pos,goal.p())<=2.0;}
+    record Trip(Place from,Place to){
         boolean needsStart(Point here){return from!=null&&!reached(here,from);}
     }
     List<Place> choices(boolean mobs,String query,Place exclude,Point origin){
@@ -71,23 +78,18 @@ final class Routes {
         Place goal=explicitMob?resolveMob(end.substring(4),pos):resolveMine(end);
         if(!explicitMob&&goal==null)goal=resolveMob(end,pos);
         if(goal==null||goal==start)return null;
-        return new Trip(start,goal,false);
+        return new Trip(start,goal);
     }
-    record Preview(Point from,List<Point> path,List<Place> stops,boolean rough,String caption,boolean local){
-        Preview(Point from,List<Point> path,List<Place> stops,boolean rough,String caption){
-            this(from,path,stops,rough,caption,false);
+    record Preview(Point from,List<Point> path,boolean rough,String caption,boolean local){
+        Preview(Point from,List<Point> path,boolean rough,String caption){
+            this(from,path,rough,caption,false);
         }
     }
-    Preview preview(Point from,Place goal,boolean fly,Ground ground){
-        if(fly){
-            var stops=atlas.flights(from,goal.p());
-            if(stops.size()>1)return new Preview(from,List.of(),stops,false,(stops.size()-1)+" flight"+(stops.size()>2?"s":"")+" + walk");
-            return new Preview(from,List.of(),List.of(),true,"Bearing only • no transfer");
-        }
-        if(from.dist(goal.p())<22)return new Preview(from,List.of(),List.of(),true,"Direct estimate • local guidance on Start");
+    Preview preview(Point from,Place goal,Ground ground){
+        if(from.dist(goal.p())<22)return new Preview(from,List.of(),true,"Direct estimate • local guidance available");
         var path=ground==null?List.<Point>of():ground.route(from,goal.p());
-        if(path.isEmpty())return new Preview(from,List.of(),List.of(),true,"Bearing only • try flight");
+        if(path.isEmpty())return new Preview(from,List.of(),true,"Bearing only • no surface route");
         boolean rough=ground.approximate;
-        return new Preview(from,new ArrayList<>(path),List.of(),rough,(rough?"Approx. ":"Surface ")+path.size()*2+"m");
+        return new Preview(from,new ArrayList<>(path),rough,(rough?"Approx. ":"Surface ")+path.size()*2+"m");
     }
 }

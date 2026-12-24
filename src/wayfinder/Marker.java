@@ -57,7 +57,8 @@ final class Marker {
             }
         }
     }
-    void draw(Minecraft mc,GuiGraphicsExtractor g,Point p,Point goal){
+    void draw(Minecraft mc,GuiGraphicsExtractor g,Point p,Atlas.Place target){
+        Point goal=target.p();
         var camera=mc.gameRenderer.mainCamera();
         var eye=camera.position();
         clip.set((float)(goal.x()-eye.x),(float)(goal.y()+.5-eye.y),(float)(goal.z()-eye.z),1);
@@ -79,11 +80,13 @@ final class Marker {
             g.fill(x+r-1,y+i,x+r+1,y+i+1,accent);
         }
         long dy=Math.round(goal.y()-p.y());
-        String label=(s.behind?"Behind  ":"")+Math.round(p.dist(goal))+"m XZ"+(dy==0?"":(dy>0?"  +":"  ")+dy+" Y");
-        int tw=mc.font.width(label);
-        int lx=Math.clamp(x-tw/2,4,Math.max(4,w-tw-4)),ly=y<45?y+10:y-19;
-        if(ly<43)ly=44;
-        g.fill(lx-3,ly-2,lx+tw+3,ly+10,0xE1151425);
-        g.text(mc.font,label,lx,ly,accent);
+        String label=mc.font.plainSubstrByWidth(Routes.destination(target),Math.min(w-16,182));
+        String distance=(long)Math.ceil(Routes.distance(p,goal))+"m"+(dy==0?"":(dy>0?"   +":"   ")+dy+" Y");
+        int tw=Math.max(mc.font.width(label),mc.font.width(distance));
+        int lx=Math.clamp(x-tw/2,5,w-tw-5),ly=y<66?y+11:y-31;
+        ly=Math.clamp(ly,4,h-24);
+        g.fill(lx-4,ly-3,lx+tw+4,ly+21,0xe6151425);
+        g.text(mc.font,label,lx+(tw-mc.font.width(label))/2,ly,0xffedfafb);
+        g.text(mc.font,distance,lx+(tw-mc.font.width(distance))/2,ly+11,accent);
     }
 }
