@@ -36,6 +36,7 @@ final class JournalTest {
         String ah="BROWSE\nMY LISTINGS 1...\nSELL\n1/300\n30,000\ue122Pet Kibble x30\nb\ue0ffy User - just now\n30,000\nPet Kibble x30\nby User - just now";
         j.limit("Pet Kibble",1000);j.observe(ah,60);
         check(j.data.history.size()==2&&j.data.history.getFirst().unit()==1000&&j.bargain&&j.toast.startsWith("AH"));
+        check(j.data.history.getLast().listedBy().equals("User"));
         j.observe(ah.replace("just now","4m ago"),300);check(j.data.history.size()==2);
         String own="BROWSE\nMY LISTINGS 1...\nSELL\nYour listings: 2 of 15 slots used\n10,000\nPet Kibble x5\nListed 3h ago - click to take back";
         j.observe(own,310);check(j.data.history.size()==3&&j.data.history.getLast().own()&&!j.bargain);
@@ -60,6 +61,7 @@ final class JournalTest {
         check(!partial.compare(compare)&&compare.data.history.stream().noneMatch(Journal.Offer::absent));
         j.flush(Runnable::run);
         var restored=new Journal(path);
+        check(restored.data.history.getLast().listedBy().equals("User")&&restored.data.history.getFirst().listedBy().isEmpty());
         check(restored.data.quests.equals(j.data.quests)&&!restored.data.quests.isEmpty());check(restored.data.history.size()==3&&restored.data.limits.get("Pet Kibble")==1000&&restored.data.quests.get("Archaeologist").level()==86);
         restored.observe(ah,700000);check(restored.data.history.size()==2);
         restored.forget("Black Hole");check(restored.data.quests.size()==1);

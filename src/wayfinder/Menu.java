@@ -684,7 +684,7 @@ final class Menu extends Screen {
     void toolsInit(){
         if(tab==8)return;
         EditBox search=new EditBox(font,x+11,body+5,rail-12,12,Component.literal("Filter"));
-        search.setBordered(false);search.setHint(Component.literal(tab==7?"Find enchant…":"Find item…"));
+        search.setBordered(false);search.setHint(Component.literal(tab==7?"Find enchant…":"Item or @seller…"));
         search.setValue(query);search.setResponder(s->{query=s;offset=0;toolsFilter();});
         addRenderableWidget(search);
         if(tab==9){
@@ -700,13 +700,16 @@ final class Menu extends Screen {
         else{
             groups.clear();marketHistory=journal().data.history;
             long cutoff=System.currentTimeMillis()/1000-604800;
+            boolean bySeller=term.startsWith("@");
+            String seller=bySeller?term.substring(1).strip():"";
             for(var o:journal().data.history.reversed()){
+                if(bySeller&&(o.listedBy().isBlank()||!o.listedBy().toLowerCase(Locale.ROOT).contains(seller)))continue;
                 if(marketFilter==3&&(o.absent()||o.seen()<cutoff+604800-1800||!Resale.below(journal(),o,cutoff+604800)))continue;
                 if(o.seen()<cutoff||marketFilter==2&&!o.own()||marketFilter==1&&!journal().data.limits.containsKey(o.name()))continue;
                 groups.computeIfAbsent(o.name(),k->new ArrayList<>()).add(o);
             }
-            if(marketFilter<2)for(var k:journal().data.limits.keySet())groups.putIfAbsent(k,List.of());
-            options=groups.keySet().stream().filter(n->n.toLowerCase(Locale.ROOT).contains(term)).toList();
+            if(!bySeller&&marketFilter<2)for(var k:journal().data.limits.keySet())groups.putIfAbsent(k,List.of());
+            options=groups.keySet().stream().filter(n->bySeller||n.toLowerCase(Locale.ROOT).contains(term)).toList();
         }
         choose(options.contains(choice)?choice:options.isEmpty()?"":options.getFirst());
     }
@@ -1043,7 +1046,7 @@ final class Menu extends Screen {
             text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,MINT,W-10);
             b+=14;
         }
-        if(marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
+        if(!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
             int height=Math.min(112,bottom-b-66);
             trend(g,a,b,W,height);
             b+=height+4;
@@ -1060,9 +1063,14 @@ final class Menu extends Screen {
             boolean below=quote!=null&&!o.own()&&!o.absent()&&o.unit()<quote.unit();
             if(below)g.fill(a,b,a+2,b+17,MINT);
             String title=Book.price(o.unit())+" each   x"+o.quantity();
+            if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();
             if(below&&W>210)title+="  /  +"+Book.price(quote.unit()*((double)o.quantity())-o.total())+" gross";
             if(W>320&&!below)title+="    /    "+Book.fmt(o.total())+" total";
             String tail=o.label()+"  "+Journal.age(o.seen());
+            if(font.width(tail)+font.width(title)+18>W&&g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)){
+                String full=title+"   /   "+tail;
+                g.setTooltipForNextFrame(Component.literal(full),g.mouseX(),g.mouseY());
+            }
             int tw=font.width(tail);
             text(g,title,a+5,b+5,o.absent()?FAINT:below||o.unit()<=d.limits.getOrDefault(choice,-1d)?MINT:TEXT,W-tw-15);
             text(g,tail,a+W-tw-6,b+5,o.own()?GOLD:FAINT,tw);

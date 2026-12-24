@@ -121,7 +121,10 @@ the same in Browse. Page changes during a scan can also hide offers.
 
 Quest, auction summaries and limits stay in config/wayfinder/journal-
 <player UUID>.json. Menu readings and mutation summaries are processed locally.
-It saves no raw dialogs, seller names or chat. Server UI changes can
+New public offers include the displayed seller name. Search @name in
+Prices to filter by seller. Historical fingerprints cannot recover names.
+The seller is the person who listed an item. Browse cannot verify a sale.
+Wayfinder saves no raw dialogs or chat. Server UI changes can
 affect parsing. Requires no additional service or network connection.
 
 FIRST ROUTE

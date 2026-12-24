@@ -18,7 +18,11 @@ final class Journal {
         boolean ready(){return total()>=goal;}
         String count(){return count(0);}
     }
-    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
+    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
+        Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
+            this(name,quantity,total,seller,ordinal,own,state,seen,"");
+        }
+        Offer {if(own||listedBy==null||listedBy.length()>64)listedBy="";}
         double unit(){return (double)total/quantity;}
         String signature(){return name+"|"+quantity+"|"+total+"|"+seller;}
         String key(){return signature()+"|"+ordinal+"|"+own;}
@@ -33,7 +37,7 @@ final class Journal {
         }
         Offer missed(){
             if(own||state.equals("missing"))return this;
-            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen);
+            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen,listedBy);
         }
     }
     static class Data {
@@ -154,12 +158,13 @@ final class Journal {
             if(!own&&!sellerLine.matches())continue;
             if(own&&!status.matches("^(listed|sold|expired|removed|cancelled|canceled)\\b.*"))continue;
             String state=own?status.split("\\b",2)[0]:"seen";
-            int seller=own?0:("by "+sellerLine.group(1).strip()).hashCode();
+            String listedBy=own?"":sellerLine.group(1).strip();
+            int seller=own?0:("by "+listedBy).hashCode();
             var stack=STACK.matcher(name);int qty=1;
             if(stack.matches()){qty=Math.toIntExact(number(stack.group(2)));name=stack.group(1);}
             if(qty<=0||number(price)<=0)continue;
             int ordinal=repeated.merge(name+"|"+price+"|"+qty+"|"+seller,1,Integer::sum);
-            result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now));
+            result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now,listedBy));
         }
         return result;
     }
