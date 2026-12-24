@@ -10,13 +10,10 @@ final class Journal {
         Quest {stats=stats==null?Map.of():Map.copyOf(stats);}
         Quest read(int credit,long now){return new Quest(name,level,credit,goal,cost,now,0,stats);}
         Quest step(){return new Quest(name,level,progress,goal,cost,synced,local+1,stats);}
-        int credit(int reduction){return (int)((long)local*(100-Math.clamp(reduction,0,95))/100);}
-        int total(int reduction){return (int)Math.min(goal,(long)progress+credit(reduction));}
-        boolean ready(int reduction){return total(reduction)>=goal;}
-        String count(int reduction){return (local==0?"":"~")+fmt(total(reduction))+" / "+fmt(goal);}
-        int total(){return total(0);}
+        int total(){return (int)Math.min(goal,(long)progress+local);}
         boolean ready(){return total()>=goal;}
-        String count(){return count(0);}
+        boolean confirmed(){return progress>=goal;}
+        String count(){return (local==0?"":"~")+fmt(total())+" / "+fmt(goal);}
     }
     record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
         Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
@@ -51,6 +48,9 @@ final class Journal {
         Map<String,Resale.Quote> quotes=new TreeMap<>();
         Map<String,Double> limits=new TreeMap<>();
     }
+    // Queue a single check on the transition to a full local estimate.
+    // An exact reading clears it. No timer can enqueue another check.
+    final Set<String> pendingGoals=new LinkedHashSet<>();
     final Path file;
     Data data=new Data();
     boolean dirty;
@@ -184,6 +184,7 @@ final class Journal {
                     }
                 }
             }
+            pendingGoals.remove(next.name);
             data.quests.put(next.name,new Quest(next.name,next.level,next.progress,next.goal,next.cost,now,0,stats));dirty=true;
             banner=next.name()+"  •  "+next.count()+" blocks  /  Synced";
             notify(next.name()+(next.ready()?" • Block goal met":" • "+next.count()+" blocks"));
@@ -230,6 +231,7 @@ final class Journal {
         data.history=updated;dirty=true;
     }
     void forget(String name){
+        pendingGoals.remove(name);
         if(data.quests.remove(name)!=null){dirty=true;if(!toast.startsWith("AH"))until=0;}
     }
     // Only accept a named, matching quest with an explicit block count. Never
@@ -245,22 +247,22 @@ final class Journal {
             if(!q.name.equalsIgnoreCase(m.group(1))||!m.group(2).equals(""+q.level)||number(m.group(4))!=q.goal)continue;
             int value=(int)number(m.group(3));
             if(value<=q.progress||value>q.goal||now<q.synced)return false;
+            pendingGoals.remove(q.name);
             entry.setValue(q.read(value,now));dirty=true;
             if(value==q.goal)notify(q.name+" • Block goal met");
             return true;
         }
         return false;
     }
-    void mined(){mined(0);}
-    void mined(int reduction){
+    void mined(){
         String done=null,almost=null;int goals=0,near=0;
         for(var entry:data.quests.entrySet()){
-            var q=entry.getValue();if(q.ready(reduction))continue;
+            var q=entry.getValue();if(q.ready())continue;
             var n=q.step();entry.setValue(n);dirty=true;
-            if(n.ready(reduction)){done=q.name;goals++;}
-            else if(q.total(reduction)<Math.ceil(q.goal*.9)&&n.total(reduction)>=Math.ceil(q.goal*.9)){almost=q.name;near++;}
+            if(n.ready()){pendingGoals.add(q.name);done=q.name;goals++;}
+            else if(q.total()<Math.ceil(q.goal*.9)&&n.total()>=Math.ceil(q.goal*.9)){almost=q.name;near++;}
         }
-        if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Check Upgrades to confirm the goal");
+        if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Estimated goal reached, awaiting confirmation");
         else if(near>0)notify((near==1?almost:near+" upgrades")+" • About 90% mined");
     }
     void limit(String name,double amount){

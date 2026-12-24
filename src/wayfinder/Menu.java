@@ -554,21 +554,17 @@ final class Menu extends Screen {
         }
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
         if(settingsPage==2){
-            int pct=prefs.reduction(),t=body+r,W=w-10;
+            int t=body+r,W=w-10;
             switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
             int pos=prefs.num("questOffset",3,4);
             button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
             t+=r;
-            int side=Math.min(65,W/5);
-            button(g,a,t,side,r-2,"-5%",RAISED,TEXT,()->prefs.reduceBy(pct-5));
-            button(g,a+W-side,t,side,r-2,"+5%",RAISED,TEXT,()->prefs.reduceBy(pct+5));
-            button(g,a+side+2,t,W-2*side-4,r-2,"Reduce estimate by "+pct+"%",TEAL,MINT,()->prefs.reduceBy(0));
+            button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?TEAL:RAISED,MINT,wf.sync::toggle);
             t+=r;
-            text(g,"100 local breaks  >  "+(100-pct)+" estimated blocks",a+5,t+(r-8)/2,GOLD,W-10);
-            t+=r;
-            int next=wrapped(g,"Local breaks can overcount because the server may not credit every break. This reduction only changes the estimate since the last sync.",a+6,t+2,W-12,TEXT);
-            if(next+25<bottom-r)wrapped(g,"The server count stays exact. Open Modify > Upgrades to sync again.",a+6,next+6,W-12,FAINT);
-            button(g,a,bottom-r,half,r-2,"Reset to 0%",RAISED,TEXT,()->prefs.reduceBy(0));
+            g.enableScissor(a,t,a+W,bottom-r);
+            int next=wrapped(g,"Each break adds one to the estimate (~). Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,TEXT);
+            wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,FAINT);
+            g.disableScissor();
             button(g,a+half+2,bottom-r,half,r-2,"View progress",TEAL,MINT,()->tab(8));
             return;
         }
@@ -816,7 +812,7 @@ final class Menu extends Screen {
             text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,TEXT,W-49);
             text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,FAINT,W-49);
             var set=journal().data.loadouts.get(choice);
-            String extra=q!=null?"Quest  "+q.count(prefs.reduction())+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
+            String extra=q!=null?"Quest  "+q.count()+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
             text(g,extra,a+44,b+28,q==null?GOLD:MINT,W-49);b+=43;
         }
         int l=a+6;
@@ -833,7 +829,7 @@ final class Menu extends Screen {
                     String s=stat.name()+"     "+stat.at(start)+(stat.values().length>1?"  >  "+stat.at(end):"");
                     if(stat.name().equalsIgnoreCase("Mutation target")){
                         if(q==null||q.level()!=start)continue;
-                        s="Block quest    "+q.count(prefs.reduction())+"    /    Track";
+                        s="Block quest    "+q.count()+"    /    Track";
                     }else if(q!=null&&q.level()==start&&end==start+1&&q.stats().containsKey(stat.name())){
                         s=stat.name()+"     "+q.stats().get(stat.name())+"     /    Synced";
                     }
@@ -928,12 +924,14 @@ final class Menu extends Screen {
         int pos=prefs.num("questOffset",3,4),control=Math.min(161,W/2);
         var sync=wf.sync;
         var learned=quests.values().stream().filter(sync::ready).toList();
+        var checkable=learned.stream().filter(sync::canCheck).toList();
         int third=W/3;
         button(g,a,t,third-2,18,sync.automatic?"Auto ON":"Auto OFF",sync.automatic?TEAL:RAISED,MINT,sync::toggle);
-        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":"Check now",TEAL,MINT,()->{
+        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":!quests.isEmpty()&&quests.values().stream().allMatch(Journal.Quest::confirmed)?"Goals met":"Check now",TEAL,MINT,()->{
             if(sync.busy())sync.cancel();
             else if(learned.isEmpty())sync.status="Use /enchants > enchant > Modify > Upgrades first";
-            else sync.start(learned.stream().min(Comparator.comparingLong(Journal.Quest::synced)).orElseThrow().name());
+            else if(checkable.isEmpty())sync.status="All learned goals confirmed";
+            else sync.start(checkable.stream().min(Comparator.comparingLong(Journal.Quest::synced)).orElseThrow().name());
         });
         button(g,a+2*third,t,W-2*third,18,learned.size()+" / "+quests.size()+" learned",PANEL,FAINT,
             ()->sync.status="Use /enchants > enchant > Modify > Upgrades once per session");
@@ -941,7 +939,7 @@ final class Menu extends Screen {
         text(g,sync.status,a+4,t+1,MINT,W-8);
         t+=13;
         switcher(g,a,t,W-control-3,18,"Upgrade HUD","mutationHud");
-        button(g,a+W-control,t,control,18,"Offset  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
+        button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
         t+=22;
         int space=bottom-t,step=space>=125?61:44;
         int per=Math.max(1,(space-20)/step);
@@ -956,17 +954,17 @@ final class Menu extends Screen {
         for(var q:quests.values()){
             if(i>=detailPage+per)break;
             if(i++<detailPage)continue;
-            int color=q.ready(prefs.reduction())?GOLD:MINT,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
+            int color=q.confirmed()?GOLD:MINT,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
             g.fill(a,t,a+W,t+step-3,PANEL);g.fill(a,t,a+2,t+step-3,color);
             var icon=UpgradeLayout.icons.get(q.name());if(icon!=null)sprite(g,icon,a+7,t+7,19);
             String cost=q.cost()>0?"    /    "+Book.fmt(q.cost())+" shards":"";
-            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span-(W>=375&&sync.ready(q)?68:0));
-            String state=q.ready(prefs.reduction())?(q.local()==0?"Goal met":"Confirm in Upgrades"):Book.fmt(q.goal()-q.total(prefs.reduction()))+" left";
-            text(g,q.count(prefs.reduction())+"    /    "+state,a+33,t+18,color,span);
+            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span-(W>=375&&sync.canCheck(q)?68:0));
+            String state=q.ready()?sync.state(q):Book.fmt(q.goal()-q.total())+" left";
+            text(g,q.count()+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
-            g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total(prefs.reduction())/q.goal()),yBar+3,color);
-            if(step>44)text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"   +   "+Book.fmt(q.local())+" local"+(prefs.reduction()>0?"  -"+prefs.reduction()+"%  =  "+Book.fmt(q.credit(prefs.reduction()))+" est.":"")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
-            if(W>=375&&sync.ready(q)){
+            g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
+            if(step>44)text(g,(q.local()>0?Book.fmt(q.progress())+" confirmed   +   "+Book.fmt(q.local())+" local":q.confirmed()?"Ready to upgrade":"Confirmed count")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
+            if(W>=375&&sync.canCheck(q)){
                 int left=r-68;
                 button(g,left,t+3,65,15,"Sync",TEAL,MINT,()->sync.start(q.name()));
             }
@@ -983,7 +981,7 @@ final class Menu extends Screen {
         }else if(t+12<bottom){
             g.enableScissor(a,t,a+W,bottom);
             t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,TEXT)+5;
-            wrapped(g,"~ includes local breaks. Auto checks learned quests after mining, at most once per enchant every 2 min.",a+5,t,W-12,FAINT);
+            wrapped(g,"~ includes local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,FAINT);
             g.disableScissor();
         }
     }

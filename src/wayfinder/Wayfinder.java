@@ -217,7 +217,6 @@ public final class Wayfinder implements ClientModInitializer {
         return active&&prefs.on("rankaOnly")&&memberChat(message.getString(180));
     }
     void journalHud(GuiGraphicsExtractor g,Minecraft mc){
-        int reduction=prefs.reduction();
         boolean visible=prefs.on("mutationHud");
         boolean demo=journal.demoUntil>second;
         String message=demo?journal.demo:journal.toast;
@@ -229,7 +228,7 @@ public final class Wayfinder implements ClientModInitializer {
         for(var q:journal.data.quests.values()){
             if(i>=box.first()+box.rows())break;
             if(i++<box.first())continue;
-            int color=q.ready(reduction)?Menu.GOLD:Menu.MINT;
+            int color=q.confirmed()?Menu.GOLD:Menu.MINT;
             g.fill(a,b,a+width,b+32,0xe50d1924);
             g.fill(a,b,a+2,b+32,color);
             int l=a+6;
@@ -239,11 +238,11 @@ public final class Wayfinder implements ClientModInitializer {
             int right=a+width-6-mc.font.width(levels);
             g.text(mc.font,mc.font.plainSubstrByWidth(q.name(),right-l-3),l,b+4,Menu.TEXT);
             g.text(mc.font,levels,right,b+4,Menu.FAINT);
-            String source=q.local()>0?(reduction>0?"Est. -"+reduction+"%":"Estimate"):"Server "+Journal.age(q.synced());
-            String line=q.count(reduction)+"  "+(q.ready(reduction)?(q.local()==0?"Goal met":"Check upgrade"):source);
+            String state=sync.state(q);
+            String line=q.count()+(state.isEmpty()?"":"  "+state);
             g.text(mc.font,mc.font.plainSubstrByWidth(line,a+width-l-4),l,b+15,color);
             g.fill(a+6,b+26,a+width-6,b+28,Menu.RAISED);
-            g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total(reduction)/q.goal())),b+28,color);
+            g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total()/q.goal())),b+28,color);
             b+=36;
         }
         if(count>box.rows()){
@@ -340,7 +339,7 @@ public final class Wayfinder implements ClientModInitializer {
     @Override public void onInitializeClient(){
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
-            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined(prefs.reduction());
+            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined();
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message,signed,sender,params,time)->!muted(message));

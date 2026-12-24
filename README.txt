@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.5   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.6   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.5.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.6.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.5
+TOOLS IN 1.6.6
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -45,28 +45,23 @@ saves the server count, goal, level, cost and available stats for that
 enchant. Repeat for each enchant you want to track. M > Enchants > Progress
 or /wf track shows all tracked quests. Stop tracking removes just one.
 Opening its upgrade screen again adds it back. The default offset leaves
-one panel width above the cards for boosters. Click Offset to change it.
+one panel width above the cards for boosters. Click Position to change it.
 When the cards cannot all fit, additional groups rotate every six seconds.
 
 Background quest checks are optional. Use /enchants and go directly to
 an enchant > Modify > Upgrades once per enchant after joining. Check
 M > Enchants > Progress for Learned. Sync refreshes a specific quest.
 Check now refreshes the oldest learned quest. Auto starts off and
-checks after local mining at most once per enchant every two minutes.
-It waits for the AH, checks one quest at a time and uses fresh server
-controls matching the three observed choices. A changed menu or quest
-can stop the check. Repeat the direct path if needed. The mod never
-presses Upgrade. Control signatures are kept only in memory.
+checks once when a learned quest reaches its estimated block goal.
+If the server reports fewer blocks, mine the remaining amount for a new
+check. Separate automatic checks are spaced at least 30 seconds apart.
+A confirmed goal stops checks for that upgrade. No periodic polling.
+The tracker waits for AH, uses fresh controls and stops on a changed
+menu. Repeat the direct path for a new level. Upgrade manually.
 
-A tilde (~) means the total includes estimated local pickaxe breaks.
-Settings > Mutations can reduce estimated local credit by 0 to 95 percent
-in steps of five. Some breaks may not count on the server. A 10 percent
-reduction credits 90 of 100 local breaks. This also adjusts alert timing.
-The last server count never changes. A fresh reading resets local breaks.
-Each tracked block quest gets the same local correction. Area effects, gear
-and server eligibility can change actual credit. An explicitly labeled
-action-bar count can refresh a matching quest if the server sends one.
-Reopen Upgrades to verify progress or pick up a new goal. Upgrade manually.
+A tilde (~) includes one block per local pickaxe break since the last
+exact reading. An explicit action-bar count can refresh a matching quest.
+Opening Upgrades resets the estimate to the server count.
 
 M > Market or /wf ah shows local asking prices. Auto starts off each
 launch. With Auto off, manually browsing /ah still records visible listings.

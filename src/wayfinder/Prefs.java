@@ -15,6 +15,7 @@ final class Prefs {
             Files.createDirectories(folder);
             Path config=folder.resolve("settings.properties");
             if(Files.exists(config))try(var in=Files.newInputStream(config)){values.load(in);}
+            values.remove("mutationReduction");
             Path times=folder.resolve("timers.tsv");
             if(!Files.exists(times))try(var src=Prefs.class.getResourceAsStream("/wf-timers.tsv")){Files.copy(src,times);}
             mines=parse(Files.readAllLines(times));
@@ -40,8 +41,6 @@ final class Prefs {
         try{return Math.clamp(Integer.parseInt(values.getProperty(k,""+def)),1,max);}
         catch(NumberFormatException ex){return def;}
     }
-    int reduction(){return 5*(num("mutationReduction",1,20)-1);}
-    void reduceBy(int percent){set("mutationReduction",1+Math.clamp(percent,0,95)/5);}
     void toggle(String k){set(k,!on(k));}
     void set(String k,Object v){
         if(v==null)values.remove(k);else values.setProperty(k,String.valueOf(v));

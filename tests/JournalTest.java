@@ -24,7 +24,7 @@ final class JournalTest {
         check(!QuestSync.valid(new QuestSync.Route(route,85,700),tracked));
         check(!QuestSync.valid(new QuestSync.Route(route,86,701),tracked));
         j.mined();j.mined();check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").local()==1&&j.toast.contains("confirm"));
-        j.observe(quest.replace("699/700","700/700"),30);check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").ready());
+        j.observe(quest.replace("699/700","700/700"),30);check(j.pendingGoals.isEmpty()&&j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").confirmed());
         String other=quest.replace("ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ","Black Hole").replace("699/700","8/10").replace("86 / 100","50 / 100");
         j.observe(other,31);j.mined();
         check(j.data.quests.size()==2&&j.data.quests.get("Black Hole").total()==9);

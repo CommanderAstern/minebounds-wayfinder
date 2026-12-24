@@ -17,7 +17,7 @@ final class QuestSync {
     final Map<String,Route> routes=new LinkedHashMap<>();
     final List<Button> trail=new ArrayList<>();
     Map<ClickEvent.Custom,Button> offered=Map.of();
-    long learnUntil,due,deadline,autoDue;
+    long learnUntil,due,deadline,nextAllowed;
     boolean automatic,sending,waiting;
     String target="",status="Open /enchants > enchant > Modify > Upgrades once per session";
     int step;
@@ -25,7 +25,7 @@ final class QuestSync {
     boolean busy(){return !target.isEmpty();}
     void clearLesson(){learnUntil=0;offered=Map.of();trail.clear();}
     void reset(){
-        clearLesson();routes.clear();automatic=false;autoDue=0;
+        clearLesson();routes.clear();automatic=false;nextAllowed=0;
         stop("Open /enchants > enchant > Modify > Upgrades once per session");
     }
     void stop(String reason){
@@ -105,15 +105,32 @@ final class QuestSync {
         return route!=null&&q!=null&&q.level()==route.level&&q.goal()==route.goal&&q.progress()<=q.goal();
     }
     boolean ready(Journal.Quest q){return q!=null&&valid(routes.get(q.name()),q);}
+    boolean canCheck(Journal.Quest q){return ready(q)&&!q.confirmed();}
+    String pending(Journal j,long now){
+        if(!automatic||busy()||now<nextAllowed||j.pendingGoals.isEmpty())return null;
+        for(String name:j.pendingGoals){
+            var q=j.data.quests.get(name);
+            if(canCheck(q)&&q.ready())return name;
+        }
+        return null;
+    }
+    String state(Journal.Quest q){
+        if(q.confirmed())return "Goal met";
+        if(target.equals(q.name()))return "Checking…";
+        if(!q.ready())return "";
+        return automatic&&ready(q)&&wf.journal.pendingGoals.contains(q.name())?"Queued":"Check Upgrades";
+    }
     void start(String name){
         if(busy())return;
         if(!ready(wf.journal.data.quests.get(name))){status="Open /enchants > "+name+" > Modify > Upgrades first";return;}
+        if(wf.journal.data.quests.get(name).confirmed()){status="Goal already confirmed";return;}
+        wf.journal.pendingGoals.remove(name);
         clearLesson();target=name;step=0;waiting=false;next=null;due=0;
         status=wf.auctions.running?"Waiting for AH":"Queued • "+name;
     }
     void toggle(){
         if(automatic){cancel();return;}
-        automatic=true;autoDue=0;status="Auto • checks after mining, at most once per enchant every 2 min";
+        automatic=true;status="Auto • one check when a local estimate reaches 100%";
     }
     void tick(Minecraft mc){
         long now=System.currentTimeMillis();
@@ -122,19 +139,21 @@ final class QuestSync {
         if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||mc.gui.overlay()!=null)return;
         if(mc.gui.screen()!=null&&!(mc.gui.screen() instanceof Menu))return;
         if(wf.auctions.running||wf.auctions.listening(now))return;
-        if(!busy()&&automatic&&now>=autoDue&&learnUntil==0&&!wf.auctions.manual){
-            autoDue=now+15000;
-            wf.journal.data.quests.values().stream().filter(q->ready(q)&&q.local()>0&&now/1000-q.synced()>=120)
-                .min(Comparator.comparingLong(Journal.Quest::synced)).ifPresent(q->start(q.name()));
+        if(learnUntil==0&&!wf.auctions.manual){
+            String name=pending(wf.journal,now);
+            if(name!=null)start(name);
         }
         if(!busy()||waiting||now<due)return;
-        if(!ready(wf.journal.data.quests.get(target))){stop("Check Upgrades again");return;}
+        var current=wf.journal.data.quests.get(target);
+        if(!canCheck(current)){stop(current!=null&&current.confirmed()?"Goal met":"Check Upgrades again");return;}
         var conn=mc.getConnection();
         if(step==0){
             var tree=conn.commandSuggestions();
             if(tree==null||tree.parse("enchants",conn.getSuggestionsProvider()).parseResults().getContext().getNodes().isEmpty()){
                 error("Enchants command unavailable");return;
             }
+            // A short cooldown only spaces out distinct goal events, never polls.
+            nextAllowed=now+30000;
             status="Checking • "+target;deadline=now+8000;waiting=sending=true;
             try{conn.sendCommand("enchants");}finally{sending=false;}
         }else{
@@ -153,19 +172,22 @@ final class QuestSync {
         if(!busy()||!waiting)return false;
         try{
             var route=routes.get(target);
-            if(now>deadline||!valid(route,wf.journal.data.quests.get(target))){stop("Check Upgrades again");return false;}
+            var current=wf.journal.data.quests.get(target);
+            if(now>deadline||!valid(route,current)){stop("Check Upgrades again");return false;}
             if(step==3){
                 String raw=String.join("\n",DialogText.lines(dialog));
                 var q=Journal.quest(Journal.fields(raw),now/1000);
                 if(!valid(route,q)||!target.equals(q.name())){error("Quest changed • open Upgrades again");return false;}
+                if(current.confirmed()){stop("Goal met");return true;}
                 wf.journal.observe(raw,now/1000);
                 wf.journal.banner="";
-                String result=target+" • "+q.count()+" server";
+                String result=target+" • "+q.count()+(q.confirmed()?" • Goal met":" • "+Book.fmt(q.goal()-q.progress())+" left");
                 System.out.println("[Wayfinder] Quest sync • "+result);
                 stop(result);return true;
             }
             var choices=controls(dialog);
             next=unique(choices,route.buttons.get(step));
+            if(current.confirmed()){boolean ours=next!=null;stop("Goal met");return ours;}
             if(next==null){
                 error("Menu changed • open Upgrades again");return false;
             }
