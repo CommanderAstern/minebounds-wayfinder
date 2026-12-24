@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.2.0   /   COMMUNITY TEST BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.3.0   /   COMMUNITY TEST BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,9 +8,45 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.2.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.3.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
-   Press O or type /wf. Remap Wayfinder in Controls if O is already in use.
+   Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
+
+TOOLS IN 1.3.0
+
+M > Mines > Blocks lists the materials for that destination. Click a
+material to filter the mines. Three locations have no published list.
+Map motion and the mutation overlay can be disabled in Settings.
+
+M > Calc or /wf calc opens the enchant calculator. Search by effect,
+adjust the starting and target levels and add upgrades to a build.
+Set a weight budget in Build. Mutations lets you plan slot use.
+Starting levels are reference values unless the selected block quest
+has a synced level or you have set an override. ~ indicates estimates.
+The build total excludes unlock costs. Planning never edits your gear.
+
+Use /enchants and select your enchant, Modify, then Upgrades. If the
+dialog shows a Required Mutation Quest with Blocks Mined, Wayfinder
+syncs that quest. M > Track or /wf track shows the latest reading.
+Between syncs, ~ is an estimate from local breaks. Area effects, other
+activities and server filtering can affect credit. Reopen Upgrades to
+verify or sync a new goal. Upgrade manually. The HUD tracks one quest.
+
+Browse /ah normally. M > AH or /wf ah shows a local history of the
+pages viewed. Select an item and enter a maximum price per unit,
+then Watch. Matching public asks are flagged on a page you view.
+Off removes the watch. Average and low are asking prices per unit,
+grouped by displayed name, excluding the My Listings view. Different
+rolls can share a name. Prices are not verified sales. Listings with
+the same name, seller, quantity and price may merge when revisited.
+The history uses up to 3,000 sightings within seven days. Personal
+listings retain the last status actually displayed. Disappearance
+alone never counts as a sale or withdrawal. No automatic interaction.
+
+Quest, auction summaries and limits stay in config/wayfinder/journal-
+<player UUID>.json. The mod reads visible server dialog text locally.
+It saves no raw dialogs, seller names or chat. Server UI changes can
+affect parsing. Requires no additional service or network connection.
 
 FIRST ROUTE
 
@@ -23,7 +59,7 @@ The minimap pins distant targets to the edge.
 
 2.5D ATLAS
 
-Open the map with O. Skulls opens on Wardenfall. Click Expand (Full on
+Open the map with M. Skulls opens on Wardenfall. Click Expand (Full on
 small screens) for a larger map. World shows the entire public surface.
 Fit frames you and the selected pin or planned route. Scroll to zoom at
 the cursor, drag to pan, and click a pin to choose it. Back returns to
@@ -48,7 +84,7 @@ unverified terrain matches. A terrain pattern alone cannot confirm a find.
 
 ROUTES IN MINECRAFT
 
-Press O > Routes. Choose From and select any of the 38 mines, then
+Press M > Routes. Choose From and select any of the 38 mines, then
 Set start. Use here starts at your current position. You can also pick
 a mine under Mines and click From here.
 
@@ -151,5 +187,8 @@ Skull coordinates use recorded block positions reconciled one-to-one
 with the wiki. The CSV includes both sets. Unofficial fan project.
 Compiled against 26.4.1 with Java 25. Offline tests covered route
 planning, flight links, clock boundaries, pin detection geometry,
-map cache and preference persistence. Menu layout was simulated.
-Live server behavior and frame rate still need in-game testing.
+map cache and preference persistence. In-game testing covered map dragging, tabs,
+Mine A materials, mutation syncing and auction price watches. The block
+goal was already complete. Local increments and terminal listing labels
+were tested offline. Performance varies by hardware.
+

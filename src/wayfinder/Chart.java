@@ -75,7 +75,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         g.fill(0,-4,64,4,color);
         m.popMatrix();
     }
-    void trail(GuiGraphicsExtractor g,List<Point> points,int first,int color,boolean mini){
+    void trail(GuiGraphicsExtractor g,List<Point> points,int first,int color,boolean mini,boolean motion){
         if(points.size()<=first)return;
         int limit=mini?54:256,end=mini?Math.min(points.size(),first+125):points.size();
         int step=Math.max(1,(end-first)/800);
@@ -101,7 +101,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             float width=pass==0?(mini?3.2f:4.4f):(mini?1.55f:2.45f);
             for(int i=0;i<n;i+=4)segment(g,path[i],path[i+1],path[i+2],path[i+3],width,pass==0?0xd70e1426:color);
         }
-        if(!mini)for(int i=2;i<n;i+=24){
+        if(!mini)for(int i=2+(motion?Math.floorMod(System.nanoTime()/175000000L,6)*4:0);i<n;i+=24){
             int a=Math.round(path[i]),b=Math.round(path[i+1]);g.fill(a-1,b-1,a+1,b+1,0xfffef7ff);
         }
     }
@@ -162,12 +162,14 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         g.enableScissor(left,top,left+w,top+h);
         background(g);
         g.fill(left,top,left+w,top+h,mini?0x23091a2a:0x10091928);
+        boolean motion=!mini&&wf.prefs.on("motion");
+        if(motion&&view.tilted())Atmosphere.draw(g,this);
         if(!mini&&wf.prefs.on("coverage")&&zoom>.28)coverage(g,wf);
         var mc=Minecraft.getInstance();var here=Wayfinder.here(mc);
         if(plan!=null){
-            trail(g,plan.path(),0,plan.rough()?0xffeda5ff:GOLD,false);flight(g,plan.stops());
+            trail(g,plan.path(),0,plan.rough()?0xffeda5ff:GOLD,false,motion);flight(g,plan.stops());
         }else if(wf.dest!=null){
-            trail(g,wf.global,wf.cursor,wf.roughRoute?0xffeda5ff:GOLD,mini);
+            trail(g,wf.global,wf.cursor,wf.roughRoute?0xffeda5ff:GOLD,mini,motion);
             for(var p:wf.path){
                 double u=p.x()+.5,v=p.z()+.5;int a=x(view.u(u,v)),b=y(view.v(u,v));
                 if(inside(a,b))g.fill(a-1,b-1,a+2,b+2,GREEN);
@@ -181,7 +183,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             icon(g,full?glyph:glyph==26||glyph==29?21:glyph==30?22:glyph,a,b,full?12:6);
         }
         if(plan!=null)icon(g,27,px(plan.from()),py(plan.from()),14);
-        if(focus!=null)pin(g,focus,px(focus.p()),py(focus.p()),mini,wf.hidden(focus));
+        if(focus!=null)pin(g,focus,px(focus.p()),py(focus.p())+(motion?(int)Math.round(Math.sin(Atmosphere.time()*2.6)*1.5):0),mini,wf.hidden(focus));
         double angle=view.yaw(Math.toRadians(mc.player.getYRot()));
         icon(g,Math.floorMod((int)Math.round(angle*8/Math.PI),16),px(here),py(here),mini?14:19);
         for(int i=0;i<(mini?3:8);i++){

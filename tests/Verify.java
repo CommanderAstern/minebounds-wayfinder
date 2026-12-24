@@ -8,7 +8,11 @@ import java.nio.file.*;
 class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
     public static void main(String[] args)throws Exception{
+        JournalTest.run();
         MarkerTest.main(args);
+        var press=new net.minecraft.client.input.MouseButtonEvent(50,60,
+          new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));
+        check(press.buttonInfo().isLeftMouse()&&press.x()==50&&press.y()==60,"Minecraft pointer event");
         check(Plushies.identified("minecraft:paper","minecraft:paper",1361f,"Fossil Dragon Plushie"),"model");
         check(!Plushies.identified("minecraft:paper","minecraft:paper",1361f,"Paper"),"unrelated item");
         check(!Plushies.identified("minecraft:paper","minecraft:paper",1360f,"Fossil Dragon Plushie"),"unrelated number");

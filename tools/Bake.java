@@ -65,12 +65,16 @@ public class Bake {
         for(int i=N-W-2;i>=0;i--)shore[i]=Math.min(shore[i],Math.min(shore[i+W],shore[i+1])+1);
     }
     // Upper-left afternoon light, soft directional occlusion and cool recesses.
+    static boolean canopy(int i){
+        int c=color[i],r=c>>16,g=(c>>8)&255,b=c&255;
+        return !wet(i)&&!fire(i)&&g>=r*.92&&g>b*1.13&&g<170;
+    }
     static int topColor(int i,int x,int z){
         double y=roof[i],random=noise(i);
         if(wet(i)){
             double t=limit((shore[i]-1)*.045);
-            int c=mix(0x1db0b5,0x114978,Math.sqrt(t));
-            if(shore[i]==1)c=mix(c,0x91efd6,.45);
+            int c=mix(0x29c1b2,0x0a4777,Math.sqrt(t));
+            if(shore[i]==1)c=mix(c,0xa5fff1,.62);
             double ripple=Math.cos(.72*x+1.03*z+Math.sin(x*.27)+.25*Math.sin(z)+cloud(x*.058,z*.09)*6);
             return mix(c,0x92f2eb,limit((ripple-.88)*1.8)*random);
         }
@@ -100,12 +104,17 @@ public class Bake {
         double luma=.26*r+.62*g+.12*b;
         if(g>r*.97&&g>b*1.12){
             double blend=limit((luma-35)/120);
-            int moss=mix(0x18564c,0xa4d76e,blend);
-            c=mix(c,moss,.69);
+            int moss=mix(0x145746,0xa6d976,blend);
+            c=mix(c,moss,.70);
         }else if(r>g*1.14&&r>b*1.32)c=mix(c,mix(0x663d32,0xffbd68,limit(luma/175)),.48);
         else if(Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))<28)
             c=mix(c,mix(0x263044,0xc9daea,limit((luma-35)/165)),.52);
-        double light=1.08+normal*.022+rim*.038-.031*ao-.28*shadow+(random-.5)*.085;
+        double light=1.04+normal*.018+rim*.027-.026*ao-.27*shadow+(random-.5)*.058;
+        if(canopy(i)){
+            double sun=cloud(.087*x,.087*z);
+            light+=sun*.21-.095;
+            c=mix(c,0x075055,.24*(1-sun));
+        }
         c=lit(c,Math.clamp(light,.4,1.58));
         c=mix(c,0x14223c,limit(shadow*.28+ao*.012));
         if(shadow<.2&&normal>1)c=mix(c,0xffdc92,limit((normal+rim)*.013));
@@ -116,11 +125,56 @@ public class Bake {
         int i=Math.max(0,y0)*width+sx,stop=Math.min(height,y1)*width+sx;
         for(;i<stop;i+=width)pixels[i]=c;
     }
+    static void face(int x,int a,int b,int sun,int shade,int i,double u,double v,boolean leafy,boolean side){
+        if(x<0||x>=width)return;
+        int bottom=Math.min(height,b),range=Math.max(AA*3,b-a);
+        for(int y=Math.max(0,a);y<bottom;y++){
+            double rise=(y-a)/(double)AA,across=(x-u)/AA;
+            int level=(int)Math.floor(roof[i]-rise/.52);
+            int band=Math.floorDiv(level,leafy?2:4);
+            double variation=noise((int)(x/3.0)+band*44117+(int)(v/6)*4011);
+            double texture=noise(i*29+band*5731+(side?7:0));
+            double t=limit((y-a)/(double)range*.87+(1-Math.exp(-rise*.12))*.34);
+            int c=mix(sun,shade,t);
+            if(leafy){
+                double tuft=noise(i+(int)Math.floor(across*1.5)*379+level*117);
+                c=mix(c,0x10333b,limit((rise-2)*.085)*.62);
+                if(rise<6+2*texture&&tuft>.56)c=mix(c,variation>.6?0x5e995c:0x328070,.15+tuft*.26);
+                if(rise>7&&variation>.88)c=mix(c,0x2f5b54,.29);
+            }else{
+                if(Math.floorMod(level,4)==0&&rise>1.2)c=mix(c,0x141831,.12);
+                if(variation>.93&&rise<3)c=mix(c,0xffcc82,.13);
+            }
+            pixels[y*width+x]=lit(c,.79+variation*.16+texture*.16);
+        }
+    }
+    static void crown(double u,double v,int i,int c){
+        if(!canopy(i))return;
+        int px=(int)(u+.15*AA),py=(int)(v+.8*AA);
+        int base=mix(c,0x1c5241,.13);
+        double variation=noise(i*499);
+        for(int k=0;k<6;k++){
+            int xx=px+(int)Math.round((noise(i*3+k*189)-.5)*AA*2.6);
+            int yy=py+(int)Math.round((noise(i+k*139)-.5)*AA*1.8);
+            if(xx<3||xx>=width-3||yy<3||yy>=height-3)continue;
+            int j=yy*width+xx;
+            int leaf=mix(base,0x93ce65,.16*variation);
+            if(k%3==0)leaf=mix(leaf,0x194043,.22);
+            pixels[j]=leaf;pixels[j-1]=leaf;
+            pixels[j-width]=mix(leaf,0xffed8a,.045+variation*.12);
+            if(variation>.4)pixels[j+1]=mix(leaf,0x102f30,.14);
+        }
+    }
     // Sweep an extruded parallelogram in screen columns. Shared edges use
     // identical rounding on all four faces, even at fractional zoom.
     static void block(double u,double v,int c,double south,double east,int i){
         int left=mix(lit(c,.75),0x2a4554,.13),right=mix(lit(c,.46),0x1d2541,.3);
         int darkL=mix(left,0x14263e,.54),darkR=mix(right,0x142039,.62);
+        boolean leafy=canopy(i);
+        if(leafy){
+            left=mix(left,0x105249,.21);right=mix(right,0x123d44,.43);
+            darkL=mix(left,0x122f3b,.55);darkR=mix(right,0x132239,.68);
+        }
         double start=u-1.2*AA,stop=u+1.6*AA;
         for(int sx=(int)Math.ceil(start-.5);sx<stop-.5;sx++){
             double q=(sx+.5-u)/AA;
@@ -131,11 +185,16 @@ public class Bake {
             int extent=(int)Math.ceil(far+(southFace?south:east)-.5-1e-6);
             if(extent>y1){
                 int face=southFace?left:right,dark=southFace?darkL:darkR;
-                int split=y1+Math.min(5*AA,(extent-y1)*2/3);
-                column(sx,y1,split,face);column(sx,split,extent,dark);
+                if(extent-y1>AA)face(sx,y1,extent,face,dark,i,u,v,leafy,southFace);
+                else column(sx,y1,extent,face);
             }
             column(sx,y0,y1,c);
-            if(y1-y0>1&&extent-y1>2&& !wet(i)&&!fire(i))
+            if(!leafy&&!wet(i)&&!fire(i)&&y1-y0>2){
+                double grain=noise(i*237+sx);
+                if(grain>.80)column(sx,y0+1,y0+2,mix(c,0xffedb8,.14));
+                else if(grain<.13)column(sx,y1-2,y1-1,mix(c,0x23334a,.15));
+            }
+            if(y1-y0>1&&extent-y1>2&& !wet(i)&&!fire(i)&&!leafy)
                 column(sx,y1-1,y1,mix(c,0xffebac,.19));
         }
     }
@@ -147,7 +206,29 @@ public class Bake {
             double u=(.8*a-.6*b-L)*AA,v=(.36*a+.48*b-.52*(roof[i]-96)-T)*AA;
             double south=Math.max(0,roof[i]-(z<H-1?roof[i+W]:-64));
             double east=Math.max(0,roof[i]-(x<W-1?roof[i+1]:-64));
-            block(u,v,topColor(i,x,z),south*.52*AA,east*.52*AA,i);
+            int tint=topColor(i,x,z);
+            block(u,v,tint,south*.52*AA,east*.52*AA,i);
+            crown(u,v,i,tint);
+        }
+    }
+    // Visible, terrain-anchored sparkle locations. No game state or player data.
+    static void accents()throws Exception{
+        try(var out=new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(Path.of("res/wf-accents.gz"))))){
+            for(int i=0;i<N;i++){
+                if(roof[i]<=-64)continue;
+                int x=(i%W)*2-1823,z=(i/W)*2-1135;
+                double u=.8*x-.6*z,v=.36*x+.48*z-.52*(roof[i]-96);
+                int px=(int)((u-L)*AA),py=(int)((v-T)*AA);
+                if(px<0||px>=width||py<0||py>=height)continue;
+                int c=pixels[py*width+px],r=c>>16,g=(c>>8)&255,b=c&255;
+                int style=0;
+                if(wet(i)&&b>r+30&&g>r+12)style=1;
+                else if(fire(i)&&r>170&&r>g+27)style=2;
+                else if(canopy(i)&&g>r&&g>b&&roof[i]>60)style=3;
+                else if((flag[i]&128)!=0&&r>150&&r>g+10&&b<g*.91)style=4;
+                if(style==0||noise(i*3059)>(style==1?.031:style==2?.012:style==3?.014:.035))continue;
+                out.writeShort((int)Math.round(u));out.writeShort((int)Math.round(v));out.writeByte(style);
+            }
         }
     }
     static int seaChart(double x,double y){
@@ -175,7 +256,7 @@ public class Bake {
         ImageIO.write(out,"png",new File(root,file+".png"));
     }
     public static void main(String[] args)throws Exception{
-        load(args[0]);draw();
+        load(args[0]);draw();accents();
         save("ridge",0,0,WW,HH,AA);
         save("region",0,0,WW/4,HH/4,AA*4);
         save("wardenfall",(DX-L)*AA,(DY-T)*AA,DW*AA,DH*AA,1);

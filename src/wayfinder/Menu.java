@@ -11,8 +11,8 @@ import wayfinder.Atlas.*;
 final class Menu extends Screen {
     static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
         MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
-    static final String[] TABS={"Skulls","Leads","Mines","Places","Alerts","Settings","Routes"};
-    static final int[] ORDER={0,1,2,6,3,4,5};
+    static final String[] TABS={"Skulls","Leads","Mines","Places","Alerts","Settings","Routes","Calc","Track","AH"};
+    static final int[] ORDER={0,1,2,6,3,7,8,9,4,5};
     final Wayfinder wf;
     final Prefs prefs;
     final List<Hit> buttons=new ArrayList<>();
@@ -22,7 +22,8 @@ final class Menu extends Screen {
     int tab,x,y,w,h,body,bottom,rail,offset,rows,row;
     double zoom,cx,cz;
     Chart chart;
-    boolean drag,moved;
+    boolean drag,moved,manualCamera;
+    double startX,startY,panX,panY;
     String query="";
     List<Place> list=List.of();
     Place selected;
@@ -43,7 +44,7 @@ final class Menu extends Screen {
         plan();
     }
     void plan(){
-        wf.cancelPreview();due=0;preview=null;
+        wf.cancelPreview();due=0;preview=null;manualCamera=false;
         if(selected!=null){
             Point origin=from==null?Wayfinder.here(minecraft):from.p();
             preview=new Routes.Preview(origin,List.of(),List.of(),false,pickFrom?"Choose a mine":"Planning…");
@@ -67,6 +68,7 @@ final class Menu extends Screen {
         camera(frame);
     }
     void worldView(){
+        manualCamera=true;
         boolean tilt=view().tilted();
         cx=tilt?Relief.X+Relief.W*.5:Ground.X+Ground.W;
         cz=tilt?Relief.Y+Relief.H*.5:Ground.Z+Ground.H;
@@ -165,13 +167,14 @@ final class Menu extends Screen {
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
-        w=Math.min(730,width-12);h=Math.min(425,height-8);x=(width-w)/2;y=(height-h)/2;
-        body=y+43;bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
+        w=Math.min(1160,width-12);h=Math.min(670,height-12);x=(width-w)/2;y=(height-h)/2;
+        body=y+43+(w<500?17:0);bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
         row=h>=248?25:17;rows=Math.max(1,(bottom-top()-39)/row);
         if(expanded){
             if(tab==0&&query.isBlank())skullView();else fit();
             return;
         }
+        if(tab>=7){toolsInit();return;}
         if(tab<4||tab==6){
             EditBox field=new EditBox(font,x+11,top()+5,rail-12,12,Component.literal("Filter locations"));
             field.setBordered(false);field.setHint(Component.literal(tab==6?(!pickFrom&&mobs?"Search mobs…":"Search mines…"):tab==2?"Mine or block…":"Search…"));
@@ -209,6 +212,7 @@ final class Menu extends Screen {
         if(expanded)zoom*=.84;
     }
     void fit(){
+        manualCamera=false;
         if(tab==6&&preview!=null){frameRoute();return;}
         var frame=new Relief.Bounds(view());
         frame.add(Wayfinder.here(minecraft));
@@ -216,7 +220,7 @@ final class Menu extends Screen {
         camera(frame);
     }
     void select(Place p){selected=p;if(tab==6)plan();else fit();}
-    void tab(int n){wf.cancelPreview();preview=null;due=0;tab=n;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
+    void tab(int n){wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
     void text(GuiGraphicsExtractor g,String s,int a,int b,int color,int limit){
         g.text(font,font.plainSubstrByWidth(s,Math.max(1,limit)),a,b,color);
     }
@@ -243,7 +247,7 @@ final class Menu extends Screen {
         if(minecraft.player==null||!wf.active)return;
         if(due!=0&&System.nanoTime()>=due&&preview!=null){
             due=0;
-            wf.preview(preview.from(),selected,fly,result->{preview=result;frameRoute();});
+            wf.preview(preview.from(),selected,fly,result->{preview=result;if(!manualCamera&&!drag)frameRoute();});
         }
         if(expanded){bigMap(g);return;}
         g.fill(0,0,width,height,0x9e030912);
@@ -263,11 +267,12 @@ final class Menu extends Screen {
         if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",RAISED,GOLD,wf::stop);
         button(g,x+w-22,y+4,17,15,"X",PANEL,TEXT,this::onClose);
         for(int i=0;i<ORDER.length;i++){
-            int id=ORDER[i],a=x+5+(w-8)*i/ORDER.length,b=x+5+(w-8)*(i+1)/ORDER.length;
-            button(g,a,y+23,b-a-2,16,id==5&&w<365?"Setup":TABS[id],id==tab?TEAL:PANEL,id==tab?MINT:FAINT,()->{pickFrom=false;tab(id);});
-            if(id==tab)g.fill(a,y+38,b-2,y+39,MINT);
+            int columns=w<500?5:10;
+            int id=ORDER[i],a=x+5+(w-8)*(i%columns)/columns,b=x+5+(w-8)*(i%columns+1)/columns,t=y+23+i/columns*17;
+            button(g,a,t,b-a-2,16,id==5&&w<540?"Setup":TABS[id],id==tab?TEAL:PANEL,id==tab?MINT:FAINT,()->{pickFrom=false;tab(id);});
+            if(id==tab)g.fill(a,t+15,b-2,t+16,MINT);
         }
-        if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
+        if(tab>=7)tools(g);else if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
         super.extractRenderState(g);
     }
     void atlas(GuiGraphicsExtractor g){
@@ -297,7 +302,7 @@ final class Menu extends Screen {
         else if(tab==0)button(g,a+21,page,rail-42,16,"Nearest",PANEL,GOLD,()->{wf.nearest();onClose();});
         else g.centeredText(font,list.isEmpty()?"0":(offset+1)+" / "+list.size(),a+rail/2,page+4,FAINT);
         int l=x+rail+10,wide=mapW();
-        map(g,l,top());
+        if(tab==2&&details&&selected!=null)blocks(g,l,wide);else map(g,l,top());
         if(tab==6){routeInfo(g,l,wide);return;}
         if(selected==null)return;
         Place p=selected;
@@ -315,6 +320,13 @@ final class Menu extends Screen {
         };
         text(g,sub,l+1,bottom-29,tab==1?GOLD:FAINT,wide-2);
         int split=wide/2;
+        if(tab==2){
+            int part=wide/3;
+            button(g,l,bottom-17,part-2,17,details?"Map":"Blocks",TEAL,MINT,()->{details=!details;blockPage=0;fit();});
+            button(g,l+part,bottom-17,part-2,17,"Fly",RAISED,TEXT,()->{wf.via(p);onClose();});
+            button(g,l+2*part,bottom-17,wide-part*2,17,"Navigate",MINT,BG,()->{wf.start(p);onClose();});
+            return;
+        }
         if(tab<2)button(g,l,bottom-17,split-2,17,done?"Restore":"Mark found",RAISED,GOLD,()->{wf.mark(p);filter();});
         else button(g,l,bottom-17,split-2,17,"Via flight",RAISED,TEXT,()->{wf.via(p);onClose();});
         if(!done)button(g,l+split,bottom-17,wide-split,17,"Navigate",MINT,BG,()->{wf.start(p);onClose();});
@@ -347,19 +359,21 @@ final class Menu extends Screen {
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
     }
     void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=Math.min(38,(bottom-body-15)/5);
-        String[] names={"3D markers","Minimap","Nearby skulls","Hide on use","Auto next skull","Learn terrain","Map coverage","Top timers"};
-        String[] keys={"markers","mini","nearby","click","advance","learn","coverage","timers"};
-        for(int i=0;i<8;i++)switcher(g,a+i%2*(half+2),body+r*(i/2),half,r-2,names[i],keys[i]);
+        int a=x+5,half=(w-12)/2,r=Math.min(38,(bottom-body-15)/6);
+        String[] names={"3D markers","Minimap","Nearby skulls","Hide on use","Auto next skull","Learn terrain","Map coverage","Top timers","Map motion","Mutation overlay"};
+        String[] keys={"markers","mini","nearby","click","advance","learn","coverage","timers","motion","mutationHud"};
+        for(int i=0;i<10;i++)switcher(g,a+i%2*(half+2),body+r*(i/2),half,r-2,names[i],keys[i]);
         int lead=prefs.num("minutes",5,30),cap=prefs.num("rows",2,6);
-        button(g,a,body+r*4,half,r-2,"Warn "+lead+" min early",TEAL,MINT,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
-        button(g,a+half+2,body+r*4,half,r-2,"Timer rows  "+cap,TEAL,MINT,()->prefs.set("rows",cap%6+1));
-        String note=prefs.issue+wf.survey.error;
+        button(g,a,body+r*5,half,r-2,"Warn "+lead+" min early",TEAL,MINT,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
+        button(g,a+half+2,body+r*5,half,r-2,"Timer rows  "+cap,TEAL,MINT,()->prefs.set("rows",cap%6+1));
+        String note=prefs.issue+wf.survey.error+journal().issue;
         text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?FAINT:GOLD,w-14);
     }
-    void zoom(double z){zoom=Math.clamp(zoom*z,.008,9);}
-    void scroll(int n){offset=Math.clamp(offset+n,0,Math.max(0,list.size()-rows));}
+    void zoom(double z){manualCamera=true;zoom=Math.clamp(zoom*z,.008,9);}
+    void scroll(int n){offset=Math.clamp(offset+n,0,Math.max(0,(tab>=7?options.size():list.size())-rows));}
     @Override public boolean mouseScrolled(double u,double v,double dx,double dy){
+        if(drag)return true;
+        if(tab>=7&&u>=x+rail+10){detail(dy>0?-2:2);return true;}
         if(chart!=null&&chart.inside(u,v)){
             double prev=zoom;zoom(Math.pow(1.25,dy));
             cx+=(u-chart.left()-chart.w()/2)*(1/prev-1/zoom);cz+=(v-chart.top()-chart.h()/2)*(1/prev-1/zoom);
@@ -367,21 +381,31 @@ final class Menu extends Screen {
         return true;
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
-        if(e.button()!=0)return super.mouseClicked(e,dbl);
+        if(!e.buttonInfo().isLeftMouse())return super.mouseClicked(e,dbl);
         drag=false;
         for(int i=buttons.size()-1;i>=0;i--){
             Hit hit=buttons.get(i);
             if(hit.at(e.x(),e.y())){setFocused(null);hit.fn.run();return true;}
         }
-        if(chart!=null&&chart.inside(e.x(),e.y())){setFocused(null);drag=true;moved=false;return true;}
+        if(chart!=null&&chart.inside(e.x(),e.y())){
+            setFocused(null);drag=true;moved=false;
+            startX=e.x();startY=e.y();panX=cx;panY=cz;return true;
+        }
         return super.mouseClicked(e,dbl);
     }
+    void pan(double u,double v){
+        double dx=u-startX,dy=v-startY;
+        if(!moved&&dx*dx+dy*dy<2.25)return;
+        manualCamera=moved=true;
+        cx=panX-dx/zoom;cz=panY-dy/zoom;
+    }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
-        if(!drag)return super.mouseDragged(e,dx,dy);
-        cx-=dx/zoom;cz-=dy/zoom;moved=true;return true;
+        if(!drag||!e.buttonInfo().isLeftMouse())return super.mouseDragged(e,dx,dy);
+        pan(e.x(),e.y());return true;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){
-        if(!drag)return super.mouseReleased(e);
+        if(!drag||!e.buttonInfo().isLeftMouse())return super.mouseReleased(e);
+        pan(e.x(),e.y());
         drag=false;
         if(!moved&&chart!=null){
             var p=chart.hit(e.x(),e.y(),list,wf);
@@ -389,4 +413,287 @@ final class Menu extends Screen {
         }
         return true;
     }
+
+    EditBox limitBox;
+    boolean details;
+    int blockPage,section,detailPage;
+    String choice="",feedback="";
+    List<String> options=List.of();
+    final Map<String,List<Journal.Offer>> groups=new LinkedHashMap<>();
+    final Map<String,net.minecraft.world.item.ItemStack> icons=new HashMap<>();
+    Journal journal(){return wf.journal;}
+    void toolsInit(){
+        if(tab==8)return;
+        EditBox search=new EditBox(font,x+11,body+5,rail-12,12,Component.literal("Filter"));
+        search.setBordered(false);search.setHint(Component.literal(tab==7?"Find enchant…":"Find item…"));
+        search.setValue(query);search.setResponder(s->{query=s;offset=0;toolsFilter();});
+        addRenderableWidget(search);
+        if(tab==9){
+            limitBox=new EditBox(font,x+rail+14,bottom-13,mapW()-104,12,Component.literal("Maximum per item"));
+            limitBox.setBordered(false);limitBox.setMaxLength(16);limitBox.setHint(Component.literal("Max each…"));
+            addRenderableWidget(limitBox);
+        }
+        toolsFilter();
+    }
+    void toolsFilter(){
+        String term=query.toLowerCase(Locale.ROOT);
+        if(tab==7)options=Book.all.stream().filter(e->(e.name()+" "+e.description()+" "+e.mutations()).toLowerCase(Locale.ROOT).contains(term)).map(Book.Enchant::name).toList();
+        else{
+            groups.clear();
+            long cutoff=System.currentTimeMillis()/1000-604800;
+            for(var o:journal().data.history.reversed())if(o.seen()>=cutoff)groups.computeIfAbsent(o.name(),k->new ArrayList<>()).add(o);
+            for(var k:journal().data.limits.keySet())groups.putIfAbsent(k,List.of());
+            options=groups.keySet().stream().filter(n->n.toLowerCase(Locale.ROOT).contains(term)).toList();
+        }
+        choose(options.contains(choice)?choice:options.isEmpty()?"":options.getFirst());
+    }
+    void choose(String name){
+        choice=name;detailPage=0;feedback="";
+        if(tab==9&&limitBox!=null){
+            var cap=journal().data.limits.get(name);
+            limitBox.setValue(cap==null?"":String.valueOf(cap));
+        }
+    }
+    void tools(GuiGraphicsExtractor g){
+        if(tab==8){tracker(g);return;}
+        int a=x+5,l=x+rail+10,W=mapW();
+        g.fill(a,body,a+rail,body+17,PANEL);g.fill(a,body+16,a+rail,body+17,OVER);
+        for(int i=offset;i<Math.min(options.size(),offset+rows);i++){
+            String name=options.get(i);int t=body+20+(i-offset)*row;
+            boolean selected=name.equals(choice),marked=tab==7?inBuild(name):journal().data.limits.containsKey(name);
+            Hit hit=new Hit(a,t,rail,row-1,()->choose(name));buttons.add(hit);
+            g.fill(a,t,a+rail,t+row-1,selected?TEAL:hit.at(g.mouseX(),g.mouseY())?OVER:PANEL);
+            if(selected)g.fill(a,t,a+2,t+row-1,MINT);
+            text(g,(marked?"*  ":"")+name,a+6,t+4,marked?GOLD:TEXT,rail-10);
+            if(row>=25){
+                String sub;
+                if(tab==7){var e=book(name);sub="Tier "+e.tier()+"   /   "+e.weight()+" weight";}
+                else sub=groups.get(name).size()+" sightings"+(marked?"   /   Watching":"");
+                text(g,sub,a+6,t+14,FAINT,rail-10);
+            }
+        }
+        button(g,a,bottom-16,22,16,"<",RAISED,TEXT,()->scroll(-rows));
+        button(g,a+rail-22,bottom-16,22,16,">",RAISED,TEXT,()->scroll(rows));
+        g.centeredText(font,options.isEmpty()?"0":(offset+1)+" / "+options.size(),a+rail/2,bottom-12,FAINT);
+        if(choice.isEmpty()){
+            text(g,tab==9&&groups.isEmpty()?"Open /ah and browse a page to begin.":"No matches",l+5,body+6,GOLD,W-10);
+            if(tab==9)limitBox.setVisible(false);
+            return;
+        }
+        if(tab==7)calculator(g,l,W);
+        else{limitBox.setVisible(true);market(g,l,W);}
+    }
+    Book.Enchant book(String name){return Book.all.stream().filter(e->e.name().equals(name)).findFirst().orElseThrow();}
+    boolean inBuild(String key){return prefs.values.containsKey("plan."+key);}
+    Journal.Quest known(String name){var q=journal().data.quest;return q!=null&&q.name().equals(name)?q:null;}
+    int from(Book.Enchant e){var q=known(e.name());return prefs.num("start."+e.name(),q==null?e.level():q.level(),100);}
+    int plannedCost(Book.Enchant e){
+        var q=known(e.name());int a=from(e),b=target(e);
+        if(q!=null&&a==q.level()&&b==a+1&&q.cost()>0)return q.cost();
+        return e.cost(a,b);
+    }
+    int target(Book.Enchant e){return Math.max(from(e),prefs.num("end."+e.name(),Math.min(100,from(e)+1),100));}
+    void setLevel(Book.Enchant e,boolean start,int delta){
+        int n=Math.clamp((start?from(e):target(e))+delta,start?1:from(e),100);
+        prefs.set((start?"start.":"end.")+e.name(),n);
+    }
+    int wrapped(GuiGraphicsExtractor g,String s,int l,int b,int W,int color){
+        while(!s.isEmpty()){
+            String line=font.plainSubstrByWidth(s,W);
+            if(line.length()<s.length()&&line.lastIndexOf(' ')>0)line=line.substring(0,line.lastIndexOf(' '));
+            if(line.isEmpty())break;
+            text(g,line,l,b,color,W);b+=12;s=s.substring(line.length()).stripLeading();
+        }
+        return b;
+    }
+    int levelBar(GuiGraphicsExtractor g,int a,int t,int W,boolean start,Book.Enchant e){
+        g.fill(a,t,a+W,t+18,PANEL);
+        int r=Math.min(42,(W-60)/5);
+        text(g,(start?"From  ":"To  ")+(start?from(e):target(e)),a+5,t+5,TEXT,W-r*5-5);
+        int[] changes={-10,-1,1,10,100};
+        for(int j=0;j<5;j++){
+            int d=changes[j];
+            button(g,a+W-r*(5-j),t,r-1,18,d==100?"Max":d>0?"+"+d:""+d,RAISED,d>0?MINT:FAINT,()->setLevel(e,start,d));
+        }
+        return t+20;
+    }
+    void calculator(GuiGraphicsExtractor g,int a,int W){
+        var e=book(choice);int b=body,start=from(e),end=target(e);
+        boolean added=inBuild(choice);var q=known(choice);
+        int cost=e.cost(start,end);
+        boolean exact=start==e.level()&&e.seen()[end-1];
+        if(q!=null&&q.level()==start&&end==start+1&&q.cost()>0){cost=q.cost();exact=true;}
+        int budget=prefs.num("budget",130,150),weight=0;long sum=0;
+        for(var entry:Book.all)if(inBuild(entry.name())){
+            weight+=entry.weight();sum+=plannedCost(entry);
+        }
+        String[] names={"Levels","Mutations","Build"};
+        for(int i=0;i<3;i++){
+            int k=i;
+            button(g,a+W*i/3,b,W/3-1,16,names[i],section==i?TEAL:PANEL,section==i?MINT:FAINT,()->{section=k;detailPage=0;});
+        }
+        b+=20;
+        int l=a+6;
+        if(section==0){
+            b=levelBar(g,a,b,W,true,e);b=levelBar(g,a,b,W,false,e);
+            text(g,(exact||cost==0?"":"~")+Book.fmt(cost)+" shards    /    "+(end-start)+(end-start==1?" level":" levels"),l,b+2,GOLD,W-8);
+            b+=16;
+            if(bottom-b>38){
+                int t=b;
+                g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
+                text(g,e.name()+"   /   Tier "+e.tier()+"   /   "+e.weight()+" weight",l,b,MINT,W-12);b+=14;
+                b=wrapped(g,e.description(),l,b,W-12,FAINT)+5;
+                for(var stat:e.stats()){
+                    String s=stat.name()+"     "+stat.at(start)+(stat.values().length>1?"  >  "+stat.at(end):"");
+                    if(stat.name().equalsIgnoreCase("Mutation target")){
+                        if(q==null||q.level()!=start)continue;
+                        s="Block quest    "+q.count()+"    /    Track";
+                    }else if(q!=null&&q.level()==start&&end==start+1&&journal().data.stats.containsKey(stat.name())){
+                        s=stat.name()+"     "+journal().data.stats.get(stat.name())+"     /    Synced";
+                    }
+                    b=wrapped(g,s,l,b,W-12,TEXT)+3;
+                }
+                text(g,"Unlock  "+(e.known()?"":"~")+Book.fmt(e.unlock())+"   /   ~ estimated",l,b,FAINT,W-10);b+=14;
+                g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
+            }
+        }else if(section==1){
+            int used=0;
+            for(var m:e.mutations())if(prefs.values.containsKey("mut."+choice+"."+m.name()))used+=m.cost();
+            text(g,"Slots   "+used+" / 5   •   Select to plan",l,b+1,used>5?GOLD:MINT,W-8);b+=14;
+            g.enableScissor(a,b,a+W,bottom-19);int startY=b;b-=detailPage*12;
+            for(var m:e.mutations()){
+                String k="mut."+choice+"."+m.name();boolean checked=prefs.values.containsKey(k);
+                int t=b;
+                String title=(checked?"[+]  ":"[ ]  ")+m.name()+"    /    "+m.cost()+(m.cost()==1?" slot":" slots");
+                int height=Math.max(0,Math.min(17,bottom-19-t));
+                if(t>=startY&&height>=12){
+                    var hit=new Hit(a,t,W,height,()->prefs.set(k,checked?null:"1"));buttons.add(hit);
+                    g.fill(a,t,a+W,t+height,hit.at(g.mouseX(),g.mouseY())?OVER:checked?TEAL:RAISED);
+                    text(g,title,l,t+4,checked?MINT:TEXT,W-10);
+                }
+                else text(g,title,l,t+3,MINT,W-10);
+                b=wrapped(g,m.effect(),l,b+20,W-12,FAINT)+6;
+            }
+            g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+30)/12);
+        }else{
+            text(g,weight+" / "+budget+" weight",l,b+4,weight>budget?GOLD:MINT,W-76);
+            button(g,a+W-68,b,68,16,"Cap "+budget,RAISED,GOLD,()->prefs.set("budget",budget==130?140:budget==140?150:130));b+=21;
+            text(g,"~"+Book.fmt(sum)+" shards • upgrades",l,b,GOLD,W-10);b+=15;
+            g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
+            for(var z:Book.all)if(inBuild(z.name()))b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l,b,W-12,TEXT)+4;
+            if(weight==0)wrapped(g,"Select an enchant and add it to your plan.",l,b,W-12,FAINT);
+            g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
+        }
+        if(section==0&&bottom-body<=114)detailMax=0;
+        pageBar(g,a,W,added?"Remove from build":"Add to build",()->prefs.set("plan."+choice,added?null:"1"));
+    }
+    int detailMax;
+    void pageBar(GuiGraphicsExtractor g,int a,int W,String label,Runnable run){
+        button(g,a,bottom-16,W-48,16,label,TEAL,MINT,run);
+        button(g,a+W-46,bottom-16,22,16,"^",RAISED,FAINT,()->detail(-3));
+        button(g,a+W-22,bottom-16,22,16,"v",RAISED,FAINT,()->detail(3));
+    }
+    void detail(int delta){detailPage=Math.clamp(detailPage+delta,0,detailMax);}
+    void tracker(GuiGraphicsExtractor g){
+        var q=journal().data.quest;
+        int a=x+5,W=w-10,t=body;
+        switcher(g,a,t,W,18,"Mutation progress overlay","mutationHud");t+=22;
+        if(q!=null){
+            g.fill(a,t,a+W,t+42,PANEL);
+            text(g,q.name()+"   /   Level "+q.level()+" > "+(q.level()+1)+(q.cost()>0?"   /   "+Book.fmt(q.cost())+" shards":""),a+7,t+5,MINT,W-12);
+            text(g,q.count()+" blocks    •    "+(q.ready()?(q.local()==0?"Block goal met":"Check goal in Upgrades"):(q.goal()-q.total())+" left"),a+7,t+18,TEXT,W-14);
+            g.fill(a+7,t+32,a+W-7,t+35,RAISED);g.fill(a+7,t+32,a+7+(int)((W-14)*(double)q.total()/q.goal()),t+35,GOLD);
+            t+=47;
+            text(g,"Server "+Book.fmt(q.progress())+"   /   "+Journal.age(q.synced())+"    +    "+q.local()+" local breaks",a+5,t,FAINT,W-12);t+=14;
+            button(g,a,bottom-16,W/2-1,16,"View in calculator",TEAL,MINT,()->{tab(7);choose(q.name());offset=Math.clamp(options.indexOf(q.name()),0,Math.max(0,options.size()-rows));});
+            button(g,a+W/2+1,bottom-16,W/2-1,16,"Stop tracking",PANEL,GOLD,()->{journal().data.quest=null;journal().dirty=true;journal().until=0;});
+        }else{
+            text(g,"No block quest recorded",a+4,t+3,GOLD,W-12);t+=19;
+        }
+        if(t+14<bottom-17){
+            g.enableScissor(a,t,a+W,bottom-17);
+            t=wrapped(g,"Sync with /enchants  >  select your enchant  >  Modify  >  Upgrades.",a+5,t,W-12,TEXT)+6;
+            wrapped(g,"Tracks the last block quest viewed. ~ counts local pickaxe breaks. Reopen Upgrades to confirm server credit, especially after area effects or an upgrade.",a+5,t,W-12,FAINT);
+            g.disableScissor();
+        }
+    }
+    void market(GuiGraphicsExtractor g,int a,int W){
+        var d=journal().data;var offers=groups.get(choice);
+        var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
+        int b=body;
+        String summary=stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
+        g.fill(a,b,a+W,b+30,PANEL);text(g,choice+"    •    7 days",a+5,b+4,MINT,W-10);
+        text(g,summary,a+5,b+17,GOLD,W-10);b+=34;
+        if(bottom-b>96){
+            text(g,"Per item   /   Seen on pages you open   /   Your listings excluded from averages",a+5,b,FAINT,W-10);b+=15;
+        }
+        int end=bottom-35;
+        g.enableScissor(a,b,a+W,end);
+        int first=Math.min(detailPage,Math.max(0,offers.size()-1));
+        for(int i=first;i<offers.size()&&b<end;i++,b+=19){
+            var o=offers.get(i);
+            g.fill(a,b,a+W,b+17,(i-first)%2==0?PANEL:BG);
+            String title=Book.price(o.unit())+" each   x"+o.quantity();
+            if(W>320)title+="    /    "+Book.fmt(o.total())+" total";
+            String tail=(o.own()?"Yours • "+o.state():"Seen")+"  "+Journal.age(o.seen());
+            int tw=font.width(tail);
+            text(g,title,a+5,b+5,o.unit()<=d.limits.getOrDefault(choice,-1d)?MINT:TEXT,W-tw-15);
+            text(g,tail,a+W-tw-6,b+5,o.own()?GOLD:FAINT,tw);
+        }
+        detailMax=Math.max(0,offers.size()-1);g.disableScissor();
+        String alert=d.limits.containsKey(choice)?"Watching <= "+Book.price(d.limits.get(choice))+" each":"Set max price per item";
+        text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,GOLD,W-50);
+        button(g,a+W-46,bottom-33,22,14,"^",RAISED,FAINT,()->detail(-1));
+        button(g,a+W-22,bottom-33,22,14,"v",RAISED,FAINT,()->detail(1));
+        g.fill(a,bottom-17,a+W-99,bottom,RAISED);
+        button(g,a+W-97,bottom-17,54,17,"Watch",MINT,BG,()->{
+            try{
+                double value=Double.parseDouble(limitBox.getValue().replace(",",""));
+                if(value<=0||!Double.isFinite(value)||value>1e16)throw new NumberFormatException();
+                journal().limit(choice,value);feedback="";
+                if(stats.getCount()>0&&stats.getMin()<=value)journal().notify("AH • "+choice+" seen at "+Book.price(stats.getMin())+" each");
+            }catch(NumberFormatException ex){feedback="Enter a positive price";}
+        });
+        button(g,a+W-41,bottom-17,41,17,"Off",PANEL,GOLD,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});
+    }
+    void blocks(GuiGraphicsExtractor g,int a,int W){
+        var p=selected;int b=top(),end=bottom-43;
+        g.fill(a,b,a+W,end,PANEL);
+        int cols=Math.clamp(W/160,1,4),cw=(W-8)/cols;
+        int gap=end-b>108?44:20;
+        int per=cols*Math.max(1,(end-b-gap-3)/23);
+        int pages=Math.max(1,(p.blocks().size()+per-1)/per);
+        blockPage=Math.min(blockPage,pages-1);
+        text(g,p.blocks().size()+" block types",a+6,b+5,MINT,W-60);
+        if(pages>1)button(g,a+W-56,b+2,54,15,(blockPage+1)+"/"+pages+"  >",TEAL,MINT,()->blockPage=(blockPage+1)%pages);
+        if(gap>20){
+            String timer="";
+            for(var m:prefs.mines)if(p.name().equalsIgnoreCase(m.name()))timer="   /   ~ "+prefs.reading(m,System.currentTimeMillis()/1000).text();
+            text(g,p.type()+timer+"   /   Closest flight • "+wf.atlas.nearestFlight(p.p()).name(),a+6,b+18,TEXT,W-12);
+            text(g,"Click a block to find other mines",a+6,b+30,FAINT,W-12);
+        }
+        b+=gap;
+        if(p.blocks().isEmpty())text(g,"No published block list",a+6,b+5,GOLD,W-12);
+        for(int i=0;i<per&&i+blockPage*per<p.blocks().size();i++){
+            String block=p.blocks().get(i+blockPage*per);int u=a+4+cw*(i%cols),v=b+23*(i/cols);
+            var item=icons.computeIfAbsent(block,k->{
+                var id=net.minecraft.resources.Identifier.withDefaultNamespace(k.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","_"));
+                return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance();
+            });
+            Hit hit=new Hit(u,v,cw-2,21,()->{query=block;offset=0;selected=null;blockPage=0;rebuildWidgets();});buttons.add(hit);
+            g.fill(u,v,u+cw-2,v+21,hit.at(g.mouseX(),g.mouseY())?OVER:RAISED);
+            g.item(item,u+3,v+2);text(g,block,u+24,v+6,TEXT,cw-28);
+        }
+        int mapTop=b+Math.max(1,(p.blocks().size()+cols-1)/cols)*23+5;
+        if(end-mapTop>=100){
+            if(!manualCamera){
+                cx=view().u(p.p());cz=view().v(p.p());
+                zoom=Math.clamp(Math.min(W,end-mapTop)/180.,.4,3.0);
+            }
+            chart=new Chart(a,mapTop,W,end-mapTop,cx,cz,zoom,view());
+            chart.paint(g,wf,p,list,false,null);
+            button(g,a+W-56,mapTop+5,50,16,"Center",BG,MINT,()->manualCamera=false);
+        }
+    }
+
 }

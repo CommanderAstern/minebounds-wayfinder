@@ -184,6 +184,39 @@ public final class Wayfinder implements ClientModInitializer {
     final Plushies plushies=new Plushies();
     final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Wayfinder map");t.setDaemon(true);return t;});
     Prefs prefs;
+    Journal journal;
+    Object lastScreen;
+    void sampleMenu(Minecraft mc){
+        var screen=mc.gui.screen();
+        if(lastScreen==screen)return;
+        lastScreen=screen;journal.banner="";
+        if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?> d){
+            try{
+                var raw=String.join("\n",DialogText.read(d));
+                journal.observe(raw,System.currentTimeMillis()/1000);
+            }catch(ReflectiveOperationException|RuntimeException ex){prefs.issue="Could not read this server menu";}
+        }
+    }
+    void journalHud(GuiGraphicsExtractor g,Minecraft mc){
+        var q=journal.data.quest;
+        int a=6,b=7,width=Math.min(196,g.guiWidth()/3+12);
+        if(q!=null&&prefs.on("mutationHud")){
+            int color=q.ready()?Menu.GOLD:Menu.MINT;
+            g.fill(a,b,a+width,b+32,0xe50d1924);
+            g.fill(a,b,a+2,b+32,color);
+            String title=q.name()+"  "+q.level()+" > "+(q.level()+1);
+            g.text(mc.font,mc.font.plainSubstrByWidth(title,width-10),a+6,b+4,Menu.TEXT);
+            String line=q.count()+(q.ready()?(q.local()==0?"  Goal met":"  Check"):" blocks");
+            g.text(mc.font,mc.font.plainSubstrByWidth(line,width-10),a+6,b+15,color);
+            g.fill(a+6,b+26,a+width-6,b+28,Menu.RAISED);
+            g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total()/q.goal())),b+28,color);
+            b+=36;
+        }
+        if(journal.until>=second&&(journal.toast.startsWith("AH")||prefs.on("mutationHud"))){
+            int len=Math.min(g.guiWidth()-16,mc.font.width(journal.toast)+12);
+            g.fill(a,b,a+len,b+17,0xf016473f);g.text(mc.font,mc.font.plainSubstrByWidth(journal.toast,len-10),a+5,b+4,Menu.MINT);
+        }
+    }
     Survey survey;
     ClientLevel world;
     Place dest;
@@ -231,6 +264,9 @@ public final class Wayfinder implements ClientModInitializer {
         switch(kind){
             case "menu" -> pending=0;
             case "alerts" -> pending=4;
+            case "calc" -> pending=7;
+            case "track" -> pending=8;
+            case "ah" -> pending=9;
             case "routes" -> pending=6;
             case "route" -> {
                 var trip=routes.parse(q,here(Minecraft.getInstance()));
@@ -261,20 +297,36 @@ public final class Wayfinder implements ClientModInitializer {
     }
     @Override public void onInitializeClient(){
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
+        net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
+            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined();
+        });
         survey=new Survey(prefs.folder,worker);
-        key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",79,KeyMapping.Category.MISC));
+        key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",com.mojang.blaze3d.platform.InputConstants.KEY_M,KeyMapping.Category.MISC));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
             var root=literal("wf").executes(c->command("menu",""));
-            for(String k:List.of("stop","alerts","next","via","routes","skip"))root.then(literal(k).executes(c->command(k,"")));
+            for(String k:List.of("stop","alerts","next","via","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
             for(String k:List.of("route","skull","lead","mine","find","block","mob","flight"))
                 root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
             dispatcher.register(root);
+        });
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
+            if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>)
+                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((s,g)->{
+                    if(!active||journal==null||lastScreen!=s||journal.banner.isEmpty())return;
+                    if(!prefs.on("mutationHud")&&!journal.banner.startsWith("AH"))return;
+                    int w=g.guiWidth(),h=g.guiHeight();
+                    String msg=mc.font.plainSubstrByWidth(journal.banner,w-30);
+                    int half=mc.font.width(msg)/2+8;
+                    g.fill(w/2-half,h-24,w/2+half,h-6,Menu.BG);
+                    g.fill(w/2-half,h-8,w/2+half,h-6,journal.bargain?Menu.GOLD:Menu.MINT);
+                    g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?Menu.GOLD:Menu.MINT);
+                });
         });
         registerPins();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{
-            cancelPreview();stop();worker.execute(survey::flush);worker.shutdown();
+            cancelPreview();stop();worker.execute(survey::flush);if(journal!=null)journal.flush(worker);worker.shutdown();
             try{worker.awaitTermination(1200,TimeUnit.MILLISECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
         });
     }
@@ -294,6 +346,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
+            lastScreen=null;
             cancelPreview();stop();world=mc.level;active=false;pending=-1;until=0;second=0;held=false;
             if(!worker.isShutdown())worker.execute(survey::flush);
             survey.seen.clear();
@@ -308,6 +361,9 @@ public final class Wayfinder implements ClientModInitializer {
             active=true;worker.execute(()->Relief.view(true));worker.execute(survey::ground);
         }
         age++;
+        if(journal==null)journal=new Journal(prefs.folder.resolve("journal-"+mc.player.getUUID()+".json"));
+        sampleMenu(mc);
+        if(age%60==0)journal.flush(worker);
         long now=System.currentTimeMillis()/1000;
         if(now!=second){if(second==0)second=now-1;refresh(now);}
         if(open)pending=0;
@@ -363,6 +419,7 @@ public final class Wayfinder implements ClientModInitializer {
         var mc=Minecraft.getInstance();
         if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
         int w=g.guiWidth(),h=g.guiHeight();
+        if(journal!=null)journalHud(g,mc);
         Point p=here(mc);
         if(prefs.on("markers")){
             marker.crumbs(mc,g,path,skulls,this,p);
@@ -402,3 +459,4 @@ public final class Wayfinder implements ClientModInitializer {
         }
     }
 }
+

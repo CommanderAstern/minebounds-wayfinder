@@ -10,4 +10,4 @@ The map assets are ready to use. Optional offline rebuild commands from the sour
 java -Xmx1100m tools/Bake.java path/to/ground.BbN-uhSk.bin
 java tools/Glyphs.java
 The first command requires the original MineBounds public ground binary including the color plane.
-The final Wayfinder-1.2.0.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
+The final Wayfinder-1.3.0.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
