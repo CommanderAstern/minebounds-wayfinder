@@ -7,6 +7,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.*;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.dialog.Dialog;
+import net.minecraft.resources.Identifier;
 
 // Learn only a direct /enchants -> enchant -> Modify -> Upgrades walkthrough.
 // Keep visual signatures in memory. Each request must supply fresh, unique controls.
@@ -23,6 +24,19 @@ final class QuestSync {
     String target="",status="Open /enchants > enchant > Modify > Upgrades once per session";
     int step;
     ClickEvent.Custom next;
+    // The server sends a page sound just after each accepted navigation response,
+    // including the last one, when the check has already stopped.
+    private static final Identifier PAGE_SOUND=Identifier.parse("minebounds:enchant_ui_page");
+    private long pageSoundUntil;
+    void expectPageSound(int responseStep,long now){
+        pageSoundUntil=responseStep>0?now+500:0;
+    }
+    boolean consumePageSound(Identifier id,long now){
+        if(now>=pageSoundUntil||!PAGE_SOUND.equals(id))return false;
+        pageSoundUntil=0;
+        System.out.println("[Wayfinder] Suppressed background enchant page sound");
+        return true;
+    }
     boolean busy(){return !target.isEmpty();}
     void clearLesson(){learnUntil=0;offered=Map.of();trail.clear();}
     void reset(){
@@ -30,7 +44,7 @@ final class QuestSync {
         stop("Open /enchants > enchant > Modify > Upgrades once per session");
     }
     void stop(String reason){
-        target="";next=null;waiting=false;step=0;status=reason;
+        pageSoundUntil=0;target="";next=null;waiting=false;step=0;status=reason;
     }
     void cancel(){automatic=false;clearLesson();stop("Stopped");}
     void error(String reason){
@@ -40,6 +54,7 @@ final class QuestSync {
     }
     void command(String cmd){
         if(sending)return;
+        pageSoundUntil=0;
         if(busy())stop("Manual command took priority");
         clearLesson();
         if(cmd.matches("(?i)/?enchants"))learnUntil=System.currentTimeMillis()+90000;
@@ -187,6 +202,12 @@ final class QuestSync {
             return false;
         }
         if(!busy()||!waiting)return false;
+        int responseStep=step;
+        boolean hidden=acceptBackground(dialog,now);
+        if(hidden)expectPageSound(responseStep,System.currentTimeMillis());
+        return hidden;
+    }
+    private boolean acceptBackground(Dialog dialog,long now){
         try{
             var route=routes.get(target);
             var current=wf.journal.data.quests.get(target);

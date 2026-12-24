@@ -43,6 +43,24 @@ final class JournalTest {
         var choices=QuestSync.controls(DialogText.messages(List.of(gridBody)));
         check(choices.size()==2&&QuestSync.unique(choices,choices.get(click)).equals(click));
         check(QuestSync.matchesName(choices.get(click),"Archaeologist"));
+        var sounds=new QuestSync(null);
+        var pageSound=Identifier.parse("minebounds:enchant_ui_page");
+        check(!sounds.consumePageSound(pageSound,100));
+        sounds.expectPageSound(0,100);
+        check(!sounds.consumePageSound(pageSound,101));
+        for(int step=1;step<=3;step++){
+            long now=step*1000;
+            if(step==3)sounds.stop("Done");
+            sounds.expectPageSound(step,now);
+            check(!sounds.consumePageSound(Identifier.parse("minecraft:ui.button.click"),now));
+            check(!sounds.consumePageSound(Identifier.parse("minebounds:alert"),now));
+            check(sounds.consumePageSound(pageSound,now+42));
+            check(!sounds.consumePageSound(pageSound,now+43));
+        }
+        sounds.expectPageSound(2,4000);check(!sounds.consumePageSound(pageSound,4500));
+        sounds.expectPageSound(2,5000);sounds.command("enchants");check(!sounds.consumePageSound(pageSound,5001));
+        sounds.expectPageSound(2,6000);sounds.cancel();check(!sounds.consumePageSound(pageSound,6001));
+        sounds.expectPageSound(2,7000);sounds.reset();check(!sounds.consumePageSound(pageSound,7001));
         var select=new QuestSync.Button("icon","Archaeologist   Tier I   Click to select");
         var modify=new QuestSync.Button("Modify","");
         var viewButton=new QuestSync.Button("Upgrades","");

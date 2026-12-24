@@ -186,6 +186,12 @@ public final class Wayfinder implements ClientModInitializer {
         var a=Auctions.instance;
         if(a!=null&&a.wf.active&&Minecraft.getInstance().isSameThread())a.wf.sync.clicked(action);
     }
+    public static boolean quietQuestSound(net.minecraft.network.protocol.game.ClientboundSoundPacket packet){
+        // Packet handlers also run on the network thread before Minecraft schedules playback.
+        if(!Minecraft.getInstance().isSameThread())return false;
+        var a=Auctions.instance;
+        return a!=null&&a.wf.active&&a.wf.sync.consumePageSound(packet.getSound().value().location(),System.currentTimeMillis());
+    }
     public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
         var a=Auctions.instance;
         if(a==null||!a.wf.active||a.wf.journal==null)return false;
