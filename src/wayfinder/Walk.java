@@ -25,6 +25,26 @@ final class Walk {
     private Node best;
     private int visits;
     final boolean layered;
+    // An intermediate point represents a direction through loaded terrain.
+    // Accept a nearby standable cell instead of hunting for an exact roof Y.
+    final boolean intermediate;
+    static final int DIRECT=32;
+    static Point waypoint(Point from,Point goal,List<Point> surface,int cursor){
+        if(from.dist(goal)<=DIRECT)return goal;
+        Point point=goal;
+        if(cursor<surface.size()&&from.dist(surface.get(cursor))<=13){
+            int ahead=cursor;
+            while(ahead<surface.size()-1&&from.dist(surface.get(ahead))<26)ahead++;
+            point=surface.get(ahead);
+        }
+        double d=from.dist(point);
+        double scale=d>28?28/d:1;
+        double y=point.equals(goal)||Math.abs(point.y()-from.y())>6?from.y():point.y();
+        return new Point(from.x()+(point.x()-from.x())*scale,y,from.z()+(point.z()-from.z())*scale);
+    }
+    static Walk leg(Point from,Point to,Point goal,World w){
+        return new Walk(standing(w,from).center(),to,!to.equals(goal));
+    }
     boolean reached;
     // Reuse collision samples only for this incremental search. Validate the
     // next edge against the live world before drawing it.
@@ -37,14 +57,16 @@ final class Walk {
             return cell;
         };
     }
-    Walk(Point from,Point target){
+    Walk(Point from,Point target){this(from,target,false);}
+    private Walk(Point from,Point target,boolean intermediate){
+        this.intermediate=intermediate;
         this.start=Pos.of(from);this.target=target;
         layered=Math.abs(start.y-target.y())>=3;
         best=new Node(start,0,h(start),null);queue.add(best);costs.put(start,0);
     }
     double h(Pos p){
         double x=Math.abs(p.x+.5-target.x()),z=Math.abs(p.z+.5-target.z());
-        return 10*Math.max(x,z)+4*Math.min(x,z)+Math.abs(p.y-target.y())*(layered?18:5);
+        return 10*Math.max(x,z)+4*Math.min(x,z)+Math.abs(p.y-target.y())*(intermediate?3:layered?18:5);
     }
     static Pos standing(World world,Point p){
         Pos at=Pos.of(p);
@@ -155,13 +177,16 @@ final class Walk {
     }
     boolean advance(World world,int budget){
         World w=cache(world);
-        int cap=layered?12000:2600;
+        int cap=layered&&!intermediate?12000:2600;
         while(budget-->0&&!queue.isEmpty()&&visits<cap){
             Node n=queue.remove();Pos p=n.p;
             if(costs.get(p)<n.g)continue;
             visits++;
             if(h(p)<h(best.p))best=n;
-            if(p.center().dist(target)<.75&&Math.abs(p.y-target.y())<=1.1){best=n;reached=true;return true;}
+            if(intermediate?p.center().dist(target)<=1.5&&Math.abs(p.y-target.y())<=6:
+                    p.center().dist(target)<.75&&Math.abs(p.y-target.y())<=1.1){
+                best=n;reached=true;return true;
+            }
             if(ladder(w,p)){
                 offer(n,climb(w,p,1),14);
                 offer(n,climb(w,p,-1),14);

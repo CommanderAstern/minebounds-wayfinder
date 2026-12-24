@@ -33,18 +33,48 @@ final class Marker {
     private final Matrix4f projection=new Matrix4f();
     private final Vector4f clip=new Vector4f();
     private final Vector4f last=new Vector4f();
+    // Keep the trail on slopes. Only stop at a vertical shaft, where a line
+    // beyond the rungs would be projected through another floor.
+    static int visibleSteps(java.util.List<Point> path){
+        int end=Math.min(49,path.size());
+        for(int i=2;i<end;i++){
+            Point a=path.get(i-1),b=path.get(i);
+            if(a.x()==b.x()&&a.z()==b.z()&&Math.abs(b.y()-path.getFirst().y())>3.5)return i;
+        }
+        return end;
+    }
+    static boolean connects(Point a,Point b){
+        return Math.abs(a.y()-b.y())<=3&&a.dist(b)<=5;
+    }
+    private void projectTrail(Vector4f out,Point p,net.minecraft.world.phys.Vec3 eye){
+        out.set((float)(p.x()-eye.x),(float)(p.y()+.11-eye.y),(float)(p.z()-eye.z),1);
+        projection.transform(out);
+    }
     void guidance(Minecraft mc,GuiGraphicsExtractor g,java.util.List<Point> path,java.util.List<Atlas.Place> skulls,Wayfinder wf,Point here){
         var camera=mc.gameRenderer.mainCamera();var eye=camera.position();
         camera.getViewRotationProjectionMatrix(projection.identity());
         int w=g.guiWidth(),h=g.guiHeight();
+        int end=visibleSteps(path);
+        if(!wf.global.isEmpty()&&end==path.size()&&wf.dest!=null&&here.dist(wf.dest.p())>Walk.DIRECT){
+            // Continue a nearby trail with a thinner atlas estimate, never
+            // bridge to a disconnected route or draw across a roof / cliff.
+            Point tail=end>1?path.getLast():here;
+            int join=Chart.joinIndex(wf.global,wf.cursor,tail);
+            var estimate=Stroke.begin(0,0,w,h);
+            projectTrail(last,tail,eye);
+            for(int i=join;i<Math.min(join+32,wf.global.size());i++){
+                Point next=wf.global.get(i);
+                if(!connects(tail,next)||here.dist(next)>72)break;
+                projectTrail(clip,next,eye);
+                estimate.camera(last,clip,w,h);
+                last.set(clip);tail=next;
+            }
+            estimate.draw(g,h>=400?1.6f:1.2f,wf.roughRoute?Chart.APPROX:Chart.GOLD);
+        }
         if(path.size()>1){
             var stroke=Stroke.begin(0,0,w,h);
-            for(int i=0;i<path.size()&&i<=24;i++){
-                // Avoid projecting the next floor through the ground at a ladder.
-                if(i>1&&Math.abs(path.get(i).y()-here.y())>3.5)break;
-                var p=path.get(i);
-                clip.set((float)(p.x()-eye.x),(float)(p.y()+.11-eye.y),(float)(p.z()-eye.z),1);
-                projection.transform(clip);
+            for(int i=0;i<end;i++){
+                projectTrail(clip,path.get(i),eye);
                 if(i>0)stroke.camera(last,clip,w,h);
                 last.set(clip);
             }

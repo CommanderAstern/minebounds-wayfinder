@@ -18,6 +18,33 @@ class GuidanceTest {
         check(s.n==4,"no line behind");
         var pos=new Pos(0,1,0);
         World flat=(x,y,z)->y==0?Cell.FLOOR:Cell.AIR;
+        Point far=new Point(512.5,1,.5),from=pos.center();
+        for(int leg=0;leg<32&&!from.equals(far);leg++){
+            var target=Walk.waypoint(from,far,List.of(),0);
+            var walking=Walk.leg(from,target,far,flat);
+            check(target.dist(from)<=Walk.DIRECT,"bounded local target");
+            check(walking.intermediate==(from.dist(far)>Walk.DIRECT),"distant leg vs final goal");
+            boolean done=walking.advance(flat,8);
+            check(walking.path().size()>2,"first budget provides walking steps");
+            if(!done)check(walking.advance(flat,32),"short rolling search");
+            var segment=walking.path();
+            check(walking.reached&&segment.size()>10,"continuous distant trail");
+            for(int i=1;i<segment.size();i++)check(Walk.valid(flat,segment.get(i-1),segment.get(i)),"walkable leg");
+            from=segment.getLast().center();
+        }
+        check(from.equals(far),"512 block journey without atlas");
+        var turn=new ArrayList<Point>();
+        for(int i=0;i<41;i++)turn.add(new Point(.5,25,.5+i*2));
+        var waypoint=Walk.waypoint(pos.center(),far,turn,0);
+        check(waypoint.equals(new Point(.5,1,26.5)),"follow atlas bend without chasing roof");
+        var underRoof=Walk.leg(pos.center(),waypoint,far,flat);
+        check(underRoof.advance(flat,32)&&underRoof.reached,"first leg under roof");
+        check(Walk.waypoint(pos.center(),new Point(27.5,-14,.5),turn,0).y()==-14,"nearby final floor retained");
+        var stairs=new ArrayList<Point>();
+        for(int i=0;i<55;i++)stairs.add(new Point(i+.5,1+i/2,.5));
+        check(Marker.visibleSteps(stairs)==49,"keep projecting stairs beyond old height cutoff");
+        check(!Marker.connects(stairs.getFirst(),turn.getFirst())&&!Marker.connects(from,pos.center()),"no cliff or disconnected atlas joins");
+        check(Marker.connects(stairs.getFirst(),stairs.get(3)),"small surface join");
         for(int side:new int[]{0,1}){
             World corner=(x,y,z)->x==side&&z==1-side&&y>0?Cell.BLOCKED:flat.at(x,y,z);
             check(Walk.step(corner,pos,1,1)==null,"diagonal wall");
@@ -40,6 +67,7 @@ class GuidanceTest {
             var r=vertical.path();
             check(vertical.reached&&r.size()>=24&&r.stream().filter(v->v.x()==5).count()>=14&&r.getLast().equals(Pos.of(goal)),"15 block ladder detour");
             int rung=Marker.ladderIndex(r);
+            check(Marker.visibleSteps(r.stream().map(Pos::center).toList())==rung+4,"stop line inside shaft");
             check(rung>=4&&rung<=5&&r.get(rung).x()==5,"ladder cue marks entrance");
             check(Marker.ladderIndex(r.subList(rung,r.size()))==0,"climbing prompt");
             check(Walk.follow(shaft,r,r.getFirst())==r,"reuse stationary route");
@@ -72,6 +100,13 @@ class GuidanceTest {
         var folder=Files.createTempDirectory("wf-align");
         var map=new DetailMap(folder);
         var ground=new Ground();map.load(ground);
+        var atlas=new Atlas();
+        var spawn=atlas.all.get("warp:spawn").p();
+        var w15=atlas.all.get("W15").p();
+        var guide=ground.route(spawn,w15);
+        var first=Walk.waypoint(spawn,w15,guide,0);
+        check(!guide.isEmpty()&&guide.contains(first)&&first.dist(spawn)>=26&&first.dist(spawn)<=28,"Wardenfall to W15 first surface leg");
+        System.out.println("Wardenfall to W15 surface samples="+guide.size()+", first leg="+first.coords());
         var view=Relief.view(true);
         var under=new Point(82,116,353);
         check(Math.abs(view.floorV(under)-(.36*82+.48*353-.52*19))<1e-7,"walk under roof");

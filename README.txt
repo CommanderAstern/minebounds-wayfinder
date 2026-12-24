@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.10
+WAYFINDER FOR MINEBOUNDS   /   1.6.11
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.10.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.11.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.10
+TOOLS IN 1.6.11
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -205,11 +205,12 @@ A trader stop is a possible location, not a live sighting.
 
 Navigate starts walking guidance. Stop route clears it.
 
-Gold lines show a two-block surface estimate. Purple lines (Approx.)
-may cross steep elevation breaks or rooftops. The solid mint line follows
-collision checks in loaded blocks. Local only means the public map
-could not connect the two locations. Walk toward an
-entrance. The marker is a bearing, not proof of a walkable passage.
+On longer trips, the mint line shows walking steps checked in loaded
+terrain. Wayfinder searches ahead as you move. A thinner gold line
+shows the estimated surface route ahead. Purple estimates may cross
+steep drops or rooftops. If the atlas has no route, a straight purple
+line on the map shows only the direction to your destination.
+Follow the mint line when it turns away from the pin.
 Loaded terrain routes include ladders, one-block climbs, short jumps
 across a single shallow gap, and one-deep water over a solid floor.
 The HUD names upcoming ladders and jumps. The gold pin points toward

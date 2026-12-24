@@ -89,14 +89,17 @@ public final class Wayfinder implements ClientModInitializer {
     private void plan(Point p){
         if(task!=null)task.cancel(true);
         int id=++generation;Point goal=dest.p();planned=age;global=List.of();cursor=0;
-        if(p.dist(goal)<22)return;
+        if(p.dist(goal)<=Walk.DIRECT)return;
         task=worker.submit(()->{
             Ground g=survey.ground();if(id!=generation)return;
             if(g==null){Minecraft.getInstance().execute(()->{if(id==generation)status="Local only";});return;}
             var route=g.route(p,goal);boolean rough=g.approximate;
             if(id==generation&&!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
                 if(id==generation){
-                    global=new ArrayList<>(route);cursor=0;search=null;localAge=-200;
+                    global=new ArrayList<>(route);cursor=0;
+                    if(!route.isEmpty()){
+                        search=null;localAge=-200;
+                    }
                     roughRoute=rough;
                     status=route.isEmpty()?"Local only":rough?"Approx.":"Surface";
                     if(route.isEmpty()&&p.dist(goal)>120&&!advised){
@@ -108,18 +111,19 @@ public final class Wayfinder implements ClientModInitializer {
     }
     private Point aim(Point p){
         var goal=dest.p();
-        if(p.dist(goal)<20){global=List.of();cursor=0;return goal;}
-        if(global.isEmpty())return goal;
+        if(p.dist(goal)<=Walk.DIRECT){
+            global=List.of();cursor=0;status="Local";
+            if(task!=null){generation++;task.cancel(true);task=null;}
+            return goal;
+        }
         double near=Double.POSITIVE_INFINITY;
         int limit=Math.min(global.size(),cursor+34);
         for(int i=cursor;i<limit;i++){
             double d=p.dist(global.get(i));
             if(d<near){near=d;cursor=i;}
         }
-        if(near>13){if(age-planned>70){origin=p;plan(p);}return goal;}
-        int ahead=cursor;
-        while(ahead<global.size()-1&&p.dist(global.get(ahead))<15)ahead++;
-        return global.get(ahead);
+        if(!global.isEmpty()&&near>13&&age-planned>70){origin=p;plan(p);}
+        return Walk.waypoint(p,goal,global,cursor);
     }
     Cell cell(int x,int y,int z){
         if(world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false)==null)return Cell.BLOCKED;
@@ -304,7 +308,7 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
         if(hidden(p)){tell(p.name()+" is hidden. Use the eye in Map > Collectibles.");return;}
         stop();dest=p;origin=here(Minecraft.getInstance());localAge=-200;
-        status=origin.dist(p.p())<22?"Local":"Planning";
+        status=origin.dist(p.p())<=Walk.DIRECT?"Local":"Planning";
         plan(origin);
         tell(p.label()+"  "+p.p().coords()+(p.type().equals("Unverified")?"  •  Unverified lead":""));
     }
@@ -471,17 +475,20 @@ public final class Wayfinder implements ClientModInitializer {
         }
         // A solved detour may temporarily take us farther from the pin than
         // the surface handoff radius. Stay on it until blocked or off course.
+        if(search!=null&&steady&&path.isEmpty()&&search.start.center().dist(p)>8){
+            search=null;localAge=-200;
+        }
         if(!localComplete&&steady&&search==null&&age-localAge>=12){
-            if(global.isEmpty()&&p.dist(dest.p())>=22&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
+            if(global.isEmpty()&&p.dist(dest.p())>Walk.DIRECT&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
             Point to=aim(p);
-            search=new Walk(p,to,blocks);localAge=age;
+            search=Walk.leg(p,to,dest.p(),blocks);localAge=age;
         }
         if(search!=null&&steady){
             long deadline=System.nanoTime()+1_000_000;
             for(int k=0;k<20;k++){
                 if(search.advance(blocks,8)){
                     var fresh=Walk.follow(blocks,search.path(),at);
-                    boolean solved=search.reached&&search.target.equals(dest.p());
+                    boolean solved=search.reached&&!search.intermediate;
                     if(!fresh.isEmpty()&&(solved||path.size()<3||search.reached||
                             Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
                         path=fresh;localComplete=solved;
@@ -496,15 +503,18 @@ public final class Wayfinder implements ClientModInitializer {
                 if(System.nanoTime()>=deadline)break;
             }
         }
-        if(search!=null&&path.isEmpty()&&age%5==0){
+        if(search!=null&&steady&&path.size()<7&&(age==localAge||age%4==0)){
             var preview=search.path();
-            // Show an entrance early while the lower-floor search continues.
-            if(preview.size()>2&&Math.abs(preview.getLast().y()-search.start.y())>=3)
-                path=Walk.follow(blocks,preview,at);
+            // Give moving players a first segment while A* explores a detour.
+            if(preview.size()>2&&(search.intermediate||Math.abs(preview.getLast().y()-search.start.y())>=3)){
+                var prefix=Walk.follow(blocks,preview,at);
+                if(prefix.size()>path.size())path=prefix;
+            }
         }
         cue=Walk.instruction(blocks,path);
         if(cue.isEmpty()){
             if(localComplete)cue="Follow the trail";
+            else if(path.size()<2&&!global.isEmpty())cue="Surface estimate • checking steps";
             else if(path.size()<2)cue=search==null?"No clear path • bearing only":"Finding a passage…";
             else if(global.isEmpty())cue="Partial trail • checking ahead";
         }

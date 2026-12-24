@@ -25,7 +25,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     static Identifier texture(String name){return Identifier.fromNamespaceAndPath("mb_wayfinder","textures/"+name+".png");}
     static final Identifier MAP=texture("world"),RIDGE=texture("ridge"),REGION=texture("region"),
         TOWN=texture("wardenfall"),SYMBOLS=texture("symbols");
-    static final int GREEN=0xff70f3c7,GOLD=0xffffca77,INK=0xff0a1521;
+    static final int GREEN=0xff70f3c7,GOLD=0xffffca77,APPROX=0xffeda5ff,INK=0xff0a1521;
     int x(double u){return left+w/2+(int)Math.round((u-cx)*zoom);}
     int y(double v){return top+h/2+(int)Math.round((v-cz)*zoom);}
     int px(Point p){return x(view.u(p));}
@@ -209,8 +209,12 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             var local=wf.localLine;
             Point tail=local.isEmpty()?here:local.getLast();
             int join=local.isEmpty()?wf.cursor:joinIndex(wf.global,wf.cursor,tail);
-            if(tail.dist(wf.dest.p())>2.5)
-                trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?0xffeda5ff:GOLD,mini,true);
+            if(wf.global.isEmpty()&&!wf.localComplete&&tail.dist(wf.dest.p())>Walk.DIRECT){
+                var bearing=Stroke.begin(left,top,w,h);
+                bearing.line(fx(tail),floorY(tail),fx(wf.dest.p()),fy(wf.dest.p()));
+                bearing.draw(g,mini?1.1f:1.7f,APPROX);
+            }else if(tail.dist(wf.dest.p())>2.5)
+                trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?APPROX:GOLD,mini,true);
             trail(g,local,0,null,null,GREEN,mini,true);
         }
         for(Place place:mini?wf.skulls:pins){
