@@ -6,7 +6,10 @@ import com.google.gson.Gson;
 import static wayfinder.Book.*;
 
 final class Journal {
-    record Quest(String name,int level,int progress,int goal,int cost,long synced,int local){
+    record Quest(String name,int level,int progress,int goal,int cost,long synced,int local,Map<String,String> stats){
+        Quest {stats=stats==null?Map.of():Map.copyOf(stats);}
+        Quest read(int credit,long now){return new Quest(name,level,credit,goal,cost,now,0,stats);}
+        Quest step(){return new Quest(name,level,progress,goal,cost,synced,local+1,stats);}
         int total(){return Math.min(goal,progress+local);}
         boolean ready(){return total()>=goal;}
         String count(){return (local==0?"":"~")+fmt(total())+" / "+fmt(goal);}
@@ -16,10 +19,13 @@ final class Journal {
         String key(){return name+"|"+quantity+"|"+total+"|"+seller+"|"+ordinal+"|"+own;}
     }
     static class Data {
+        // Read the old single-quest fields once, then write only the per-enchant records.
         Quest quest;
+        Map<String,Quest> quests=new LinkedHashMap<>();
         Map<String,MutationReader.Loadout> loadouts=new TreeMap<>();
-        Map<String,String> stats=new TreeMap<>();
+        Map<String,String> stats;
         List<Offer> history=new ArrayList<>();
+        Map<String,Resale.Quote> quotes=new TreeMap<>();
         Map<String,Double> limits=new TreeMap<>();
     }
     final Path file;
@@ -28,6 +34,8 @@ final class Journal {
     volatile String issue="";
     String toast="",banner="";
     boolean bargain;
+    boolean resaleAlerts=true;
+    long dealUntil;
     long until;
     static final Gson JSON=new Gson();
     Journal(Path path){
@@ -35,13 +43,20 @@ final class Journal {
         if(path!=null&&Files.exists(path))try{
             Data d=JSON.fromJson(Files.readString(path),Data.class);
             if(d==null||d.history==null||d.limits==null)throw new IllegalArgumentException();
+            if(d.quotes==null)d.quotes=new TreeMap<>();
+            if(d.quests==null)throw new IllegalArgumentException();
+            if(d.quest!=null){
+                var q=d.quest;
+                d.quests.putIfAbsent(q.name,new Quest(q.name,q.level,q.progress,q.goal,q.cost,q.synced,q.local,d.stats));
+                d.quest=null;d.stats=null;dirty=true;
+            }
             data=d;
         }catch(Exception e){issue="Journal unreadable. Check the local JSON file.";}
     }
     void flush(java.util.concurrent.Executor worker){
         if(!dirty||file==null||!issue.isEmpty())return;
         dirty=false;
-        var copy=new Data();copy.quest=data.quest;copy.loadouts=Map.copyOf(data.loadouts);copy.stats=Map.copyOf(data.stats);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
+        var copy=new Data();copy.quests=new LinkedHashMap<>(data.quests);copy.quotes=Map.copyOf(data.quotes);copy.loadouts=Map.copyOf(data.loadouts);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
         worker.execute(()->{
             try{
                 Path tmp=file.resolveSibling(file.getFileName()+".tmp");
@@ -85,7 +100,7 @@ final class Journal {
                 progress=Math.toIntExact(number(m.group(1)));goal=Math.toIntExact(number(m.group(2)));
             }
         }
-        return goal>0&&progress>=0&&level>0&&!name.isEmpty()?new Quest(name,level,progress,goal,cost,now,0):null;
+        return goal>0&&progress>=0&&level>0&&level<100&&!name.isEmpty()?new Quest(name,level,progress,goal,cost,now,0,Map.of()):null;
     }
     static List<Offer> offers(List<String> f,long now){
         var result=new ArrayList<Offer>();
@@ -114,18 +129,18 @@ final class Journal {
         var f=fields(raw);banner="";bargain=false;
         Quest next=quest(f,now);
         if(next!=null){
-            data.quest=next;dirty=true;
-            data.stats.clear();
+            var stats=new TreeMap<String,String>();
             for(var enchant:Book.all)if(enchant.name().equals(next.name())){
                 for(var stat:enchant.stats()){
                     int i=f.indexOf(stat.name().toLowerCase(Locale.ROOT));
                     // The server lays out right-aligned values in reverse order.
                     if(i>=2&&f.get(i-1).endsWith("→")){
                         String before=f.get(i-1).replace("→","").strip(),after=f.get(i-2);
-                        if(before.length()<30&&after.length()<30)data.stats.put(stat.name(),before+"  >  "+after);
+                        if(before.length()<30&&after.length()<30)stats.put(stat.name(),before+"  >  "+after);
                     }
                 }
             }
+            data.quests.put(next.name,new Quest(next.name,next.level,next.progress,next.goal,next.cost,now,0,stats));dirty=true;
             banner=next.name()+"  •  "+next.count()+" blocks  /  Synced";
             notify(next.name()+(next.ready()?" • Block goal met":" • "+next.count()+" blocks"));
         }
@@ -135,9 +150,13 @@ final class Journal {
         if(offers.isEmpty())return;
         var seen=new LinkedHashMap<String,Offer>();
         for(var old:data.history)if(now-old.seen<604800)seen.put(old.key(),old);
-        Offer deal=null,match=null;
+        Offer deal=null,match=null,resale=null,alert=null;
         for(var o:offers){
             var old=seen.remove(o.key());seen.put(o.key(),o);
+            if(resaleAlerts&&Resale.below(this,o,now)){
+                resale=o;
+                if(old==null||now-old.seen>=300)alert=o;
+            }
             if(!o.own&&o.unit()<=data.limits.getOrDefault(o.name,-1d)){
                 if(match==null||o.unit()<match.unit())match=o;
                 if(old!=null&&now-old.seen<300)continue;
@@ -146,16 +165,47 @@ final class Journal {
         }
         bargain=match!=null;
         banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > Market for history":"AH  •  "+match.name+"   "+price(match.unit())+" each   /   Under watch limit";
-        if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");
+        if(resale!=null){
+            var hit=alert==null?resale:alert;
+            var quote=Resale.valid(this,hit.name,now);
+            banner="AH • "+hit.name+"  "+price(hit.unit())+" each  <  "+quote.vendor()+" "+fmt(quote.unit())+"  /  x"+hit.quantity;
+            bargain=true;
+            if(alert!=null){notify(banner);dealUntil=until;}
+        }else if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");
         var all=new ArrayList<>(seen.values());data.history=new ArrayList<>(all.subList(Math.max(0,all.size()-3000),all.size()));dirty=true;
     }
+    void forget(String name){
+        if(data.quests.remove(name)!=null){dirty=true;if(!toast.startsWith("AH"))until=0;}
+    }
+    // Only accept a named, matching quest with an explicit block count. Never
+    // attribute an anonymous progress bar, chat message or lifetime pickaxe total.
+    static final Pattern LIVE=Pattern.compile("(?i)^([a-z][a-z '&-]{1,48}?)\\s+(?:level|lv\\.?)\\s*(\\d+)(?:\\s*/\\s*100)?\\s+(?:required )?mutation quest\\s+(?:blocks mined\\s+)?([0-9][0-9,]{0,8})\\s*/\\s*([0-9][0-9,]{0,8})(?:\\s+blocks mined)?$");
+    boolean live(String line,long now){
+        if(data.quests.isEmpty()||line.length()>512||!line.contains("/"))return false;
+        String clean=String.join(" ",fields(line)).replaceAll("[\\s:•|]+"," ").strip();
+        if(!clean.toLowerCase(Locale.ROOT).contains("blocks mined"))return false;
+        var m=LIVE.matcher(clean);if(!m.matches())return false;
+        for(var entry:data.quests.entrySet()){
+            var q=entry.getValue();
+            if(!q.name.equalsIgnoreCase(m.group(1))||!m.group(2).equals(""+q.level)||number(m.group(4))!=q.goal)continue;
+            int value=(int)number(m.group(3));
+            if(value<=q.progress||value>q.goal||now<q.synced)return false;
+            entry.setValue(q.read(value,now));dirty=true;
+            if(value==q.goal)notify(q.name+" • Block goal met");
+            return true;
+        }
+        return false;
+    }
     void mined(){
-        var q=data.quest;
-        if(q==null||q.ready())return;
-        var n=new Quest(q.name,q.level,q.progress,q.goal,q.cost,q.synced,q.local+1);
-        data.quest=n;dirty=true;
-        if(n.ready())notify(q.name+" • Check Upgrades to confirm the goal");
-        else if(n.total()==Math.ceil(q.goal*.9))notify(q.name+" • About 90% mined");
+        String done=null,almost=null;int goals=0,near=0;
+        for(var entry:data.quests.entrySet()){
+            var q=entry.getValue();if(q.ready())continue;
+            var n=q.step();entry.setValue(n);dirty=true;
+            if(n.ready()){done=q.name;goals++;}
+            else if(n.total()==Math.ceil(q.goal*.9)){almost=q.name;near++;}
+        }
+        if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Check Upgrades to confirm the goal");
+        else if(near>0)notify((near==1?almost:near+" upgrades")+" • About 90% mined");
     }
     void limit(String name,double amount){
         if(amount>0&&Double.isFinite(amount))data.limits.put(name,amount);else data.limits.remove(name);

@@ -73,16 +73,20 @@ final class Routes {
         if(goal==null||goal==start)return null;
         return new Trip(start,goal,false);
     }
-    record Preview(Point from,List<Point> path,List<Place> stops,boolean rough,String caption){}
+    record Preview(Point from,List<Point> path,List<Place> stops,boolean rough,String caption,boolean local){
+        Preview(Point from,List<Point> path,List<Place> stops,boolean rough,String caption){
+            this(from,path,stops,rough,caption,false);
+        }
+    }
     Preview preview(Point from,Place goal,boolean fly,Ground ground){
         if(fly){
             var stops=atlas.flights(from,goal.p());
             if(stops.size()>1)return new Preview(from,List.of(),stops,false,(stops.size()-1)+" flight"+(stops.size()>2?"s":"")+" + walk");
-            return new Preview(from,List.of(),List.of(),false,"No transfer • walk");
+            return new Preview(from,List.of(),List.of(),true,"Bearing only • no transfer");
         }
-        if(from.dist(goal.p())<22)return new Preview(from,List.of(),List.of(),false,"Local guidance");
+        if(from.dist(goal.p())<22)return new Preview(from,List.of(),List.of(),true,"Direct estimate • local guidance on Start");
         var path=ground==null?List.<Point>of():ground.route(from,goal.p());
-        if(path.isEmpty())return new Preview(from,List.of(),List.of(),false,"Local only • try flight");
+        if(path.isEmpty())return new Preview(from,List.of(),List.of(),true,"Bearing only • try flight");
         boolean rough=ground.approximate;
         return new Preview(from,new ArrayList<>(path),List.of(),rough,(rough?"Approx. ":"Surface ")+path.size()*2+"m");
     }

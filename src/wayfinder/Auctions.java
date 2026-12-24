@@ -141,6 +141,7 @@ final class Auctions {
                 clearing=true;
             }else{
                 clearing=false;
+                Resale.dialog(wf,dialog,raw,now/1000);
                 var offers=Journal.offers(f,now/1000);
                 pass.record(p,offers,wf.journal,now/1000);
                 if(pass.page<=3||pass.page%25==0||pass.complete()||offers.isEmpty())
@@ -148,7 +149,7 @@ final class Auctions {
                 wf.journal.banner="";
                 if(pass.complete()){
                     finished=now/1000;halt("Complete");failures=0;
-                    if(!wf.journal.bargain)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
+                    if(!wf.journal.bargain&&wf.journal.dealUntil<now/1000)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
                     return true;
                 }
             }

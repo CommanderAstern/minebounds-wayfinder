@@ -9,6 +9,7 @@ class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
     public static void main(String[] args)throws Exception{
         JournalTest.run();
+        AtlasMarketTest.run();
         ExtrasTest.run();
         GuidanceTest.run();
         MarkerTest.main(args);

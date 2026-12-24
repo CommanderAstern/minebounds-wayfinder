@@ -1,0 +1,73 @@
+package wayfinder;
+
+import java.util.*;
+import java.nio.file.*;
+import wayfinder.Atlas.*;
+import static wayfinder.Verify.check;
+
+final class AtlasMarketTest {
+    static void run()throws Exception{
+        Path dir=Files.createTempDirectory("wf-checks");
+        try{
+            var atlas=new Atlas();var index=new MapIndex(atlas,new Routes(atlas));
+            Point here=atlas.all.get("warp:spawn").p();
+            var all=index.search(0,"",here);
+            var skulls=index.search(1,"",here);
+            var mines=index.search(2,"",here);
+            var places=index.search(3,"",here);
+            check(skulls.size()==30&&mines.size()==38&&places.size()+68==all.size(),"combined map");
+            check(places.stream().filter(Routes::mob).map(m->m.id().split("/")[1]).distinct().count()==231,"camp locations");
+            check(index.search(0,"A",here).getFirst().type().equals("Mine A"),"letter search");
+            check(index.search(0,"Crystal Elk",here).stream().anyMatch(Routes::mob),"mob search");
+            check(index.search(0,"Skull W25",here).getFirst().id().equals("W25"),"skull search");
+            check(PackArt.head("Crystal Elk").equals("elk")&&PackArt.slug("Experience Bomb").equals("experience_bomb"),"resource names");
+            Place p=skulls.getFirst();var prefs=new Prefs(dir);
+            MapIndex.eye(prefs,p);check(!MapIndex.visible(prefs,p)&&!MapIndex.found(prefs,p),"eye independent");
+            MapIndex.check(prefs,p);MapIndex.eye(prefs,p);prefs=new Prefs(dir);
+            check(MapIndex.found(prefs,p)&&MapIndex.visible(prefs,p),"show completed");
+            prefs.toggle("skullsVisible");check(!MapIndex.visible(prefs,p)&&MapIndex.visible(prefs,mines.getFirst()),"global eye");
+            MapIndex.check(prefs,p);prefs.toggle("skullsVisible");check(MapIndex.visible(prefs,p)&&!MapIndex.found(prefs,p),"restore");
+            var detail=new DetailMap(dir);var ground=new Ground();detail.load(ground);
+            int[] samples=new int[256];
+            samples[4]=DetailMap.pack(108,0x765432);samples[5]=DetailMap.pack(110,0x20c26a);
+            detail.chunks.put(114+71*203,samples);
+            check(detail.source(4,0)!=detail.source(5,0),"adjacent blocks within same public cell");
+            var flat=new Chart(0,0,400,240,4.5,.5,6,Relief.FLAT,detail);
+            check(flat.terrainPin(200,120).p().y()==109&&flat.terrainPin(206,120).p().y()==111,"1x1 point selection");
+            check(flat.terrainPin(-5,0)==null,"outside map");
+            var tilted=Relief.view(true);
+            var view=new Chart(0,0,400,240,tilted.u(here),tilted.v(here),1.6,tilted,detail);
+            var pick=view.terrainPin(200,120);check(pick!=null&&Math.abs(view.py(pick.p())-120)<=2&&Math.abs(view.px(pick.p())-200)<=2,"inverse tilt");
+            for(boolean mode:new boolean[]{false,true}){
+                int[] image=detail.render(new DetailMap.Key(0,0,mode,true));
+                check(Arrays.stream(image).anyMatch(pixel->pixel!=0xff101f30),"medium layer");
+            }
+            var j=new Journal(dir.resolve("journal.json"));
+            var collector=Resale.quote(List.of("ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ100"),"kibble",100);
+            check(collector!=null&&collector.unit()==100,"observed Collector format");
+            check(Resale.quote(List.of("ʀᴇǫ. Ꜹ ʟᴠ 20ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ2,000"),"hatchet",100).unit()==2000,"equipment format");
+            check(Resale.quote(List.of("Black Market: 1,200 gems"),"",100).unit()==1200,"Black Market explicit gem price");
+            for(String s:List.of("Collector: 10 shards","Collector: 20","Collector: ꑛ5k","4x sell value","Buy: ꑛ200","Black Market: ꑛ20,00","Collector: ꑛ30 per stack"))
+                check(Resale.quote(List.of(s),"",100)==null,"skip "+s);
+            check(Resale.quote(List.of("Unsellable","Collector: ꑛ500"),"",100)==null,"unsellable");
+            Resale.learn(j,"Pet Kibble",collector);
+            String raw="BROWSE\nMY LISTINGS 1...\nSELL\n1/300\n599\nPet Kibble x6\nby Player - just now";
+            j.observe(raw,120);check(j.bargain&&j.toast.contains("Collector")&&j.toast.contains("x6"),"under vendor alert");
+            j.toast="";j.observe(raw,121);check(j.toast.isEmpty(),"deduplicate");
+            j.observe(raw.replace("599","600"),122);check(!j.bargain,"equal");
+            j.observe(raw.replace("599","601"),123);check(!j.bargain,"above");
+            j.observe(raw.replace("Kibble","Kibble II"),124);check(!j.bargain,"variant");
+            j.resaleAlerts=false;j.observe(raw.replace("599","510"),126);check(!j.bargain,"opt out");
+            check(!Resale.below(j,new Journal.Offer("Pet Kibble",6,510,0,1,true,"listed",130),130),"personal listing");
+            j.flush(Runnable::run);var restored=new Journal(j.file);
+            check(Resale.valid(restored,"Pet Kibble",140).unit()==100,"persisted price");
+            check(Resale.valid(restored,"Pet Kibble",90000)==null,"expired quote");
+            Resale.learn(j,"Pet Kibble",new Resale.Quote("Collector",150,160,"kibble+",false));
+            check(Resale.valid(j,"Pet Kibble",160)==null,"ambiguous");
+            System.out.println("Combined map, eyes, block picking, both medium views, tooltip resale, variants and alerts passed.");
+        }finally{
+            for(String file:List.of("journal.json","settings.properties","timers.tsv"))Files.deleteIfExists(dir.resolve(file));
+            Files.delete(dir);
+        }
+    }
+}

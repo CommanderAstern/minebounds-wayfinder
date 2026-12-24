@@ -65,7 +65,7 @@ public final class Wayfinder implements ClientModInitializer {
         Place chosen=null;
         double first=Double.POSITIVE_INFINITY;
         for(var place:skulls){
-            if(hidden(place)||(!prefs.on("nearby")&&dest!=place))continue;
+            if(hidden(place)||found(place)||(!prefs.on("nearby")&&dest!=place))continue;
             var pos=place.p();
             var pin=new Plushies.Pin((int)Math.floor(pos.x()),(int)pos.y(),(int)Math.floor(pos.z()));
             if(eye.distanceToSqr(pos.x(),pos.y()+.5,pos.z())>42)continue;
@@ -81,7 +81,7 @@ public final class Wayfinder implements ClientModInitializer {
             lastHide=System.nanoTime();
             boolean follow=chosen==dest&&prefs.on("advance");
             mark(chosen);
-            tell(chosen.name()+" hidden locally. Restore in Collectibles > Skulls.");
+            tell(chosen.name()+" hidden locally. Restore in Map > Collectibles.");
             if(follow)nearest();
         }
     }
@@ -120,7 +120,7 @@ public final class Wayfinder implements ClientModInitializer {
         while(ahead<global.size()-1&&p.dist(global.get(ahead))<15)ahead++;
         return global.get(ahead);
     }
-    private Cell cell(int x,int y,int z){
+    Cell cell(int x,int y,int z){
         if(world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false)==null)return Cell.BLOCKED;
         BlockPos pos=new BlockPos(x,y,z);
         var s=world.getBlockState(pos);var b=s.getBlock();
@@ -139,6 +139,8 @@ public final class Wayfinder implements ClientModInitializer {
     }
     final Atlas atlas=new Atlas();
     final Routes routes=new Routes(atlas);
+    final PackArt art=new PackArt();
+    final MapIndex index=new MapIndex(atlas,routes);
     Routes.Trip queued;
     Future<?> previewTask;
     int previewId;
@@ -157,7 +159,7 @@ public final class Wayfinder implements ClientModInitializer {
         });
     }
     void begin(Routes.Trip trip){
-        if(trip==null||!active)return;
+        if(trip==null||!active||hidden(trip.to()))return;
         if(trip.needsStart(here(Minecraft.getInstance()))){
             start(trip.from());queued=trip;
             tell("First "+Routes.shortName(dest)+", then "+trip.to().name()+". Use /wf skip to go directly.");
@@ -205,28 +207,46 @@ public final class Wayfinder implements ClientModInitializer {
         lastScreen=screen;journal.banner="";
         if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?> d){
             try{
-                var raw=String.join("\n",DialogText.read(d));
+                var dialog=DialogText.value(d);
+                var raw=String.join("\n",DialogText.lines(dialog));
+                Resale.dialog(this,dialog,raw,System.currentTimeMillis()/1000);
                 journal.observe(raw,System.currentTimeMillis()/1000);
                 mutations.dialog(d,journal);
             }catch(ReflectiveOperationException|RuntimeException ex){prefs.issue="Could not read this server menu";}
         }
     }
     void journalHud(GuiGraphicsExtractor g,Minecraft mc){
-        var q=journal.data.quest;
-        int a=6,b=7,width=Math.min(196,g.guiWidth()/3+12);
-        if(q!=null&&prefs.on("mutationHud")){
+        boolean visible=prefs.on("mutationHud");
+        boolean toast=journal.until>=second&&(journal.toast.startsWith("AH")||visible);
+        int count=visible?journal.data.quests.size():0;
+        if(count==0&&!toast)return;
+        var box=UpgradeLayout.create(g.guiWidth(),g.guiHeight(),count,prefs.num("questOffset",3,4),second);
+        int a=6,b=box.top(),width=box.width(),i=0;
+        for(var q:journal.data.quests.values()){
+            if(i>=box.first()+box.rows())break;
+            if(i++<box.first())continue;
             int color=q.ready()?Menu.GOLD:Menu.MINT;
             g.fill(a,b,a+width,b+32,0xe50d1924);
             g.fill(a,b,a+2,b+32,color);
-            String title=q.name()+"  "+q.level()+" > "+(q.level()+1);
-            g.text(mc.font,mc.font.plainSubstrByWidth(title,width-10),a+6,b+4,Menu.TEXT);
+            int l=a+6;
+            var icon=UpgradeLayout.icons.get(q.name());
+            if(icon!=null&&width>=163){Menu.sprite(g,icon,l,b+5,16);l+=21;}
+            String levels=q.level()+" > "+(q.level()+1);
+            int right=a+width-6-mc.font.width(levels);
+            g.text(mc.font,mc.font.plainSubstrByWidth(q.name(),right-l-3),l,b+4,Menu.TEXT);
+            g.text(mc.font,levels,right,b+4,Menu.FAINT);
             String line=q.count()+(q.ready()?(q.local()==0?"  Goal met":"  Check"):" blocks");
-            g.text(mc.font,mc.font.plainSubstrByWidth(line,width-10),a+6,b+15,color);
+            g.text(mc.font,mc.font.plainSubstrByWidth(line,a+width-l-4),l,b+15,color);
             g.fill(a+6,b+26,a+width-6,b+28,Menu.RAISED);
             g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total()/q.goal())),b+28,color);
             b+=36;
         }
-        if(journal.until>=second&&(journal.toast.startsWith("AH")||prefs.on("mutationHud"))){
+        if(count>box.rows()){
+            g.fill(a,b,a+width,b+13,Menu.BG);
+            g.text(mc.font,(box.first()+1)+"-"+Math.min(count,box.first()+box.rows())+" / "+count+" upgrades",a+6,b+2,Menu.FAINT);
+            b+=15;
+        }
+        if(toast){
             int len=Math.min(g.guiWidth()-16,mc.font.width(journal.toast)+12);
             g.fill(a,b,a+len,b+17,0xf016473f);g.text(mc.font,mc.font.plainSubstrByWidth(journal.toast,len-10),a+5,b+4,Menu.MINT);
         }
@@ -252,18 +272,20 @@ public final class Wayfinder implements ClientModInitializer {
         var mc=Minecraft.getInstance();
         if(mc.player!=null)mc.player.sendSystemMessage(Component.literal("§bWayfinder §8/ §f"+s));
     }
-    boolean hidden(Place p){return prefs.on("done."+p.id());}
-    void mark(Place p){
-        prefs.toggle("done."+p.id());
-        if(p==dest&&hidden(p))stop();
+    boolean found(Place p){return MapIndex.found(prefs,p);}
+    boolean hidden(Place p){return !MapIndex.visible(prefs,p);}
+    void checkTarget(){
+        if(dest!=null&&hidden(dest)||finish!=null&&hidden(finish)||queued!=null&&hidden(queued.to()))stop();
     }
+    void mark(Place p){MapIndex.check(prefs,p);checkTarget();}
+    void eye(Place p){MapIndex.eye(prefs,p);checkTarget();}
     void stop(){
         queued=null;advised=false;roughRoute=false;finish=null;transfers.clear();generation++;if(task!=null)task.cancel(true);
         task=null;global=List.of();path=List.of();localLine=List.of();dest=null;search=null;cursor=0;status="";
     }
     void start(Place p){
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
-        if(hidden(p)){tell(p.name()+" is marked found. Restore it from the menu first.");return;}
+        if(hidden(p)){tell(p.name()+" is hidden. Use the eye in Map > Collectibles.");return;}
         stop();dest=p;origin=here(Minecraft.getInstance());localAge=-200;
         status=origin.dist(p.p())<22?"Local":"Planning";
         plan(origin);
@@ -271,8 +293,8 @@ public final class Wayfinder implements ClientModInitializer {
     }
     void nearest(){
         var pos=here(Minecraft.getInstance());
-        skulls.stream().filter(p->!hidden(p)).min(Comparator.comparingDouble(p->pos.dist(p.p())))
-            .ifPresentOrElse(this::start,()->tell("All 30 skulls marked found."));
+        skulls.stream().filter(p->!hidden(p)&&!found(p)).min(Comparator.comparingDouble(p->pos.dist(p.p())))
+            .ifPresentOrElse(this::start,()->tell("No visible uncollected skulls. Check Map > Collectibles."));
     }
     int command(String kind,String q){
         if(!active){tell("Join MineBounds first.");return 0;}
@@ -282,7 +304,7 @@ public final class Wayfinder implements ClientModInitializer {
             case "calc" -> pending=7;
             case "track" -> pending=8;
             case "ah" -> pending=9;
-            case "routes" -> pending=6;
+            case "routes" -> pending=0;
             case "route" -> {
                 var trip=routes.parse(q,here(Minecraft.getInstance()));
                 if(trip==null)tell("Use /wf route A to B or /wf route A to mob Crystal Elk. Browse options in /wf routes.");
@@ -290,7 +312,7 @@ public final class Wayfinder implements ClientModInitializer {
             }
             case "mob" -> {
                 var to=routes.resolveMob(q,here(Minecraft.getInstance()));
-                if(to==null)tell("Choose a specific mob in Routes > Mobs.");
+                if(to==null)tell("Choose a specific mob in Map > Places.");
                 else begin(new Routes.Trip(null,to,false));
             }
             case "skip" -> {if(queued==null)tell("No starting mine pending.");else launch(queued);}
@@ -314,6 +336,10 @@ public final class Wayfinder implements ClientModInitializer {
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
             if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined();
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
+            if(overlay&&active&&journal!=null&&!journal.data.quests.isEmpty())
+                journal.live(message.getString(513),System.currentTimeMillis()/1000);
         });
         survey=new Survey(prefs.folder,worker);
         key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",com.mojang.blaze3d.platform.InputConstants.KEY_M,KeyMapping.Category.MISC));
@@ -363,7 +389,7 @@ public final class Wayfinder implements ClientModInitializer {
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
             auctions.reset();
-            mutations.clear();
+            mutations.clear();art.clear();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;
             lastScreen=null;
@@ -382,6 +408,8 @@ public final class Wayfinder implements ClientModInitializer {
         }
         age++;
         if(journal==null)journal=new Journal(prefs.folder.resolve("journal-"+mc.player.getUUID()+".json"));
+        journal.resaleAlerts=prefs.on("resaleAlerts");
+        if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
         sampleMenu(mc);
         if(age%6==0)mutations.sample(mc,journal);
         auctions.tick(mc);

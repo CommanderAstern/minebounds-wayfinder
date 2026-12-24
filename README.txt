@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.5.0   /   COMMUNITY TEST BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.0   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,17 +8,18 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.5.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.5.0
+TOOLS IN 1.6.0
 
-The Map tab groups Mines, Routes and Places. Collectibles has Skulls
-and a Coming soon page for future sets. Enchants groups Levels,
-Mutations, Build and Progress. Market groups Prices, Watchlist and
-My listings. Timers controls mine alerts. Settings controls the HUD,
-markers and map. Press M with a route active to show its destination.
+Map has one searchable list for collectibles, mines, places and mobs.
+Use All to see the combined map or filter it to one category. Right-click
+a pin, a row or the terrain for a route preview. Click Start to follow it.
+Enchants groups Levels, Mutations, Build and Progress. Market has Prices,
+Watchlist, My listings and Below vendor. Timers controls mine alerts.
+Settings controls the HUD and map. Press M to show an active destination.
 
 M > Map > Mines > Blocks lists the materials for that destination. Click a
 material to filter the mines. Three locations have no published list.
@@ -38,10 +39,18 @@ Each saved reading describes the last preset seen for that enchant. Planning nev
 
 Use /enchants and select your enchant, Modify, then Upgrades. If the
 dialog shows a Required Mutation Quest with Blocks Mined, Wayfinder
-syncs that quest. M > Enchants > Progress or /wf track shows the latest reading.
-Between syncs, ~ is an estimate from local breaks. Area effects, other
-activities and server filtering can affect credit. Reopen Upgrades to
-verify or sync a new goal. Upgrade manually. The HUD tracks one quest.
+saves the server count, goal, level, cost and available stats for that
+enchant. Repeat for each enchant you want to track. M > Enchants > Progress
+or /wf track shows all tracked quests. Stop tracking removes just one.
+Opening its upgrade screen again adds it back. The default offset leaves
+one panel width above the cards for boosters. Click Offset to change it.
+When the cards cannot all fit, additional groups rotate every six seconds.
+
+A tilde (~) means the total includes estimated local pickaxe breaks.
+Each tracked block quest gets the same local estimate. Area effects, gear
+and server eligibility can change actual credit. An explicitly labeled
+action-bar count can refresh a matching quest if the server sends one.
+Reopen Upgrades to verify progress or pick up a new goal. Upgrade manually.
 
 M > Market or /wf ah shows local asking prices. Scan all requests a
 single pass. Auto starts paused each time you launch Minecraft. Switch it
@@ -58,6 +67,16 @@ for other menus. It never selects, buys, sells or removes listings.
 Server rules and availability can change. Use Auto only where allowed.
 Prices are observations at different times. Listings can shift between
 pages. The chart shows up to 60 recent asks, newest at right.
+Vendor alerts compare public asks per unit with gem sell values shown
+in Collector or Black Market item tooltips. Visit the vendor, view items
+in your inventory or browse /ah to learn values. Vendor alerts work only
+as listings are read. They do not start automatic scans. Below vendor
+lists matches seen in the last 30 minutes. Quotes expire after a day.
+Conflicting quotes are skipped. Check the exact item, currency, quantity
+and sale conditions before buying. Gross difference excludes fees.
+Item and mob artwork uses the active server pack when available. Some
+variants share a head model. Missing models use basic markers or text.
+
 Select an item and enter a maximum price per unit,
 then Watch. Matching public asks trigger a HUD alert.
 Off removes the watch. Average and low are asking prices per unit,
@@ -75,7 +94,7 @@ affect parsing. Requires no additional service or network connection.
 
 FIRST ROUTE
 
-Open Collectibles > Skulls, choose Nearest or search W25, then select Navigate. You can
+Open Map > Collectibles, choose Nearest or search W25, then select Navigate. You can
 also type /wf skull W25. Scroll to zoom, drag to pan and press Fit to
 frame yourself and the selection. Click another dot to select it.
 The mint arrow shows you and your heading. The gold pin is your target.
@@ -84,7 +103,7 @@ The minimap pins distant targets to the edge.
 
 2.5D ATLAS
 
-Open the map with M. Use Collectibles > Skulls for Wardenfall. Click Expand (Full on
+Open the map with M. Use Map > Collectibles for Wardenfall. Click Expand (Full on
 small screens) for a larger map. World shows the entire public surface.
 Fit frames you and the selected pin or planned route. Scroll to zoom at
 the cursor, drag to pan, and click a pin to choose it. Back returns to
@@ -104,16 +123,20 @@ Skulls lists all 30 Wardenfall Fossil Dragon Plushie locations. Use a
 loaded plushie normally to hide the local marker. If Auto next skull is
 on, using a tracked plushie selects the nearest remaining skull.
 This does not verify a server claim. Check /collectables in game.
-Use Mark found or Restore in the menu to correct a mark. Found pins are
+Use the checkbox to toggle collected status. The eye changes only visibility.
+The top eye controls the collectible layer on the atlas, minimap and in-world HUD. Found pins are
 still searchable. The only collectible markers are the 30 spawn plushies.
 
 ROUTES IN MINECRAFT
 
-Press M > Map > Routes. Choose From and select any of the 38 mines, then
-Set start. Use here starts at your current position. You can also pick
-a mine under Mines and click From here.
+Press M and right-click any row or pin. Right-click open terrain to
+preview a temporary surface waypoint. A purple bearing is an estimate
+when no walkable surface route is available. For a different origin,
+select a mine and click Set origin. Then search for the next mine,
+mob, skull or place and right-click it. Click the current origin to
+reset it to your player. Clear dismisses a preview. Stop route ends
+active navigation. The /wf routes shortcut opens the same map.
 
-Choose To mines or To mobs, search by name, then select a destination.
 The atlas has 89 mob types across 231 mapped camps. Camp listings
 use the horizontal distance from the selected start, not the walking
 distance. For repeated mobs, pick any listed camp or click its dot.
@@ -169,7 +192,7 @@ No external app or manual configuration is needed.
 QUICK COMMANDS
 
 /wf                  Open the menu
-/wf routes           Open the in-game route planner
+/wf routes           Open the unified map
 /wf route A to B     Start at Mine A and finish at Mine B
 /wf route A to mob Crystal Elk     Go to the closest mapped camp from A
 /wf skip             Skip the starting mine and continue
@@ -189,10 +212,10 @@ LOCAL DATA AND PERFORMANCE
 The public map supplies a 1,624 by 1,420 surface grid.
 Learn terrain adds height samples from already loaded chunks to your
 local route graph, one chunk every three ticks at most. The map coverage
-toggle tints nearby sampled chunks when zoomed in. Inspect zooms into the selected area. At close range Wayfinder
+toggle tints nearby sampled chunks when zoomed in. Inspect zooms into the selected area. At medium and close zoom Wayfinder
 draws shaded tiles from learned 1x1 surface colors and heights with
 the public 2x2 grid as fallback. Tile generation runs in the background.
-No underground reconstruction is implied. The cache holds 32 tiles. Collision checks use loaded game blocks on the client thread.
+No underground reconstruction is implied. The cache holds 40 tiles. Collision checks use loaded game blocks on the client thread.
 Large route searches and cache writes run on one background worker.
 A route can be incomplete even where coverage is shown.
 
@@ -213,7 +236,7 @@ Skull coordinates use recorded block positions reconciled one-to-one
 with the wiki. The CSV includes both sets. Unofficial fan project.
 Compiled against 26.4.1 with Java 25. Offline tests covered route
 planning, flight links, clock boundaries, pin detection geometry,
-map cache and preference persistence. In-game testing covered map dragging, tabs,
+map cache and preference persistence. Earlier builds were tested in game for map dragging, tabs,
 Mine A materials, mutation syncing and auction price watches. The block
 goal was already complete. Local increments and terminal listing labels
 were tested offline. Performance varies by hardware.

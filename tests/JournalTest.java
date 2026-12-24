@@ -9,10 +9,30 @@ final class JournalTest {
         Path path=tmp.resolve("journal.json");
         var j=new Journal(path);
         String quest="ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ\nᴘʀᴇꜱᴇᴛ 2\ue123ʟᴇᴠᴇʟ 86 / 100\n19,250\nɴᴇxᴛ ʟᴇᴠᴇʟ\n52.1%\n51.7% →\nshard bonus\nʀᴇǫᴜɪʀᴇᴅ ᴍᴜᴛᴀᴛɪᴏɴ ǫᴜᴇꜱᴛ\n699/700\nʙʟᴏᴄᴋꜱ ᴍɪɴᴇᴅ";
-        j.observe("Mutation level 1/5\n1/1 slots",10);check(j.data.quest==null);
-        j.observe(quest,20);check("51.7%  >  52.1%".equals(j.data.stats.get("Shard bonus")));check(j.data.quest.cost()==19250&&j.data.quest.progress()==699);
-        j.mined();j.mined();check(j.data.quest.ready()&&j.data.quest.local()==1&&j.toast.contains("confirm"));
-        j.observe(quest.replace("699/700","700/700"),30);check(j.data.quest.local()==0&&j.data.quest.ready());
+        j.observe("Mutation level 1/5\n1/1 slots",10);check(j.data.quests.isEmpty());
+        j.observe(quest,20);check("51.7%  >  52.1%".equals(j.data.quests.get("Archaeologist").stats().get("Shard bonus")));check(j.data.quests.get("Archaeologist").cost()==19250&&j.data.quests.get("Archaeologist").progress()==699);
+        j.mined();j.mined();check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").local()==1&&j.toast.contains("confirm"));
+        j.observe(quest.replace("699/700","700/700"),30);check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").ready());
+        String other=quest.replace("ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ","Black Hole").replace("699/700","8/10").replace("86 / 100","50 / 100");
+        j.observe(other,31);j.mined();
+        check(j.data.quests.size()==2&&j.data.quests.get("Black Hole").total()==9);
+        check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").stats().size()==1);
+        j.observe(quest.replace("699/700","698/700"),32);j.mined();
+        check(j.data.quests.get("Black Hole").ready()&&j.data.quests.get("Archaeologist").total()==699);
+        check(!j.live("Blocks mined 700/700",33)&&!j.live("Archaeologist Lv 85 Mutation Quest 700/700 blocks mined",33));
+        check(!j.live("Archaeologist Lv 86 Mutation Quest 700/800 blocks mined",33));
+        check(j.live("Archaeologist Lv 86 Mutation Quest 700/700 blocks mined",33));
+        check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Black Hole").local()==2);
+        var layout=UpgradeLayout.create(1280,680,3,3,0);check(layout.top()==7+layout.width()&&layout.rows()==3);
+        for(int height:new int[]{180,240,360,680})for(int count=1;count<=61;count++){
+            var seen=new java.util.BitSet();
+            for(int tick=0;tick<61;tick++){
+                var view=UpgradeLayout.create(400,height,count,3,tick*6);
+                check(view.first()<count&&view.top()>=7&&view.top()+36*view.rows()+(count>view.rows()?15:0)+18<=height-58);
+                seen.set(view.first(),Math.min(count,view.first()+view.rows()));
+            }
+            check(seen.cardinality()==count);
+        }
         String ah="BROWSE\nMY LISTINGS 1...\nSELL\n1/300\n30,000\ue122Pet Kibble x30\nb\ue0ffy User - just now\n30,000\nPet Kibble x30\nby User - just now";
         j.limit("Pet Kibble",1000);j.observe(ah,60);
         check(j.data.history.size()==2&&j.data.history.getFirst().unit()==1000&&j.bargain&&j.toast.startsWith("AH"));
@@ -24,8 +44,13 @@ final class JournalTest {
         j.observe(ah,330);check(j.data.history.getFirst().state().equals("removed"));
         j.flush(Runnable::run);
         var restored=new Journal(path);
-        check(restored.data.stats.equals(j.data.stats)&&!restored.data.stats.isEmpty());check(restored.data.history.size()==3&&restored.data.limits.get("Pet Kibble")==1000&&restored.data.quest.level()==86);
+        check(restored.data.quests.equals(j.data.quests)&&!restored.data.quests.isEmpty());check(restored.data.history.size()==3&&restored.data.limits.get("Pet Kibble")==1000&&restored.data.quests.get("Archaeologist").level()==86);
         restored.observe(ah,700000);check(restored.data.history.size()==2);
+        restored.forget("Black Hole");check(restored.data.quests.size()==1);
+        Files.writeString(path,"{\"quest\":{\"name\":\"Archaeologist\",\"level\":95,\"progress\":485,\"goal\":750,\"cost\":20350,\"synced\":1,\"local\":0},\"stats\":{\"Shard bonus\":\"value\"}}");
+        var old=new Journal(path);check(old.data.quests.size()==1&&old.dirty);old.flush(Runnable::run);
+        var imported=new Journal(path).data.quests.get("Archaeologist");
+        check(imported.progress()==485&&imported.goal()==750&&imported.stats().containsKey("Shard bonus"));
         Files.delete(path);Files.delete(tmp);
         System.out.println("Quest sync, local estimate, price alerts, item stacks, duplicates, status, retention, save/load and calculator passed.");
     }

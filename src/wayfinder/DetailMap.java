@@ -15,7 +15,7 @@ import java.io.*;
 import java.nio.file.*;
 
 final class DetailMap {
-    static final int SIDE=96,S=8,PX=SIDE*S;
+    static final int SIDE=96,MID=SIDE*4,S=8,PX=SIDE*S;
     final Path file;
     final Map<Integer,int[]> chunks=new ConcurrentHashMap<>();
     record Cached(Identifier image,long readyAt){
@@ -35,7 +35,31 @@ final class DetailMap {
         for(var id:cache.values())manager.release(id.image());
         cache.clear();ready=null;
     }
-    record Key(int x,int z,boolean tilted){}
+    record Key(int x,int z,boolean tilted,boolean medium){
+        Key(int x,int z,boolean tilted){this(x,z,tilted,false);}
+    }
+    int recorded(int x,int z){
+        int dx=x-Ground.X,dz=z-Ground.Z;
+        if(dx<0||dz<0||dx>=Ground.W*2||dz>=Ground.H*2)return 0;
+        var tile=chunks.get((dx>>4)+203*(dz>>4));
+        return tile==null?0:tile[(dx&15)+16*(dz&15)];
+    }
+    String resolution(Chart c){
+        // Classify the displayed tile once per pan, not for every pixel.
+        if(c.now()-located>200_000_000L||lastView!=c.view()){
+            located=c.now();lastView=c.view();
+            var p=c.terrainPin(c.left()+c.w()/2,c.top()+c.h()/2);
+            resolution="Overview";
+            if(p!=null){
+                int x=(int)Math.floor(p.p().x()),z=(int)Math.floor(p.p().z());
+                resolution=recorded(x,z)!=0?"Center  1x1 local":"Center  2x2 public";
+            }
+        }
+        return resolution;
+    }
+    long located;
+    Relief lastView;
+    String resolution="Overview";
     record Result(Key key,int[] pixels){}
     volatile Result ready;
     volatile boolean busy;
@@ -95,12 +119,12 @@ final class DetailMap {
         int[] tile=chunks.get((x>>4)+203*(z>>4));
         int v=tile==null?0:tile[(x&15)+(z&15)*16];
         int h=base.y(i);
+        if(v!=0&&h<=-64)return v;
         if(h<=-64)return 0;
         int tint=((rgb[i*3]&255)<<16)|((rgb[i*3+1]&255)<<8)|(rgb[i*3+2]&255);
         // Keep the atlas palette across zoom levels. Map colors on the client
         // can otherwise turn a single tree or roof into a different biome.
-        if(v!=0&&Math.abs((v>>>23)-65-h)<=20&&color(v)!=0)
-            return pack((v>>>23)-65,blend(tint,color(v),80));
+        if(v!=0)return pack((v>>>23)-65,color(v)==0?tint:blend(tint,color(v),125));
         return pack(h,tint);
     }
     int height(int x,int z,int packed,Relief view){
@@ -108,17 +132,25 @@ final class DetailMap {
         int y=(packed>>>23)-65;
         if(!view.tilted())return y;
         int ix=(x-Ground.X)>>1,iz=(z-Ground.Z)>>1;
-        return y+(int)view.surface(Ground.X+ix*2+1,Ground.Z+iz*2+1)-base.y(ix+iz*Ground.W);
+        int h=base.y(ix+iz*Ground.W);
+        return h<=-64?y:y+(int)view.surface(Ground.X+ix*2+1,Ground.Z+iz*2+1)-h;
     }
     double project(Chart c,double x,double z,double coarse){
         int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
         int h=height(bx,bz,source(bx,bz),c.view());
         if(h<=-64)return coarse;
         double v=.36*x+.48*z-.52*(h-96);
-        var tile=cache.get(new Key((int)Math.floor(c.view().u(x,z)/SIDE),(int)Math.floor(v/SIDE),true));
-        return tile==null?coarse:coarse+(v-coarse)*c.detailWeight()*tile.fade(c.now());
+        double u=c.view().u(x,z);
+        var mid=cache.get(new Key((int)Math.floor(u/MID),(int)Math.floor(v/MID),true,true));
+        double weight=mid==null?0:c.detailWeight()*mid.fade(c.now());
+        if(c.close()){
+            var near=cache.get(new Key((int)Math.floor(u/SIDE),(int)Math.floor(v/SIDE),true));
+            if(near!=null)weight+=(1-weight)*near.fade(c.now());
+        }
+        return coarse+(v-coarse)*weight;
     }
     int[] render(Key key){
+        int SIDE=key.medium?MID:DetailMap.SIDE,S=PX/SIDE;
         int[] image=new int[PX*PX];
         Arrays.fill(image,0xff101f30);
         int u=key.x*SIDE,v=key.z*SIDE;
@@ -167,11 +199,11 @@ final class DetailMap {
             int brightness=Math.clamp(261+(noise-128)/(green?6:13)-Math.min(44,occlusion*7)-Math.min(55,shade*12)+Math.clamp(east+south,-2,3)*7,145,326);
             c=light(c,brightness);
             int dx=(int)Math.round((ax-u)*S),dy=(int)Math.round((az-v)*S);
-            for(int a=tilt?-5:0;a<(tilt?7:S);a++){
+            for(int a=tilt?-(int)Math.ceil(.6*S):0;a<(tilt?(int)Math.ceil(.8*S):S);a++){
                 int xx=dx+a;if(xx<0||xx>=PX)continue;
                 double q=(a+.5)/S;
                 int start=tilt?(int)Math.round((q<0?-.8*q:.45*q)*S):0;
-                int stop=tilt?(int)Math.round((q<.2?.75+.45*q:1-.8*q)*S):S;
+                int stop=tilt?Math.max(start+1,(int)Math.round((q<.2?.75+.45*q:1-.8*q)*S)):S;
                 int depth=tilt?(int)Math.round(.52*S*Math.max(0,q<.2?south:east)):0;
                 for(int t=Math.max(-dy,start);t<Math.min(PX-dy,stop+depth);t++){
                     int grain=hash(x*41+a,z*71+t);
@@ -209,31 +241,39 @@ final class DetailMap {
     }
     void draw(Chart c,GuiGraphicsExtractor graphics){
         if(base==null||c.zoom()<c.detailStart())return;
-        int centerX=(int)Math.floor(c.cx()/SIDE),centerZ=(int)Math.floor(c.cz()/SIDE);
+
         var manager=Minecraft.getInstance().getTextureManager();
         Result result=ready;
         if(result!=null){
             ready=null;
             var k=result.key;
-            Identifier id=Identifier.fromNamespaceAndPath("mb_wayfinder","surface/"+k.x+"_"+k.z+"_"+(k.tilted?1:0));
-            if(cache.size()>=32){var old=cache.pollFirstEntry();manager.release(old.getValue().image());}
+            Identifier id=Identifier.fromNamespaceAndPath("mb_wayfinder","surface/"+(k.medium?"medium/":"near/")+k.x+"_"+k.z+"_"+(k.tilted?1:0));
+            if(cache.size()>=40){var old=cache.pollFirstEntry();manager.release(old.getValue().image());}
             manager.registerProvider(id,new Tile(result.pixels));cache.put(k,new Cached(id,c.now()));
         }
+        Key mid=drawLayer(c,graphics,true);
+        Key near=c.close()?drawLayer(c,graphics,false):null;
+        Key missing=mid!=null?mid:near;
+        if(missing!=null&&!busy&&ready==null){
+            var k=missing;busy=true;long rev=paintedRevision;
+            painter.execute(()->{try{var r=new Result(k,render(k));if(rev==paintedRevision)ready=r;}finally{busy=false;}});
+        }
+    }
+    Key drawLayer(Chart c,GuiGraphicsExtractor graphics,boolean medium){
+        int SIDE=medium?MID:DetailMap.SIDE;
+        int centerX=(int)Math.floor(c.cx()/SIDE),centerZ=(int)Math.floor(c.cz()/SIDE);
         Key missing=null;
         double best=Double.POSITIVE_INFINITY;
         for(int z=centerZ-3;z<=centerZ+3;z++)for(int x=centerX-3;x<=centerX+3;x++){
             int a=x*SIDE,b=z*SIDE;
             if(c.x(a+SIDE)<=c.left()||c.x(a)>=c.left()+c.w()||c.y(b+SIDE)<=c.top()||c.y(b)>=c.top()+c.h())continue;
-            Key k=new Key(x,z,c.view().tilted());var id=cache.get(k);
+            Key k=new Key(x,z,c.view().tilted(),medium);var id=cache.get(k);
             if(id!=null)c.layer(graphics,id.image(),a,b,SIDE,SIDE,c.detailWeight()*id.fade(c.now()));
             else{
                 double d=Math.hypot(a+SIDE*.5-c.cx(),b+SIDE*.5-c.cz());
                 if(d<best){best=d;missing=k;}
             }
         }
-        if(missing!=null&&!busy&&ready==null){
-            var k=missing;busy=true;long rev=paintedRevision;
-            painter.execute(()->{try{var r=new Result(k,render(k));if(rev==paintedRevision)ready=r;}finally{busy=false;}});
-        }
+        return missing;
     }
 }

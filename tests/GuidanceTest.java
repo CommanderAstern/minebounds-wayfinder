@@ -47,6 +47,7 @@ class GuidanceTest {
         double baked=view.v(x+.5,z+.5),fine=.36*(x+.5)+.48*(z+.5)-.52*(roof-96);
         var key=new DetailMap.Key((int)Math.floor(view.u(x+.5,z+.5)/96),(int)Math.floor(fine/96),true);
         map.cache.put(key,new DetailMap.Cached(null,0));
+        map.cache.put(new DetailMap.Key((int)Math.floor(view.u(x+.5,z+.5)/DetailMap.MID),(int)Math.floor(fine/DetailMap.MID),true,true),new DetailMap.Cached(null,0));
         double prev=0;
         for(int n=1;n<=900;n++){
             double scale=n/100.;

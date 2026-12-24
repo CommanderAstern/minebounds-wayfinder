@@ -12,8 +12,9 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     static double smooth(double a,double b,double value){
         double t=Math.clamp((value-a)/(b-a),0,1);return t*t*(3-2*t);
     }
-    double detailStart(){return Math.max(1.15,Math.max(w/(5.*DetailMap.SIDE),h/(4.*DetailMap.SIDE)));}
-    double detailWeight(){double a=detailStart();return smooth(a,a+.95,zoom);}
+    double detailStart(){return Math.max(.53,Math.max(w/(5.*DetailMap.MID),h/(4.*DetailMap.MID)));}
+    boolean close(){return zoom>=Math.max(3.15,Math.max(w/(5.*DetailMap.SIDE),h/(4.*DetailMap.SIDE)));}
+    double detailWeight(){double a=detailStart();return smooth(a,a+.8,zoom);}
     double projectedY(double x,double z){
         double base=view.v(x,z);
         if(detail==null||!view.tilted()||detail.base==null||detailWeight()<=0)return base;
@@ -38,6 +39,26 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             if(r<d){best=p;d=r;}
         }
         return best;
+    }
+    // Inverse orthographic pick. Starting high selects the frontmost visible
+    // surface where a cliff and the ground behind it share a screen pixel.
+    Place terrainPin(double mx,double my){
+        if(detail==null||detail.base==null||!inside(mx,my))return null;
+        double u=cx+(mx-left-w/2)/zoom,v=cz+(my-top-h/2)/zoom;
+        Point p=null;double best=1.2;
+        for(int h=view.tilted()?446:96;h>=(view.tilted()?-63:96);h--){
+            double d=v+.52*(h-96);
+            int x=(int)Math.floor(view.tilted()?.8*u+d:u),z=(int)Math.floor(view.tilted()?-.6*u+4*d/3:v);
+            int raw=detail.source(x,z);if(raw==0)continue;
+            double error=Math.hypot(view.u(x+.5,z+.5)-u,projectedY(x+.5,z+.5)-v);
+            if(error<best){p=new Point(x+.5,(raw>>>23)-64,z+.5);best=error;}
+            if(error<.63)break;
+        }
+        return p==null?null:new Place("manual","pin","Map point",p,"Surface estimate","",List.of(),List.of(),List.of(),List.of());
+    }
+    String resolution(){
+        if(detail==null||detail.base==null||detailWeight()<.5)return "Overview";
+        return detail.resolution(this);
     }
     static void icon(GuiGraphicsExtractor g,int i,int a,int b,int size){
         float u=(i%8)*.125f,v=(i/8)*.25f;
@@ -192,7 +213,13 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         if(!mini&&wf.prefs.on("coverage")&&zoom>.28)coverage(g,wf);
         var mc=Minecraft.getInstance();var here=Wayfinder.here(mc);
         if(plan!=null){
-            trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?0xffeda5ff:GOLD,false,plan.from().dist(here)<.5);
+            if(plan.local())trail(g,plan.path(),0,plan.from(),null,GREEN,false,true);
+            else trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?0xffeda5ff:GOLD,false,plan.from().dist(here)<.5);
+            if(focus!=null&&plan.path().isEmpty()&&plan.stops().isEmpty()&&plan.rough()){
+                var guide=Stroke.begin(left,top,w,h);
+                guide.line(fx(plan.from()),plan.from().dist(here)<.5?floorY(plan.from()):fy(plan.from()),fx(focus.p()),fy(focus.p()));
+                guide.draw(g,2.1f,0xffeda5ff);
+            }
             flight(g,plan.stops());
         }else if(wf.dest!=null&&(mini||focus==wf.dest)&&!wf.status.equals("Arrived")&&!wf.status.equals("Spawn area")&&!wf.status.startsWith("Fly to ")){
             var local=wf.localLine;
@@ -205,12 +232,13 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         for(Place place:mini?wf.skulls:pins){
             if(place==focus||wf.hidden(place)||(mini&&!wf.prefs.on("nearby")))continue;
             int a=px(place.p()),b=py(place.p());if(!inside(a,b))continue;
+            if(!mini&&zoom>=1.9&&Routes.mob(place)&&wf.art.mob(g,place,a-7,b-7,14))continue;
             int glyph=symbol(place);
             boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
             icon(g,full?glyph:glyph==26||glyph==29?21:glyph==30?22:glyph,a,b,full?12:6);
         }
         if(plan!=null&&plan.from().dist(here)>=.5)icon(g,27,px(plan.from()),py(plan.from()),14);
-        if(focus!=null)pin(g,focus,px(focus.p()),py(focus.p()),mini,wf.hidden(focus));
+        if(focus!=null&&!wf.hidden(focus))pin(g,focus,px(focus.p()),py(focus.p()),mini,wf.found(focus));
         double angle=view.yaw(Math.toRadians(mc.player.getYRot()));
         icon(g,Math.floorMod((int)Math.round(angle*8/Math.PI),16),px(here),y(view.floorV(here)),mini?14:19);
         for(int i=0;i<(mini?3:8);i++){
