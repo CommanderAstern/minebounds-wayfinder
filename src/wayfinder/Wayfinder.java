@@ -1,0 +1,491 @@
+package wayfinder;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.*;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.*;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.*;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Blocks;
+import java.nio.file.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import wayfinder.Atlas.*;
+import net.fabricmc.fabric.api.event.player.*;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import wayfinder.Walk.*;
+import net.minecraft.client.KeyMapping;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+public final class Wayfinder implements ClientModInitializer {
+    private void registerPins(){
+        UseEntityCallback.EVENT.register((player,level,hand,target,hit)->{
+            onPlushieUse(player,level,hand,target,hit);
+            return InteractionResult.PASS;
+        });
+        UseBlockCallback.EVENT.register((player,level,hand,hit)->{
+            onPlushieUse(player,level,hand,null,hit);
+            return InteractionResult.PASS;
+        });
+        UseItemCallback.EVENT.register((player,level,hand)->{
+            HitResult hit=Minecraft.getInstance().hitResult;
+            if(hit!=null&&hit.getType()==HitResult.Type.MISS)onPlushieUse(player,level,hand,null,hit);
+            return InteractionResult.PASS;
+        });
+    }
+    private void onPlushieUse(net.minecraft.world.entity.player.Player player,net.minecraft.world.level.Level level,
+                              InteractionHand hand,Entity entity,HitResult hit){
+        var mc=Minecraft.getInstance();
+        if(mc.level!=level||mc.player!=player||hand!=InteractionHand.MAIN_HAND||!prefs.on("click")||
+           !active||mc.gui.screen()!=null||player.isSpectator()||(lastHide!=0&&System.nanoTime()-lastHide<400_000_000L))return;
+        if(!prefs.on("markers")||(!prefs.on("nearby")&&dest==null))return;
+        var eye=player.getEyePosition();
+        double reach=Math.min(6,player.blockInteractionRange());
+        if(Math.hypot(eye.x-21.5,eye.z-320.5)>327)return;
+        var direction=player.getViewVector(1).normalize();
+        if(hit!=null&&hit.getType()!=HitResult.Type.MISS)reach=Math.min(reach,eye.distanceTo(hit.getLocation())+.015);
+        // A different entity (e.g. a player or NPC) intercepts the click.
+        if(entity!=null&&!(entity instanceof Interaction||entity instanceof Display.ItemDisplay||
+           entity instanceof net.minecraft.world.entity.decoration.ArmorStand||entity instanceof net.minecraft.world.entity.decoration.ItemFrame))return;
+        Place chosen=null;
+        double first=Double.POSITIVE_INFINITY;
+        for(var place:skulls){
+            if(hidden(place)||(!prefs.on("nearby")&&dest!=place))continue;
+            var pos=place.p();
+            var pin=new Plushies.Pin((int)Math.floor(pos.x()),(int)pos.y(),(int)Math.floor(pos.z()));
+            if(eye.distanceToSqr(pos.x(),pos.y()+.5,pos.z())>42)continue;
+            if(entity!=null&&!entity.blockPosition().equals(new BlockPos(pin.x(),pin.y(),pin.z())))continue;
+            double distance=entity!=null?0:Plushies.alongRay(eye,direction,reach,pin);
+            if(hit instanceof BlockHitResult block&&hit.getType()==HitResult.Type.BLOCK&&
+               block.getBlockPos().equals(new BlockPos(pin.x(),pin.y(),pin.z())))distance=0;
+            if(distance<first&&plushies.loadedAt(mc,pin)){
+                first=distance;chosen=place;
+            }
+        }
+        if(chosen!=null){
+            lastHide=System.nanoTime();
+            boolean follow=chosen==dest&&prefs.on("advance");
+            mark(chosen);
+            tell(chosen.name()+" hidden locally. Restore in Collectibles > Skulls.");
+            if(follow)nearest();
+        }
+    }
+    private void plan(Point p){
+        if(task!=null)task.cancel(true);
+        int id=++generation;Point goal=dest.p();planned=age;global=List.of();cursor=0;
+        if(p.dist(goal)<22)return;
+        task=worker.submit(()->{
+            Ground g=survey.ground();if(id!=generation)return;
+            if(g==null){Minecraft.getInstance().execute(()->{if(id==generation)status="Local only";});return;}
+            var route=g.route(p,goal);boolean rough=g.approximate;
+            if(id==generation&&!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
+                if(id==generation){
+                    global=new ArrayList<>(route);cursor=0;search=null;localAge=-200;
+                    roughRoute=rough;
+                    status=route.isEmpty()?"Local only":rough?"Approx.":"Surface";
+                    if(route.isEmpty()&&finish==null&&p.dist(goal)>120&&!advised){
+                        advised=true;tell("No continuous surface route. Try /wf via for flight stops.");
+                    }
+                }
+            });
+        });
+    }
+    private Point aim(Point p){
+        var goal=dest.p();
+        if(p.dist(goal)<20){global=List.of();cursor=0;return goal;}
+        if(global.isEmpty())return goal;
+        double near=Double.POSITIVE_INFINITY;
+        int limit=Math.min(global.size(),cursor+34);
+        for(int i=cursor;i<limit;i++){
+            double d=p.dist(global.get(i));
+            if(d<near){near=d;cursor=i;}
+        }
+        if(near>13){if(age-planned>70){origin=p;plan(p);}return goal;}
+        int ahead=cursor;
+        while(ahead<global.size()-1&&p.dist(global.get(ahead))<15)ahead++;
+        return global.get(ahead);
+    }
+    private Cell cell(int x,int y,int z){
+        if(world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false)==null)return Cell.BLOCKED;
+        BlockPos pos=new BlockPos(x,y,z);
+        var s=world.getBlockState(pos);var b=s.getBlock();
+        if(!s.getFluidState().isEmpty()||b==Blocks.CACTUS||b==Blocks.FIRE||b==Blocks.SOUL_FIRE||
+           b==Blocks.POWDER_SNOW||b==Blocks.WITHER_ROSE||b==Blocks.SWEET_BERRY_BUSH||b==Blocks.MAGMA_BLOCK||
+           b==Blocks.CAMPFIRE||b==Blocks.SOUL_CAMPFIRE||b==Blocks.POINTED_DRIPSTONE||b==Blocks.COBWEB)return Cell.BLOCKED;
+        var shape=s.getCollisionShape(world,pos);
+        if(shape.isEmpty())return Cell.AIR;
+        double height=shape.max(Direction.Axis.Y);
+        if(height>1.001||shape.min(Direction.Axis.X)>.2||shape.max(Direction.Axis.X)<.8||
+           shape.min(Direction.Axis.Z)>.2||shape.max(Direction.Axis.Z)<.8)return Cell.BLOCKED;
+        if(height>=.85)return Cell.FLOOR;
+        if(Math.abs(height-.5)<.01)return Cell.HALF;
+        if(height<=.125)return Cell.COVER;
+        return Cell.BLOCKED;
+    }
+    final Atlas atlas=new Atlas();
+    final Routes routes=new Routes(atlas);
+    Routes.Trip queued;
+    Future<?> previewTask;
+    int previewId;
+    void cancelPreview(){
+        ++previewId;
+        if(previewTask!=null)previewTask.cancel(true);
+        previewTask=null;
+    }
+    void preview(Point from,Place to,boolean fly,java.util.function.Consumer<Routes.Preview> show){
+        cancelPreview();int request=previewId;
+        previewTask=worker.submit(()->{
+            var result=routes.preview(from,to,fly,fly?null:survey.ground());
+            if(!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
+                if(request==previewId)show.accept(result);
+            });
+        });
+    }
+    void begin(Routes.Trip trip){
+        if(trip==null||!active)return;
+        if(trip.needsStart(here(Minecraft.getInstance()))){
+            start(trip.from());queued=trip;
+            tell("First "+Routes.shortName(dest)+", then "+trip.to().name()+". Use /wf skip to go directly.");
+        }else launch(trip);
+    }
+    void launch(Routes.Trip trip){
+        if(trip==null)return;
+        if(trip.fly())via(trip.to());else start(trip.to());
+        if(Routes.mob(trip.to()))tell(trip.to().name()+" • "+trip.to().role()+" • "+trip.to().type()+" • mapped spawn area");
+    }
+    final List<Place> skulls=atlas.all.values().stream().filter(p->p.layer().equals("skull")).toList();
+    final ArrayDeque<Place> transfers=new ArrayDeque<>();
+    Place finish;
+    boolean advised;
+    void via(Place target){
+        if(hidden(target)){tell("Restore this pin first.");return;}
+        Point p=here(Minecraft.getInstance());
+        var flights=atlas.flights(p,target.p());
+        if(flights.size()<2){start(target);tell("Same flight stop or no connection. Guiding on foot.");return;}
+        start(flights.getFirst());finish=target;
+        transfers.addAll(flights.subList(1,flights.size()));
+        tell("Take flights manually. Stops assume access.");
+        for(Place stop:flights)tell(stop.name());
+        tell("Then walk to "+target.name());
+    }
+    void changeLeg(Place place,Point p){
+        dest=place;path=List.of();search=null;localAge=-200;
+        origin=p;status="Local";plan(p);
+    }
+    final Marker marker=new Marker();
+    final Plushies plushies=new Plushies();
+    final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Wayfinder map");t.setDaemon(true);return t;});
+    Prefs prefs;
+    final Auctions auctions=new Auctions(this);
+    final MutationReader mutations=new MutationReader();
+    public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
+        var a=Auctions.instance;
+        return a!=null&&a.waiting&&a.accept(d);
+    }
+    Journal journal;
+    Object lastScreen;
+    void sampleMenu(Minecraft mc){
+        var screen=mc.gui.screen();
+        if(lastScreen==screen)return;
+        lastScreen=screen;journal.banner="";
+        if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?> d){
+            try{
+                var raw=String.join("\n",DialogText.read(d));
+                journal.observe(raw,System.currentTimeMillis()/1000);
+                mutations.dialog(d,journal);
+            }catch(ReflectiveOperationException|RuntimeException ex){prefs.issue="Could not read this server menu";}
+        }
+    }
+    void journalHud(GuiGraphicsExtractor g,Minecraft mc){
+        var q=journal.data.quest;
+        int a=6,b=7,width=Math.min(196,g.guiWidth()/3+12);
+        if(q!=null&&prefs.on("mutationHud")){
+            int color=q.ready()?Menu.GOLD:Menu.MINT;
+            g.fill(a,b,a+width,b+32,0xe50d1924);
+            g.fill(a,b,a+2,b+32,color);
+            String title=q.name()+"  "+q.level()+" > "+(q.level()+1);
+            g.text(mc.font,mc.font.plainSubstrByWidth(title,width-10),a+6,b+4,Menu.TEXT);
+            String line=q.count()+(q.ready()?(q.local()==0?"  Goal met":"  Check"):" blocks");
+            g.text(mc.font,mc.font.plainSubstrByWidth(line,width-10),a+6,b+15,color);
+            g.fill(a+6,b+26,a+width-6,b+28,Menu.RAISED);
+            g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total()/q.goal())),b+28,color);
+            b+=36;
+        }
+        if(journal.until>=second&&(journal.toast.startsWith("AH")||prefs.on("mutationHud"))){
+            int len=Math.min(g.guiWidth()-16,mc.font.width(journal.toast)+12);
+            g.fill(a,b,a+len,b+17,0xf016473f);g.text(mc.font,mc.font.plainSubstrByWidth(journal.toast,len-10),a+5,b+4,Menu.MINT);
+        }
+    }
+    Survey survey;
+    ClientLevel world;
+    Place dest;
+    List<Point> global=List.of();
+    List<Pos> path=List.of();
+    List<Point> localLine=List.of();
+    List<Prefs.Reading> clocks=List.of();
+    String status="",notice="";
+    int age,planned,cursor,localAge,pending=-1;
+    volatile int generation;
+    boolean roughRoute,active,held;
+    long lastHide,second,until;
+    Point origin;
+    Walk search;
+    KeyMapping key;
+    Future<?> task;
+    static Point here(Minecraft mc){var p=mc.player;return new Point(p.getX(),p.getY(),p.getZ());}
+    static void tell(String s){
+        var mc=Minecraft.getInstance();
+        if(mc.player!=null)mc.player.sendSystemMessage(Component.literal("§bWayfinder §8/ §f"+s));
+    }
+    boolean hidden(Place p){return prefs.on("done."+p.id());}
+    void mark(Place p){
+        prefs.toggle("done."+p.id());
+        if(p==dest&&hidden(p))stop();
+    }
+    void stop(){
+        queued=null;advised=false;roughRoute=false;finish=null;transfers.clear();generation++;if(task!=null)task.cancel(true);
+        task=null;global=List.of();path=List.of();localLine=List.of();dest=null;search=null;cursor=0;status="";
+    }
+    void start(Place p){
+        if(!active||p==null){tell("Join MineBounds to navigate.");return;}
+        if(hidden(p)){tell(p.name()+" is marked found. Restore it from the menu first.");return;}
+        stop();dest=p;origin=here(Minecraft.getInstance());localAge=-200;
+        status=origin.dist(p.p())<22?"Local":"Planning";
+        plan(origin);
+        tell(p.label()+"  "+p.p().coords()+(p.type().equals("Unverified")?"  •  Unverified lead":""));
+    }
+    void nearest(){
+        var pos=here(Minecraft.getInstance());
+        skulls.stream().filter(p->!hidden(p)).min(Comparator.comparingDouble(p->pos.dist(p.p())))
+            .ifPresentOrElse(this::start,()->tell("All 30 skulls marked found."));
+    }
+    int command(String kind,String q){
+        if(!active){tell("Join MineBounds first.");return 0;}
+        switch(kind){
+            case "menu" -> pending=0;
+            case "alerts" -> pending=4;
+            case "calc" -> pending=7;
+            case "track" -> pending=8;
+            case "ah" -> pending=9;
+            case "routes" -> pending=6;
+            case "route" -> {
+                var trip=routes.parse(q,here(Minecraft.getInstance()));
+                if(trip==null)tell("Use /wf route A to B or /wf route A to mob Crystal Elk. Browse options in /wf routes.");
+                else begin(trip);
+            }
+            case "mob" -> {
+                var to=routes.resolveMob(q,here(Minecraft.getInstance()));
+                if(to==null)tell("Choose a specific mob in Routes > Mobs.");
+                else begin(new Routes.Trip(null,to,false));
+            }
+            case "skip" -> {if(queued==null)tell("No starting mine pending.");else launch(queued);}
+            case "stop" -> {stop();tell("Route cleared.");}
+            case "next" -> nearest();
+            case "via" -> {if(dest==null)tell("Choose a destination first.");else {var next=queued;via(finish!=null?finish:dest);queued=next;}}
+            case "skull" -> {
+                var p=atlas.all.get(q.strip().toUpperCase(Locale.ROOT));
+                if(p==null||!p.layer().equals(kind))tell("Unknown pin. Try /wf skull W25.");
+                else start(p);
+            }
+            default -> {
+                var results=atlas.lookup(kind,q,here(Minecraft.getInstance()));
+                if(results.isEmpty())tell("No match. Open /wf to search the map.");
+                else start(results.getFirst());
+            }
+        }
+        return 1;
+    }
+    @Override public void onInitializeClient(){
+        prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
+        net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
+            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined();
+        });
+        survey=new Survey(prefs.folder,worker);
+        key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",com.mojang.blaze3d.platform.InputConstants.KEY_M,KeyMapping.Category.MISC));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
+            var root=literal("wf").executes(c->command("menu",""));
+            for(String k:List.of("stop","alerts","next","via","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
+            for(String k:List.of("route","skull","mine","find","block","mob","flight"))
+                root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
+            dispatcher.register(root);
+        });
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
+            if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>)
+                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((s,g)->{
+                    if(!active||journal==null||lastScreen!=s||journal.banner.isEmpty())return;
+                    if(!prefs.on("mutationHud")&&!journal.banner.startsWith("AH"))return;
+                    int w=g.guiWidth(),h=g.guiHeight();
+                    String msg=mc.font.plainSubstrByWidth(journal.banner,w-30);
+                    int half=mc.font.width(msg)/2+8;
+                    g.fill(w/2-half,h-24,w/2+half,h-6,Menu.BG);
+                    g.fill(w/2-half,h-8,w/2+half,h-6,journal.bargain?Menu.GOLD:Menu.MINT);
+                    g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?Menu.GOLD:Menu.MINT);
+                });
+        });
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(cmd->{if(cmd.matches("(?i)/?(ah|auction|auctionhouse)( .*)?"))auctions.interrupt();});
+        registerPins();
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{
+            cancelPreview();stop();worker.execute(survey::flush);if(journal!=null)journal.flush(worker);worker.shutdown();
+            try{worker.awaitTermination(1200,TimeUnit.MILLISECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+        });
+    }
+    void refresh(long now){
+        clocks=prefs.clocks(now);
+        if(!prefs.on("warnings"))until=0;
+        else if(now!=second)for(var r:clocks){
+            int lead=60*prefs.num("minutes",5,30);
+            boolean open=r.open()&&r.seconds()==(r.mine().duration()==0?60:r.mine().duration());
+            if(open||(!r.open()&&r.seconds()<=lead&&r.seconds()+Math.max(1,now-second)>lead)){
+                notice=r.mine().name()+(open?" • starting now":" • "+r.text())+" ~";
+                until=now+8;break;
+            }
+        }
+        second=now;
+    }
+    private void tick(Minecraft mc){
+        boolean open=false;while(key.consumeClick())open=true;
+        if(world!=mc.level){
+            auctions.reset();
+            mutations.clear();
+            if(journal!=null&&!worker.isShutdown())journal.flush(worker);
+            journal=null;
+            lastScreen=null;
+            cancelPreview();stop();world=mc.level;active=false;pending=-1;until=0;second=0;held=false;
+            if(!worker.isShutdown())worker.execute(survey::flush);
+            survey.seen.clear();
+        }
+        if(world==null||mc.player==null||worker.isShutdown())return;
+        if(!active){
+            if(mc.hasSingleplayerServer())return;
+            var server=mc.getCurrentServer();
+            if(server==null||server.ip==null)return;
+            String host=server.ip.split(":",2)[0].toLowerCase(Locale.ROOT).replaceFirst("\\.$","");
+            if(!host.equals("minebounds.com")&&!host.endsWith(".minebounds.com"))return;
+            active=true;worker.execute(()->Relief.view(true));worker.execute(survey::ground);
+        }
+        age++;
+        if(journal==null)journal=new Journal(prefs.folder.resolve("journal-"+mc.player.getUUID()+".json"));
+        sampleMenu(mc);
+        if(age%6==0)mutations.sample(mc,journal);
+        auctions.tick(mc);
+        if(age%60==0)journal.flush(worker);
+        long now=System.currentTimeMillis()/1000;
+        if(now!=second){if(second==0)second=now-1;refresh(now);}
+        if(open)pending=0;
+        if(pending>=0&&mc.gui.screen()==null){mc.gui.setScreen(new Menu(this,pending));pending=-1;}
+        boolean use=mc.options.keyUse.isDown();
+        if(use&&!held&&mc.gui.screen()==null&&mc.hitResult!=null&&mc.hitResult.getType()==HitResult.Type.MISS)
+            onPlushieUse(mc.player,world,InteractionHand.MAIN_HAND,null,mc.hitResult);
+        held=use;
+        var pos=mc.player.blockPosition();
+        if(age%3==0&&prefs.on("learn"))survey.sample(world,pos.getX()>>4,pos.getZ()>>4);
+        localLine=List.of();
+        if(dest==null)return;
+        Point p=here(mc);
+        if(queued!=null&&Routes.reached(p,queued.from())){
+            var trip=queued;launch(trip);return;
+        }
+        if(finish!=null){
+            if(!transfers.isEmpty()&&p.dist(transfers.peek().p())<12&&Math.abs(p.y()-transfers.peek().p().y())<10)
+                changeLeg(transfers.remove(),p);
+            if(transfers.isEmpty()){changeLeg(finish,p);finish=null;}
+            else if(p.dist(dest.p())<8&&Math.abs(p.y()-dest.p().y())<8){
+                search=null;path=List.of();status="Fly to "+transfers.peek().name();return;
+            }else if(status.startsWith("Fly to "))status="Local";
+        }
+        if(Routes.mob(dest)&&p.dist(dest.p())<=7&&Math.abs(p.y()-dest.p().y())<=6){
+            path=List.of();search=null;status="Spawn area";return;
+        }
+        if(status.equals("Spawn area"))status="Local";
+        if(p.dist(dest.p())<=2.5&&Math.abs(p.y()-dest.p().y())<=2.5){
+            path=List.of();search=null;status="Arrived";return;
+        }
+        if(status.equals("Arrived"))status="Local";
+        if(global.isEmpty()&&p.dist(dest.p())>=22&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
+        Point to=aim(p);
+        if(search==null&&age-localAge>=12){search=new Walk(p,to,this::cell);localAge=age;}
+        if(search!=null){
+            long deadline=System.nanoTime()+750_000;
+            for(int k=0;k<8;k++){
+                if(search.advance(this::cell,8)){path=new ArrayList<>(search.path());search=null;break;}
+                if(System.nanoTime()>=deadline)break;
+            }
+        }
+        if(!path.isEmpty()){
+            Pos at=Walk.standing(this::cell,p);int i=path.indexOf(at);
+            if(i>0)path=path.subList(i,path.size());
+            if(i<0&&p.dist(path.getFirst().center())>2.5){path=List.of();search=null;localAge=-200;}
+            else if(i>=0&&path.size()>1){
+                Pos next=path.get(1);
+                if(!next.equals(Walk.step(this::cell,at,next.x()-at.x(),next.z()-at.z()))){path=List.of();search=null;localAge=-200;}
+            }
+        }
+        if(path.size()>1){
+            var line=new ArrayList<Point>(path.size());
+            line.add(new Point(p.x(),path.getFirst().surface(this::cell).y(),p.z()));
+            for(int j=1;j<path.size();j++)line.add(path.get(j).surface(this::cell));
+            localLine=line;
+        }
+    }
+    void render(GuiGraphicsExtractor g){
+        var mc=Minecraft.getInstance();
+        if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
+        int w=g.guiWidth(),h=g.guiHeight();
+        if(journal!=null)journalHud(g,mc);
+        Point p=here(mc);
+        if(prefs.on("markers")){
+            marker.guidance(mc,g,localLine,skulls,this,p);
+            if(dest!=null)marker.draw(mc,g,p,dest.p());
+        }
+        if(dest!=null){
+            int size=Math.min(98,Math.min(w/4,h/3));
+            if(prefs.on("mini")){
+                int x=w-size-6,y=6;
+                g.fill(x-2,y-2,x+size+2,y+size+2,0xe3091721);
+                Chart.mini(g,this,x,y,size,p,dest);
+            }
+            int space=Math.min(w-12,235);
+            String line=status.startsWith("Fly to ")?status:dest.label()+"  /  "+Math.round(p.dist(dest.p()))+"m  /  "+status;
+            if(queued!=null&&!status.startsWith("Fly to "))
+                line="1/2  "+Routes.shortName(dest)+"  "+Math.round(p.dist(dest.p()))+"m  >  "+Routes.shortName(queued.to());
+            else if(Routes.mob(dest))line=dest.name()+"  /  "+Math.round(p.dist(dest.p()))+"m  /  "+status;
+            g.fill(5,h-53,space+5,h-38,0xe20d1924);g.fill(5,h-53,7,h-38,0xff6fe9c3);
+            g.text(mc.font,mc.font.plainSubstrByWidth(line,space-8),10,h-49,0xffe9f9f6);
+        }
+        int y=4;
+        if(prefs.on("timers")){
+            int cap=Math.min(prefs.num("rows",2,6),Math.max(1,(h/2-19)/12));
+            for(int i=0;i<Math.min(cap,clocks.size());i++){
+                var r=clocks.get(i);int color=r.open()?0xff72efbf:0xffffce88;
+                int room=w/2-10;
+                String line=mc.font.plainSubstrByWidth("~ "+r.mine().name()+"  "+r.text(),room);
+                int half=mc.font.width(line)/2+4;
+                g.fill(w/2-half,y,w/2+half,y+12,0xdb0b1721);
+                g.centeredText(mc.font,line,w/2,y+2,color);y+=13;
+            }
+        }
+        if(second<until&&prefs.on("warnings")){
+            int half=mc.font.width(notice)/2+5;
+            g.fill(w/2-half,y,w/2+half,y+14,0xff6fe9c3);
+            g.centeredText(mc.font,notice,w/2,y+3,0xff0c2731);
+        }
+    }
+}
+

@@ -1,0 +1,226 @@
+package wayfinder;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
+import java.util.List;
+import wayfinder.Atlas.*;
+
+record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief view,DetailMap detail,long now) {
+    Chart(int l,int t,int w,int h,double cx,double cz,double zoom,Relief view,DetailMap detail){
+        this(l,t,w,h,cx,cz,zoom,view,detail,System.nanoTime());
+    }
+    static double smooth(double a,double b,double value){
+        double t=Math.clamp((value-a)/(b-a),0,1);return t*t*(3-2*t);
+    }
+    double detailStart(){return Math.max(1.15,Math.max(w/(5.*DetailMap.SIDE),h/(4.*DetailMap.SIDE)));}
+    double detailWeight(){double a=detailStart();return smooth(a,a+.95,zoom);}
+    double projectedY(double x,double z){
+        double base=view.v(x,z);
+        if(detail==null||!view.tilted()||detail.base==null||detailWeight()<=0)return base;
+        return detail.project(this,x,z,base);
+    }
+    float fx(Point p){return (float)(left+w/2+(view.u(p)-cx)*zoom);}
+    float fy(Point p){return (float)(top+h/2+(projectedY(p.x(),p.z())-cz)*zoom);}
+    static Identifier texture(String name){return Identifier.fromNamespaceAndPath("mb_wayfinder","textures/"+name+".png");}
+    static final Identifier MAP=texture("world"),RIDGE=texture("ridge"),REGION=texture("region"),
+        TOWN=texture("wardenfall"),SYMBOLS=texture("symbols");
+    static final int GREEN=0xff70f3c7,GOLD=0xffffca77,INK=0xff0a1521;
+    int x(double u){return left+w/2+(int)Math.round((u-cx)*zoom);}
+    int y(double v){return top+h/2+(int)Math.round((v-cz)*zoom);}
+    int px(Point p){return x(view.u(p));}
+    int py(Point p){return y(projectedY(p.x(),p.z()));}
+    boolean inside(double x,double y){return x>=left&&y>=top&&x<left+w&&y<top+h;}
+    Place hit(double mx,double my,List<Place> pins,Wayfinder wf){
+        Place best=null;double d=7;
+        for(Place p:pins){
+            if(wf.hidden(p))continue;
+            double r=Math.hypot(mx-px(p.p()),my-py(p.p()));
+            if(r<d){best=p;d=r;}
+        }
+        return best;
+    }
+    static void icon(GuiGraphicsExtractor g,int i,int a,int b,int size){
+        float u=(i%8)*.125f,v=(i/8)*.25f;
+        int l=a-size/2,t=b-size/2;
+        g.blit(SYMBOLS,l,t,l+size,t+size,u,u+.125f,v,v+.25f);
+    }
+    static void mini(GuiGraphicsExtractor g,Wayfinder wf,int l,int t,int size,Point here,Place target){
+        var v=Relief.view(wf.prefs.on("relief"));
+        new Chart(l,t,size,size,v.u(here),v.floorV(here),size/94.,v,null).paint(g,wf,target,List.of(),true,null);
+    }
+    void layer(GuiGraphicsExtractor g,Identifier img,int a,int b,int width,int height,double opacity){
+        int alpha=(int)Math.round(255*Math.clamp(opacity,0,1));
+        if(alpha==0)return;
+        int l=x(a),t=y(b),r=x(a+width),d=y(b+height);
+        int u=Math.max(l,left),v=Math.max(t,top),end=Math.min(r,left+w),bottom=Math.min(d,top+h);
+        if(u>=end||v>=bottom)return;
+        // The source and destination extents use the same screen units, even on a clipped tile.
+        g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED,img,u,v,(float)(u-l),(float)(v-t),
+            end-u,bottom-v,end-u,bottom-v,r-l,d-t,(alpha<<24)|0xffffff);
+    }
+    void background(GuiGraphicsExtractor g){
+        g.fill(left,top,left+w,top+h,0xff101f30);
+        if(!view.tilted()){
+            layer(g,MAP,Ground.X,Ground.Z,Ground.W*2,Ground.H*2,1);return;
+        }
+        double ridge=smooth(.22,.54,zoom);
+        if(ridge<1)layer(g,REGION,Relief.X,Relief.Y,Relief.W,Relief.H,1);
+        layer(g,RIDGE,Relief.X,Relief.Y,Relief.W,Relief.H,ridge);
+        layer(g,TOWN,Relief.DX,Relief.DY,Relief.DW,Relief.DH,smooth(.8,1.58,zoom));
+    }
+    void coverage(GuiGraphicsExtractor g,Wayfinder wf){
+        double ax=view.tilted()?.8*cx+cz:cx,az=view.tilted()?-.6*cx+cz*4/3:cz;
+        int tx=(int)Math.floor(ax/16)+114,tz=(int)Math.floor(az/16)+71;
+        int span=Math.min(42,(int)((w+h)/22/zoom)+13);
+        for(int j=Math.max(0,tz-span);j<=Math.min(Survey.ROWS-1,tz+span);j++)
+        for(int i=Math.max(0,tx-span);i<=Math.min(Survey.COLS-1,tx+span);i++){
+            int a=i*16+Ground.X,b=j*16+Ground.Z;
+            int u=x(view.u(a+8,b+8)),v=y(projectedY(a+8,b+8));
+            if(!inside(u,v)||!wf.survey.tiles.containsKey(j*Survey.COLS+i))continue;
+            if(view.tilted()){
+                int d=Math.clamp((int)(zoom*2),1,5);
+                g.fill(u-d,v-d,u+d,v+d,0xaa64fcd6);
+            }else g.fill(x(a),y(b),x(a+16)-1,y(b+16)-1,0x4762fcd6);
+        }
+    }
+    static int joinIndex(List<Point> path,int first,Point tail){
+        int best=first;
+        double nearest=Double.POSITIVE_INFINITY;
+        for(int i=first;i<Math.min(first+36,path.size());i++){
+            double d=tail.dist(path.get(i));
+            if(d<nearest){best=i;nearest=d;}
+        }
+        return best;
+    }
+    float floorY(Point p){return (float)(top+h/2+(view.floorV(p)-cz)*zoom);}
+    static final ThreadLocal<float[]> POINTS=ThreadLocal.withInitial(()->new float[1024]);
+    // Smooth only the coarse two-block estimate. Endpoints stay fixed and the local
+    // route keeps its exact bends, even when a roof covers a street or passage.
+    static float filtered(float[] a,int i,int n){
+        return (4*a[i]+3*(a[Math.max(i&1,i-2)]+a[Math.min(n-2+(i&1),i+2)])
+            +2*(a[Math.max(i&1,i-4)]+a[Math.min(n-2+(i&1),i+4)])
+            +a[Math.max(i&1,i-6)]+a[Math.min(n-2+(i&1),i+6)])*.0625f;
+    }
+    void trail(GuiGraphicsExtractor g,List<Point> path,int first,Point start,Point finish,int color,boolean mini,boolean live){
+        if(path.size()<=first)return;
+        int end=mini?Math.min(path.size(),first+125):path.size();
+        var stroke=Stroke.begin(left,top,w,h);
+        boolean local=color==GREEN;
+        float[] coords=POINTS.get();
+        int count=(end-first+2)*2,n=0;
+        if(coords.length<count)POINTS.set(coords=new float[count*2]);
+        boolean attach=start!=null&&start.dist(path.get(first))<18;
+        if(attach){coords[n++]=fx(start);coords[n++]=live?floorY(start):fy(start);}
+        for(int i=first;i<end;i++){
+            Point p=path.get(i);
+            coords[n++]=fx(p);coords[n++]=local?floorY(p):fy(p);
+        }
+        if(finish!=null&&end==path.size()&&finish.dist(path.getLast())<=16){
+            coords[n++]=fx(finish);coords[n++]=fy(finish);
+        }
+        float ax=coords[0],ay=coords[1];
+        for(int i=2;i<n;i+=2){
+            boolean smooth=!local&&i<n-2;
+            float bx=smooth?filtered(coords,i,n):coords[i],by=smooth?filtered(coords,i+1,n):coords[i+1];
+            if(smooth&&attach&&live&&i<=14){
+                float f=(float)Chart.smooth(0,16,i);
+                by=coords[1]+(by-coords[1])*f;
+            }
+            if(i<n-2&&Math.abs(ax-bx)+Math.abs(ay-by)<(mini?1.1:.75))continue;
+            stroke.line(ax,ay,bx,by);
+            ax=bx;ay=by;
+        }
+        stroke.draw(g,mini?1.65f:2.6f,color);
+    }
+    void flight(GuiGraphicsExtractor g,List<Place> stops){
+        var stroke=Stroke.begin(left,top,w,h);
+        for(int i=1;i<stops.size();i++){
+            var a=stops.get(i-1).p();var b=stops.get(i).p();
+            float x=fx(a),y=fy(a),dx=fx(b)-x,dy=fy(b)-y;
+            double bend=Math.min(14,Math.hypot(dx,dy)*.14);
+            float u=x,v=y;
+            for(int n=1;n<=24;n++){
+                float f=n/24f,xx=x+dx*f,yy=(float)(y+dy*f-bend*4*f*(1-f));
+                stroke.line(u,v,xx,yy);u=xx;v=yy;
+            }
+        }
+        stroke.draw(g,2.25f,0xffb0eeff);
+        for(var stop:stops)if(inside(px(stop.p()),py(stop.p())))icon(g,28,px(stop.p()),py(stop.p()),11);
+    }
+    int symbol(Place p){
+        if(p.type().equals("Unverified"))return 22;
+        return switch(p.layer()){
+            case "skull"->26;case "mines","special"->29;
+            case "mob"->30;case "flight"->28;case "safe"->24;
+            case "hostile","boss"->25;default->21;
+        };
+    }
+    void pin(GuiGraphicsExtractor g,Place p,int a,int b,boolean mini,boolean done){
+        if(mini){
+            double scale=Math.max(1,Math.max(Math.abs(a-left-w/2.)/(w*.5-7),Math.abs(b-top-h/2.)/(h*.5-8)));
+            a=left+w/2+(int)((a-left-w/2.)/scale);b=top+h/2+(int)((b-top-h/2.)/scale);
+        }else if(!inside(a,b))return;
+        int size=mini?14:h>135?24:18;
+        icon(g,done?18:16,a,b-size*10/32,size);
+        if(mini||h<76)return;
+        var font=Minecraft.getInstance().font;
+        String label=font.plainSubstrByWidth(p.name(),Math.min(154,w-36));
+        int width=font.width(label),u=Math.clamp(a-width/2,left+6,left+w-width-6);
+        int v=b-top<54?b+9:b-size-11;
+        v=Math.clamp(v,top+22,top+h-14);
+        if(v<top+43&&u<left+27)u=left+27;
+        g.fill(u-4,v-3,u+width+4,v+11,0xf10a1725);
+        g.fill(u-4,v-3,u-2,v+11,done?0xff98a2b3:GOLD);
+        g.text(font,label,u,v,done?0xff98a2b3:0xffffe3a0);
+    }
+    void compass(GuiGraphicsExtractor g,boolean mini){
+        int size=mini?16:h<90?20:26,a=left+size/2+3,b=top+size/2+3;
+        icon(g,view.tilted()?19:20,a,b,size);
+        if(!mini&&h>96&&w>=191){
+            int xx=view.tilted()?a+14:a+13;
+            g.fill(xx-2,top+3,xx+8,top+15,0xdd102032);
+            g.text(Minecraft.getInstance().font,"N",xx,top+5,0xfff9dc96);
+        }
+    }
+    void paint(GuiGraphicsExtractor g,Wayfinder wf,Place focus,List<Place> pins,boolean mini,Routes.Preview plan){
+        g.enableScissor(left,top,left+w,top+h);
+        background(g);
+        if(detail!=null)detail.draw(this,g);
+        g.fill(left,top,left+w,top+h,mini?0x23091a2a:0x10091928);
+        boolean motion=!mini&&wf.prefs.on("motion");
+        if(motion&&view.tilted())Atmosphere.draw(g,this);
+        if(!mini&&wf.prefs.on("coverage")&&zoom>.28)coverage(g,wf);
+        var mc=Minecraft.getInstance();var here=Wayfinder.here(mc);
+        if(plan!=null){
+            trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?0xffeda5ff:GOLD,false,plan.from().dist(here)<.5);
+            flight(g,plan.stops());
+        }else if(wf.dest!=null&&(mini||focus==wf.dest)&&!wf.status.equals("Arrived")&&!wf.status.equals("Spawn area")&&!wf.status.startsWith("Fly to ")){
+            var local=wf.localLine;
+            Point tail=local.isEmpty()?here:local.getLast();
+            int join=local.isEmpty()?wf.cursor:joinIndex(wf.global,wf.cursor,tail);
+            if(tail.dist(wf.dest.p())>2.5)
+                trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?0xffeda5ff:GOLD,mini,true);
+            trail(g,local,0,null,null,GREEN,mini,true);
+        }
+        for(Place place:mini?wf.skulls:pins){
+            if(place==focus||wf.hidden(place)||(mini&&!wf.prefs.on("nearby")))continue;
+            int a=px(place.p()),b=py(place.p());if(!inside(a,b))continue;
+            int glyph=symbol(place);
+            boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
+            icon(g,full?glyph:glyph==26||glyph==29?21:glyph==30?22:glyph,a,b,full?12:6);
+        }
+        if(plan!=null&&plan.from().dist(here)>=.5)icon(g,27,px(plan.from()),py(plan.from()),14);
+        if(focus!=null)pin(g,focus,px(focus.p()),py(focus.p()),mini,wf.hidden(focus));
+        double angle=view.yaw(Math.toRadians(mc.player.getYRot()));
+        icon(g,Math.floorMod((int)Math.round(angle*8/Math.PI),16),px(here),y(view.floorV(here)),mini?14:19);
+        for(int i=0;i<(mini?3:8);i++){
+            int c=((mini?3:8)-i)*0x0a000000|0x081624;
+            g.fill(left+i,top+i,left+w-i,top+i+1,c);
+            g.fill(left+i,top+h-i-1,left+w-i,top+h-i,c);
+            g.fill(left+i,top+i+1,left+i+1,top+h-i-1,c);
+            g.fill(left+w-i-1,top+i+1,left+w-i,top+h-i-1,c);
+        }
+        compass(g,mini);
+        g.disableScissor();
+    }
+}

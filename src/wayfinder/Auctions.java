@@ -1,0 +1,160 @@
+package wayfinder;
+
+import java.util.*;
+import java.util.regex.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.*;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
+import net.minecraft.server.dialog.*;
+import net.minecraft.server.dialog.body.PlainMessage;
+
+// Only handle an expected Browse response. Never store a server callback between scans.
+final class Auctions {
+    static Auctions instance;
+    final Wayfinder wf;
+    // Page progress and parsed offers are independent. A page with unsupported
+    // listing text is a gap, not the end of a 300+ page browse.
+    static final class Pass {
+        int page,total,count,gaps;
+        int expected(){return page+1;}
+        boolean complete(){return page>0&&page==total;}
+        boolean accepts(Page p){return p!=null&&p.index==expected()&&!complete()&&(!p.filtered||page==0);}
+        void record(Page p,List<Journal.Offer> rows,Journal journal,long second){
+            if(!accepts(p)||p.filtered)throw new IllegalArgumentException("Not an expected public page");
+            page=p.index;total=p.pages;count+=rows.size();
+            if(rows.isEmpty())gaps++;
+            else journal.recordOffers(rows,second);
+        }
+        String summary(){return count+" asks"+(gaps==0?"":" • "+gaps+" unread");}
+    }
+    Pass pass=new Pass();
+    int failures;
+    long deadline, due, finished;
+    boolean waiting, clearing, running, manual, sending, failed;
+    ClickEvent.Custom next;
+    String status="Idle";
+    Auctions(Wayfinder wf){this.wf=wf;instance=this;}
+    // Opt in for the current game process only. A saved setting from an older build
+    // must not initiate any server commands when Minecraft starts.
+    boolean automatic;
+    boolean enabled(){return automatic;}
+    void halt(String reason){
+        waiting=running=clearing=manual=false;next=null;
+        status=reason;due=System.currentTimeMillis()+600_000;
+    }
+    void interrupt(){if(!sending&&running)halt("Paused for manual use");}
+    void reset(){halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
+    void start(){halt("Queued");manual=true;due=0;failed=false;failures=0;}
+    void toggle(){
+        automatic=!automatic;
+        if(enabled())start();else halt("Stopped");
+    }
+    String label(){
+        if(running)return (clearing?"Resetting search":pass.page==0?"Opening AH":"Scanning "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
+        long remaining=Math.max(0,(due-System.currentTimeMillis()+999)/1000);
+        if(enabled()){
+            String when=remaining==0?"Ready when you close this menu":"Next scan in "+Prefs.format((int)remaining);
+            return when+(failed?"   /   Scan paused":finished>0?"   /   "+pass.summary():"");
+        }
+        if(status.equals("Idle")||status.equals("Stopped"))return "Paused   /   Scan all clears your AH search";
+        if(finished>0&&status.equals("Complete"))return pass.summary()+"  •  "+pass.page+" pages  •  "+Journal.age(finished);
+        return status;
+    }
+    void fail(String reason){
+        halt(reason);failed=true;
+        if(enabled()){
+            failures=Math.min(failures+1,4);
+            int minutes=10*failures;
+            due=System.currentTimeMillis()+minutes*60_000L;
+            status="Retry in "+minutes+"m • "+reason;
+        }
+        System.out.println("[Wayfinder] "+reason);
+        if(wf.journal!=null)wf.journal.notify("AH • "+reason);
+    }
+    void tick(Minecraft mc){
+        long now=System.currentTimeMillis();
+        if(!running&&!manual&&!enabled())return;
+        if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||mc.gui.screen()!=null||mc.gui.overlay()!=null){
+            if(running&&!waiting&&now-due>35000){halt("Menu open • restarting soon");due=now+30000;}
+            return;
+        }
+        if(waiting){if(now>deadline)fail("No response");return;}
+        if(now<due)return;
+        var conn=mc.getConnection();
+        if(!running){
+            var tree=conn.commandSuggestions();
+            if(tree==null||tree.parse("ah",conn.getSuggestionsProvider()).parseResults().getContext().getNodes().isEmpty()){
+                status="Waiting for /ah";due=now+15000;return;
+            }
+            pass=new Pass();running=true;manual=clearing=failed=false;next=null;
+            deadline=now+9000;waiting=sending=true;
+            try{conn.sendCommand("ah");}finally{sending=false;}
+        }else if(next!=null){
+            var action=next;next=null;
+            deadline=now+9000;waiting=true;
+            conn.send(new ServerboundCustomClickActionPacket(action.id(),action.payload()));
+        }
+    }
+    static final Pattern PAGE=Pattern.compile("(?i)(?:page\\s*)?([0-9]{1,4})\\s*(?:/| of )\\s*([0-9]{1,4})");
+    record Page(int index,int pages,boolean filtered){}
+    static Page page(List<String> f){
+        if(!f.contains("BROWSE")||!f.contains("SELL")||f.stream().noneMatch(s->s.startsWith("MY LISTINGS"))||f.stream().anyMatch(s->s.startsWith("Your listings")))return null;
+        int sell=f.indexOf("SELL");
+        for(int i=sell+1;i<Math.min(f.size(),sell+9);i++){
+            var m=PAGE.matcher(f.get(i));
+            if(!m.matches())continue;
+            int n=Integer.parseInt(m.group(1)),max=Integer.parseInt(m.group(2));
+            if(n<1||max<n||max>2000)return null;
+            return new Page(n,max,f.subList(sell+1,i).stream().anyMatch(s->s.equalsIgnoreCase("x")||s.equals("×")));
+        }
+        return null;
+    }
+    static boolean matches(String label,boolean reset,int target){
+        var lines=Journal.fields(label);
+        if(lines.isEmpty())return false;
+        if(reset)return lines.getFirst().equalsIgnoreCase("clear search");
+        if(lines.size()<2||!lines.getFirst().equalsIgnoreCase("next page"))return false;
+        var m=PAGE.matcher(lines.get(1));
+        return m.matches()&&Integer.parseInt(m.group(1))==target&&Integer.parseInt(m.group(2))>=target;
+    }
+    static ClickEvent.Custom navigation(Dialog dialog,boolean reset,int target){
+        var found=new HashSet<ClickEvent.Custom>();
+        for(var body:dialog.common().body())if(body instanceof PlainMessage msg)
+            msg.contents().visitUnbounded((style,span)->{
+                if(style.getClickEvent() instanceof ClickEvent.Custom c&&c.id().toString().equals("paper:click_callback")
+                  &&c.payload().orElse(null) instanceof net.minecraft.nbt.CompoundTag tag&&tag.keySet().equals(Set.of("id"))
+                  &&style.getHoverEvent() instanceof HoverEvent.ShowText hover&&matches(hover.value().getString(256),reset,target))found.add(c);
+                return Optional.empty();
+            },Style.EMPTY);
+        return found.size()==1?found.iterator().next():null;
+    }
+    boolean accept(Dialog dialog){
+        if(!waiting||!running||!wf.active||wf.journal==null||System.currentTimeMillis()>deadline)return false;
+        try{
+            String raw=String.join("\n",DialogText.lines(dialog));
+            var f=Journal.fields(raw);Page p=page(f);
+            if(!pass.accepts(p)){fail("Unexpected page");return false;}
+            long now=System.currentTimeMillis();
+            waiting=false;
+            if(p.filtered){
+                if(clearing){fail("Check /ah search");return false;}
+                clearing=true;
+            }else{
+                clearing=false;
+                var offers=Journal.offers(f,now/1000);
+                pass.record(p,offers,wf.journal,now/1000);
+                if(pass.page<=3||pass.page%25==0||pass.complete()||offers.isEmpty())
+                    System.out.println("[Wayfinder] AH "+pass.page+"/"+pass.total+" • "+pass.summary());
+                wf.journal.banner="";
+                if(pass.complete()){
+                    finished=now/1000;halt("Complete");failures=0;
+                    if(!wf.journal.bargain)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
+                    return true;
+                }
+            }
+            next=navigation(dialog,clearing,pass.expected());
+            if(next==null){fail("Page control unavailable");return false;}
+            due=now+1800;return true;
+        }catch(RuntimeException e){fail("Page format changed");return false;}
+    }
+}

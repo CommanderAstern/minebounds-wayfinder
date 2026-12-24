@@ -1,0 +1,25 @@
+# Wayfinder for MineBounds
+
+Wayfinder is an unofficial client-side Fabric mod for Minecraft Java 26.4.1. Press **M** or type **/wf** on MineBounds to open the atlas, find collectibles, plan enchant upgrades, watch auction prices and check mine timers.
+
+## Play
+
+1. Set up Minecraft 26.4.1 in Prism Launcher with Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
+2. Download the Wayfinder JAR from [Releases](https://github.com/CommanderAstern/minebounds-wayfinder/releases). Replace the previous Wayfinder JAR in the instance's Mods folder.
+3. Join MineBounds and press **M**. The [player guide](README.txt) covers controls, settings and limitations.
+
+The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. In 1.5.0 the progress overlay tracks the most recently viewed block quest. Automatic auction scanning starts paused. A full scan clears the current auction search.
+
+## Build and test on Windows
+
+Launch the instance once so Prism downloads its dependencies. In PowerShell, run the following from the repository root with your own Fabric API path.
+
+    .\Build.ps1 -FabricApi "C:\path\to\fabric-api-0.170.0+26.4.1.jar"
+
+Use `-Prism` and `-Jdk` to override the Prism data folder and Java 25 installation. The build compiles the mod, runs the offline tests and writes the verified JAR to the repository root. The map assets are included. The optional terrain and icon generation tools live in `tools/`.
+
+For release packaging, install Python 3 with Pillow and run `python release.py`. The script validates the JAR and produces the community ZIP, source ZIP and standalone JAR in `dist/`. Pass `--out` to choose another destination.
+
+## Local data
+
+Wayfinder keeps progress, preferences, market history and learned terrain under `config/wayfinder/` in the Minecraft instance. Keep those files outside Git. The [player guide](README.txt) lists the data sources and explains how to reset local data.

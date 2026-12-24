@@ -1,0 +1,154 @@
+package wayfinder;
+import wayfinder.Atlas.*;
+import net.minecraft.world.phys.Vec3;
+import wayfinder.Walk.*;
+import java.util.*;
+import java.nio.file.*;
+
+class Verify {
+    static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
+    public static void main(String[] args)throws Exception{
+        JournalTest.run();
+        ExtrasTest.run();
+        GuidanceTest.run();
+        MarkerTest.main(args);
+        var press=new net.minecraft.client.input.MouseButtonEvent(50,60,
+          new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0));
+        check(press.buttonInfo().isLeftMouse()&&press.x()==50&&press.y()==60,"Minecraft pointer event");
+        check(Plushies.identified("minecraft:paper","minecraft:paper",1361f,"Fossil Dragon Plushie"),"model");
+        check(!Plushies.identified("minecraft:paper","minecraft:paper",1361f,"Paper"),"unrelated item");
+        check(!Plushies.identified("minecraft:paper","minecraft:paper",1360f,"Fossil Dragon Plushie"),"unrelated number");
+        var pin=new Plushies.Pin(146,115,339);
+        var eye=new Vec3(146.5,115.5,336);
+        check(Plushies.alongRay(eye,new Vec3(0,0,1),4,pin)<4,"click");
+        check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(0,0,1),2,pin)),"obstruction");
+        check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(1,0,0),5,pin)),"miss");
+        var folder=Files.createTempDirectory("wf-check");
+        Prefs cfg=new Prefs(folder);
+        check(cfg.mines.size()==6&&cfg.issue.isEmpty(),"schedule");
+        Atlas a=new Atlas();var spawn=a.all.get("warp:spawn").p();
+        for(var m:cfg.mines){
+            long start=m.epoch()+29*m.cycle();
+            check(!m.read(start-1).open()&&m.read(start-1).seconds()==1,"before");
+            check(m.read(start).open(),"opening");
+            long end=start+Math.max(60,m.duration());
+            check(m.read(end-1).open()&&!m.read(end).open(),"closing");
+            check(a.lookup("mine",m.name(),spawn).size()==1,"mine "+m.name());
+        }
+        var clock=cfg.mines.getFirst();
+        long observed=clock.epoch()+9000;
+        cfg.align(clock,observed);
+        var fresh=new Prefs(folder);
+        check(fresh.reading(clock,observed).open()&&fresh.custom(clock),"in-game sync");
+        fresh.restore(clock);check(!new Prefs(folder).reading(clock,observed).open(),"reset schedule");
+        cfg.restore(clock);
+        cfg.toggle(cfg.mines.getFirst().key());cfg.toggle("done.W25");cfg.set("rows",4);
+        Prefs reload=new Prefs(folder);
+        check(reload.clocks(0).size()==5&&reload.on("done.W25")&&reload.num("rows",2,6)==4,"persistence");
+        check(reload.on("nearby")&&!reload.on("done.W12"),"new player");
+        check(a.all.size()==379,"catalogue");
+        for(int i=1;i<=30;i++)check(a.all.containsKey("W"+i),"skull");
+        for(char c='A';c<='Z';c++)check(a.lookup("mine",""+c,spawn).getFirst().type().equals("Mine "+c),"mine "+c);
+        Point s=new Point(.5,0,.5),t=new Point(6.5,0,.5);
+        Walk walk=new Walk(s,t);
+        World test=(x,y,z)->(x==2&&z==0)?Cell.BLOCKED:y<0?Cell.FLOOR:Cell.AIR;
+        while(!walk.advance(test,4)){}
+        var path=walk.path();
+        check(path.size()==7&&path.getLast().equals(Pos.of(t)),"detour");
+        check(Walk.step((x,y,z)->Cell.AIR,Pos.of(s),1,0)==null,"cliff");
+        check(Walk.step((x,y,z)->y==1?Cell.BLOCKED:Cell.AIR,Pos.of(s),1,0)==null,"head");
+        check(cfg.on("relief"),"default tilted");
+        Relief projection=Relief.view(true);
+        check(projection.tilted()&&!Relief.FLAT.tilted(),"load relief");
+        check(Math.abs(projection.u(100,0)-80)<1e-6&&Math.abs(projection.u(0,100)+60)<1e-6,"compass axes");
+        check(Math.abs(projection.yaw(Math.PI)-Math.atan2(.6,.48))<1e-6,"north");
+        var bounds=new Relief.Bounds(projection);
+        for(Place poi:a.all.values()){
+            double u=projection.u(poi.p()),v=projection.v(poi.p());
+            check(u>=Relief.X&&u<Relief.X+Relief.W&&v>=Relief.Y&&v<Relief.Y+Relief.H,"world extents "+poi.name());
+            check(Relief.FLAT.u(poi.p())==poi.p().x()&&Relief.FLAT.v(poi.p())==poi.p().z(),"flat map");
+            if(poi.layer().equals("skull")){
+                check(u>Relief.DX&&u<Relief.DX+Relief.DW&&v>Relief.DY&&v<Relief.DY+Relief.DH,"Wardenfall extent");
+                bounds.add(poi.p());
+            }
+        }
+        check(bounds.scale(400,200)>0,"scale");
+        try(var in=new java.io.DataInputStream(new java.util.zip.GZIPInputStream(Verify.class.getResourceAsStream("/wf-relief.gz")))){
+            for(int i=0;i<Ground.N;i++){
+                int height=in.readShort();
+                if(i%47==0&&height>-64&&i%Ground.W<Ground.W-1&&i/Ground.W<Ground.H-1){
+                    double x=Ground.X+2*(i%Ground.W)+1,z=Ground.Z+2*(i/Ground.W)+1;
+                    check(projection.surface(x,z)==height,"height registration");
+                    check(Math.abs(projection.v(x,z)-(.36*x+.48*z-.52*(height-96)))<.001,"projected sample");
+                }
+            }
+            check(in.read()==-1,"projection length");
+        }
+        System.out.println("2.5D height alignment, orientation, all 379 destinations and flat mode passed.");
+        Routes routes=new Routes(a);
+        check(routes.mines.size()==38&&routes.camps.size()==272,"catalogue count");
+        check(routes.camps.stream().map(Place::name).distinct().count()==89,"mob types");
+        var ab=routes.parse("A to B",spawn);
+        check(ab.from().type().equals("Mine A")&&ab.to().type().equals("Mine B"),"A to B");
+        check(ab.needsStart(spawn)&&!ab.needsStart(ab.from().p()),"start auto advance");
+        Point first=ab.from().p();
+        check(ab.needsStart(new Point(first.x(),first.y()+12,first.z())),"different floor");
+        check(routes.parse("A to A",spawn)==null&&routes.parse("A to fake",spawn)==null,"reject invalid");
+        var elk=routes.parse("Mine A to mob Crystal Elk",spawn);
+        check(elk.to().name().equals("Crystal Elk")&&Routes.mob(elk.to()),"mob label");
+        check(routes.parse("Lakeside Grotto to Warden's Sanctum",spawn)!=null,"special mines");
+        check(routes.parse("Here to Crystal Elk",spawn).from()==null,"here to mob");
+        var names=routes.camps.stream().map(Place::name).distinct().toList();
+        int pairs=0,mobPairs=0;
+        for(Place mine:routes.mines){
+            for(Place goal:routes.mines)if(goal!=mine){
+                var trip=routes.parse(Routes.shortName(mine)+" to "+Routes.shortName(goal),spawn);
+                check(trip!=null&&trip.from()==mine&&trip.to()==goal,"mine pair "+mine.name()+" -> "+goal.name());pairs++;
+            }
+            for(String name:names){
+                Place near=routes.resolveMob(name,mine.p());
+                check(near!=null&&near.name().equals(name),"species "+name);
+                for(Place camp:routes.camps)if(camp.name().equals(name))
+                    check(mine.p().dist(near.p())<=mine.p().dist(camp.p()),"nearest camp");
+                mobPairs++;
+            }
+        }
+        System.out.println("Resolved "+pairs+" mine pairs and "+mobPairs+" nearest mob camp queries.");
+        var survey=new Survey(folder,null);Ground g=survey.ground();
+        int key=115+91*203;short[] values=new short[64];
+        for(int j=0;j<64;j++)values[j]=(short)(1+g.y(115*8+j%8+(91*8+j/8)*Ground.W));
+        check(survey.merge(key,values),"height patch");
+        survey.dirty++;survey.flush();
+        var survey2=new Survey(folder,null);survey2.ground();
+        check(Arrays.equals(values,survey2.tiles.get(key)),"height cache");
+        System.out.println("Settings, map cache, local collision, countdown and POI checks passed.");
+        Map<String,Integer> rough=new HashMap<>(),success=new HashMap<>(),counts=new HashMap<>();List<Long> ms=new ArrayList<>();
+        g=new Ground();
+        for(var trip:List.of(ab,elk)){
+            var foot=routes.preview(trip.from().p(),trip.to(),false,g);
+            var flight=routes.preview(trip.from().p(),trip.to(),true,g);
+            System.out.println("Mine A to "+trip.to().name()+" / "+foot.caption()+" / "+flight.caption());
+            check(!foot.path().isEmpty()||!flight.stops().isEmpty(),"route or flight");
+            if(!foot.path().isEmpty())check(foot.path().getLast().dist(trip.to().p())<=16,"walk endpoint");
+            if(!flight.stops().isEmpty())check(flight.stops().getLast()==a.nearestFlight(trip.to().p()),"landing");
+        }
+        for(var p:a.all.values())if(List.of("mines","special","skull").contains(p.layer())){
+            counts.merge(p.layer(),1,Integer::sum);
+            long now=System.nanoTime();var route=g.route(spawn,p.p());
+            ms.add((System.nanoTime()-now)/1000000);
+            if(route.isEmpty()){
+                var flights=a.flights(spawn,p.p());
+                check(flights.size()>1,"flight fallback "+p.name());
+                for(int i=1;i<flights.size();i++)check(flights.get(i-1).flights().contains(flights.get(i).id()),"connection");
+                System.out.print(p.name()+" | ");continue;
+            }
+            check(route.getLast().dist(p.p())<17,"goal");
+            success.merge(p.layer(),1,Integer::sum);if(g.approximate)rough.merge(p.layer(),1,Integer::sum);
+        }
+        check(success.get("skull")==30,"all skulls");
+        Collections.sort(ms);
+        System.out.println("Approximate "+rough);System.out.println("\nSurface routes from Wardenfall "+success+" out of "+counts+" median="+ms.get(40)+"ms p95="+ms.get(ms.size()*95/100)+"ms");
+        for(String f:List.of("timers.tsv","survey.gz","settings.properties"))Files.deleteIfExists(folder.resolve(f));Files.delete(folder);
+    }
+}
+
