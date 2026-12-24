@@ -37,6 +37,18 @@ final class Auctions {
     // Opt in for the current game process only. A saved setting from an older build
     // must not initiate any server commands when Minecraft starts.
     boolean automatic;
+    // A refresh reads one server response. Only an explicit full scan can follow
+    // navigation controls or reset a search. Capture the mode when the pass starts.
+    boolean single=true;
+    boolean refresh(){return wf==null||wf.prefs==null||!wf.prefs.on("ahAllPages");}
+    void changeMode(){
+        cancel();wf.prefs.toggle("ahAllPages");pass=new Pass();failed=false;
+    }
+    String action(){return running||manual?"Stop":refresh()?"Refresh":"Scan all";}
+    String hint(){return refresh()?"Read one /ah response without paging or clearing filters":"Full scans clear your AH search";}
+    static boolean snapshot(List<String> fields){
+        return Journal.browse(fields)&&!Journal.personal(fields);
+    }
     static final int[] DELAYS={1800,2500,3000,5000};
     static final int[] INTERVALS={10,15,30,60};
     int option(String key,int[] values){
@@ -59,7 +71,7 @@ final class Auctions {
         waiting=running=clearing=manual=false;next=null;
         status=reason;due=System.currentTimeMillis()+interval()*60_000L;
     }
-    void interrupt(){if(!sending&&running)halt("Paused for manual use");}
+    void interrupt(){if(!sending&&(running||manual))halt("Paused for manual use");}
     void reset(){halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
     void start(){halt("Queued");manual=true;due=0;failed=false;failures=0;}
     void toggle(){
@@ -67,15 +79,16 @@ final class Auctions {
         if(enabled())start();else halt("Stopped");
     }
     String label(){
-        if(manual)return "Queued • close the menu to begin";
+        if(manual)return status.equals("Waiting for /ah")?status:"Queued";
+        if(running&&single)return "Refreshing one page in the background";
         if(running)return (clearing?"Resetting search":pass.page==0?"Opening AH":"Scanning "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
         long remaining=Math.max(0,(due-System.currentTimeMillis()+999)/1000);
         if(enabled()){
-            String when=remaining==0?"Ready when you close this menu":"Next scan in "+Prefs.format((int)remaining);
+            String when=remaining==0?"Ready":"Next scan in "+Prefs.format((int)remaining);
             return when+(failed?"   /   Scan paused":finished>0?"   /   "+pass.summary():"");
         }
-        if(status.equals("Idle")||status.equals("Stopped"))return "Paused   /   Scan all clears your AH search";
-        if(finished>0&&status.equals("Complete"))return pass.summary()+"  •  "+pass.page+" pages  •  "+Journal.age(finished);
+        if(status.equals("Idle")||status.equals("Stopped"))return refresh()?"Paused   /   One page, no clicks":"Paused   /   Full scans clear your AH search";
+        if(finished>0&&status.equals("Complete"))return pass.summary()+"  •  "+(single?"One page":pass.page+" pages")+"  •  "+Journal.age(finished);
         return status;
     }
     void fail(String reason){
@@ -92,7 +105,7 @@ final class Auctions {
     void tick(Minecraft mc){
         long now=System.currentTimeMillis();
         if(!running&&!manual&&!enabled())return;
-        if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||mc.gui.screen()!=null||mc.gui.overlay()!=null){
+        if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||(mc.gui.screen()!=null&&!(mc.gui.screen() instanceof Menu))||mc.gui.overlay()!=null){
             if(running&&!waiting&&now-due>35000){halt("Menu open • restarting soon");due=now+30000;}
             return;
         }
@@ -104,10 +117,10 @@ final class Auctions {
             if(tree==null||tree.parse("ah",conn.getSuggestionsProvider()).parseResults().getContext().getNodes().isEmpty()){
                 status="Waiting for /ah";due=now+15000;return;
             }
-            pass=new Pass();running=true;manual=clearing=failed=false;next=null;
+            pass=new Pass();single=refresh();running=true;manual=clearing=failed=false;next=null;
             deadline=now+9000;waiting=sending=true;
             try{conn.sendCommand("ah");}finally{sending=false;}
-        }else if(next!=null){
+        }else if(!single&&next!=null){
             var action=next;next=null;
             deadline=now+9000;waiting=true;
             conn.send(new ServerboundCustomClickActionPacket(action.id(),action.payload()));
@@ -116,9 +129,9 @@ final class Auctions {
     static final Pattern PAGE=Pattern.compile("(?i)(?:page\\s*)?([0-9]{1,4})\\s*(?:/| of )\\s*([0-9]{1,4})");
     record Page(int index,int pages,boolean filtered){}
     static Page page(List<String> f){
-        if(!f.contains("BROWSE")||!f.contains("SELL")||f.stream().noneMatch(s->s.startsWith("MY LISTINGS"))||f.stream().anyMatch(s->s.startsWith("Your listings")))return null;
-        int sell=f.indexOf("SELL");
-        for(int i=sell+1;i<Math.min(f.size(),sell+9);i++){
+        if(!snapshot(f))return null;
+        int sell=0;while(sell<f.size()&&!f.get(sell).equalsIgnoreCase("SELL"))sell++;
+        for(int i=sell+1;i<Math.min(f.size(),sell+16);i++){
             var m=PAGE.matcher(f.get(i));
             if(!m.matches())continue;
             int n=Integer.parseInt(m.group(1)),max=Integer.parseInt(m.group(2));
@@ -146,11 +159,33 @@ final class Auctions {
             },Style.EMPTY);
         return found.size()==1?found.iterator().next():null;
     }
+    void completed(long now){
+        finished=now/1000;halt("Complete");failures=0;
+        if(wf.prefs.on("ahSummary")&&!wf.journal.bargain&&wf.journal.dealUntil<now/1000)
+            wf.journal.notify("AH • "+pass.summary()+(single?" on one page":" across "+pass.page+" pages"));
+    }
     boolean accept(Dialog dialog){
         if(!waiting||!running||!wf.active||wf.journal==null||System.currentTimeMillis()>deadline)return false;
         try{
             String raw=String.join("\n",DialogText.lines(dialog));
-            var f=Journal.fields(raw);Page p=page(f);
+            var f=Journal.fields(raw);
+            if(!snapshot(f)){
+                // A quest or other dialog can arrive before the AH response.
+                // Let it open normally. Never advance a scan through a different UI.
+                if(Journal.personal(f))fail("Personal listings open");
+                return false;
+            }
+            Page p=page(f);
+            if(single){
+                long time=System.currentTimeMillis();
+                var offers=Journal.offers(f,time/1000);
+                Resale.dialog(wf,dialog,raw,time/1000);
+                pass.record(new Page(1,1,false),offers,wf.journal,time/1000);
+                wf.journal.banner="";
+                completed(time);
+                System.out.println("[Wayfinder] AH background refresh • "+pass.summary()+" • no page actions");
+                return true;
+            }
             if(!pass.accepts(p)){fail("Unexpected page");return false;}
             long now=System.currentTimeMillis();
             waiting=false;
@@ -166,8 +201,7 @@ final class Auctions {
                     System.out.println("[Wayfinder] AH "+pass.page+"/"+pass.total+" • "+pass.summary());
                 wf.journal.banner="";
                 if(pass.complete()){
-                    finished=now/1000;halt("Complete");failures=0;
-                    if(wf.prefs.on("ahSummary")&&!wf.journal.bargain&&wf.journal.dealUntil<now/1000)wf.journal.notify("AH • "+pass.summary()+" across "+pass.page+" pages");
+                    completed(now);
                     return true;
                 }
             }

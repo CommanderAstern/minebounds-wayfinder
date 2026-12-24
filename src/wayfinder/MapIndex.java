@@ -18,6 +18,61 @@ final class MapIndex {
     }
     static boolean skull(Place p){return p!=null&&p.layer().equals("skull");}
     static int group(Place p){return skull(p)?SKULLS:Routes.mine(p)?MINES:PLACES;}
+    enum Section {
+        MINES("Mines"),SPECIAL("Special mines"),SKULLS("Collectibles"),MOBS("Mobs"),BOSSES("Bosses"),
+        NPC("NPCs"),TRADERS("Traders"),TRAVEL("Flight points"),PORTALS("Portals"),OTHER("Other places");
+        final String title;
+        Section(String title){this.title=title;}
+        static Section of(Place p){
+            return switch(p.layer()){
+                case "mines"->MINES;case "special"->SPECIAL;case "skull"->SKULLS;
+                case "mob"->MOBS;case "boss"->BOSSES;case "npc"->NPC;case "trader"->TRADERS;
+                case "flight"->TRAVEL;case "portal"->PORTALS;default->OTHER;
+            };
+        }
+    }
+    record Row(Section section,Place place,int count){}
+    // Headers are only sidebar rows. Map pins and hit testing always use real places.
+    static final class Sidebar {
+        final List<Row> lines=new ArrayList<>();
+        final Map<Section,Integer> headers=new EnumMap<>(Section.class);
+        final EnumSet<Section> folded=EnumSet.noneOf(Section.class);
+        boolean grouped;
+        void build(List<Place> list,boolean grouped){
+            this.grouped=grouped;lines.clear();headers.clear();
+            for(int i=0;i<list.size();){
+                Section section=Section.of(list.get(i));
+                int end=i+1;
+                while(end<list.size()&&Section.of(list.get(end))==section)end++;
+                if(grouped){
+                    headers.put(section,lines.size());
+                    lines.add(new Row(section,null,end-i));
+                }
+                if(!grouped||!folded.contains(section))
+                    for(int k=i;k<end;k++)lines.add(new Row(section,list.get(k),0));
+                i=end;
+            }
+        }
+        int locate(Place p){
+            for(int i=0;i<lines.size();i++)if(lines.get(i).place==p)
+                return grouped&&i>0&&lines.get(i-1).place==null?i-1:i;
+            return p==null?0:headers.getOrDefault(Section.of(p),0);
+        }
+        int limit(int slots){
+            int max=Math.max(0,lines.size()-slots);
+            if(max>0&&slots>1&&grouped&&lines.get(max).place!=null)max++;
+            return max;
+        }
+        Row at(int offset,int slot,int slots){
+            if(slot<0||slot>=slots||offset<0||offset>=lines.size())return null;
+            Row first=lines.get(offset);
+            if(grouped&&slots>1&&first.place!=null){
+                if(slot==0)return lines.get(headers.get(first.section));
+                slot--;
+            }
+            return offset+slot<lines.size()?lines.get(offset+slot):null;
+        }
+    }
     void add(Place p){
         String terms=p.label()+" "+p.type()+" "+p.role()+" "+String.join(" ",p.blocks())+" "+String.join(" ",p.mobs());
         if(skull(p))terms+=" Collectibles Skulls Wardenfall Skull "+p.name();
@@ -33,9 +88,11 @@ final class MapIndex {
             if(letter?!e.p().type().equalsIgnoreCase("Mine "+q):!e.term().contains(q))continue;
             result.add(e.p());
         }
-        if(layer==MINES)result.sort(Comparator.comparing((Place p)->p.layer().equals("special")).thenComparing(Place::label));
-        else result.sort(Comparator.comparing((Place p)->!q.isEmpty()&&!Atlas.norm(p.name()).equals(q))
-            .thenComparingDouble(p->origin.dist(p.p())).thenComparing(Place::name));
+        Comparator<Place> near=Comparator.comparing((Place p)->!q.isEmpty()&&!Atlas.norm(p.name()).equals(q))
+            .thenComparingDouble(p->origin.dist(p.p())).thenComparing(Place::name);
+        Comparator<Place> mine=Comparator.comparing((Place p)->p.layer().equals("special")).thenComparing(Place::label);
+        if(layer==ALL)result.sort(Comparator.comparing(Section::of).thenComparing((p,r)->(Routes.mine(p)?mine:near).compare(p,r)));
+        else result.sort(layer==MINES?mine:near);
         return result;
     }
     static boolean found(Prefs prefs,Place p){return skull(p)&&prefs.on("done."+p.id());}

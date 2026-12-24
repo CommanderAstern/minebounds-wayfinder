@@ -122,11 +122,16 @@ final class Journal {
         }
         return goal>0&&progress>=0&&level>0&&level<100&&!name.isEmpty()?new Quest(name,level,progress,goal,cost,now,0,Map.of()):null;
     }
+    static boolean browse(List<String> f){
+        return f.stream().anyMatch(s->s.equalsIgnoreCase("BROWSE"))&&f.stream().anyMatch(s->s.equalsIgnoreCase("SELL"))
+            &&f.stream().anyMatch(s->s.regionMatches(true,0,"MY LISTINGS",0,11));
+    }
+    static boolean personal(List<String> f){return f.stream().anyMatch(s->s.regionMatches(true,0,"Your listings",0,13));}
     static List<Offer> offers(List<String> f,long now){
         var result=new ArrayList<Offer>();
-        if(!f.contains("BROWSE")||!f.contains("SELL")||f.stream().noneMatch(s->s.startsWith("MY LISTINGS")))return result;
+        if(!browse(f))return result;
         var repeated=new HashMap<String,Integer>();
-        boolean own=f.stream().anyMatch(s->s.startsWith("Your listings"));
+        boolean own=personal(f);
         for(int i=2;i<f.size();i++){
             String detail=f.get(i),price=f.get(i-2),name=f.get(i-1);
             String status=detail.toLowerCase(Locale.ROOT);

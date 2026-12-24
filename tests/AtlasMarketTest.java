@@ -12,6 +12,28 @@ final class AtlasMarketTest {
             var atlas=new Atlas();var index=new MapIndex(atlas,new Routes(atlas));
             Point here=atlas.all.get("warp:spawn").p();
             var all=index.search(0,"",here);
+            var sidebar=new MapIndex.Sidebar();
+            sidebar.build(all,true);
+            check(sidebar.lines.size()==all.size()+sidebar.headers.size(),"headers separate from destinations");
+            check(sidebar.headers.size()>=8&&sidebar.lines.getFirst().section()==MapIndex.Section.MINES,"section order");
+            for(int n=1;n<all.size();n++)check(MapIndex.Section.of(all.get(n-1)).ordinal()<=MapIndex.Section.of(all.get(n)).ordinal(),"sorted sections");
+            for(int slots:new int[]{1,2,3,8,20,40}){
+                var seen=new HashSet<Place>();
+                for(int off=0;off<=sidebar.limit(slots);off++){
+                    var top=sidebar.at(off,0,slots);
+                    if(slots>1)check(top.place()==null,"sticky header");
+                    for(int slot=0;slot<slots;slot++){
+                        var entry=sidebar.at(off,slot,slots);
+                        if(entry!=null&&entry.place()!=null)seen.add(entry.place());
+                    }
+                }
+                check(seen.containsAll(all),"all entries reachable");
+            }
+            sidebar.folded.addAll(sidebar.headers.keySet());sidebar.build(all,true);
+            check(sidebar.lines.size()==sidebar.headers.size(),"folded overview");
+            sidebar.folded.remove(MapIndex.Section.SKULLS);sidebar.build(all,true);
+            check(sidebar.lines.size()==sidebar.headers.size()+30,"reopen collectibles");
+            sidebar.build(all,false);check(sidebar.lines.size()==all.size(),"flat category filters");
             var skulls=index.search(1,"",here);
             var mines=index.search(2,"",here);
             var places=index.search(3,"",here);

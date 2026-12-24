@@ -12,6 +12,9 @@ final class ExtrasTest {
         var page=Auctions.page(Journal.fields("BROWSE\nMY LISTINGS 1...\nSELL\nexperience\nx\nNEWEST\n1/9"));
         Verify.check(page.filtered()&&page.pages()==9&&page.index()==1,"filter detection");
         Verify.check(Auctions.page(Journal.fields("BROWSE\nMY LISTINGS 1...\nSELL\nYour listings\n1/9"))==null,"ignore personal");
+        Verify.check(Auctions.snapshot(Journal.fields("Browse\nmy listings\nSell\nNEWEST\n47 / 291")),"non-first single page");
+        Verify.check(!Auctions.snapshot(Journal.fields("Browse\nMY LISTINGS\nSELL\nYour listings\n1/2")),"own offers pass through");
+        Verify.check(!Auctions.snapshot(Journal.fields("BROWSE\nSELL\nAnother menu")),"unrelated server dialogs");
         var pass=new Auctions.Pass();
         var history=new Journal(null);
         for(int n=1;n<=317;n++){
