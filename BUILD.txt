@@ -1,0 +1,9 @@
+Extract the source, then open PowerShell in this folder on Windows.
+Start Minecraft 26.4.1 with Prism, Fabric Loader 0.20.1, Java 25 and Fabric API 0.170.0+26.4.1 once to populate local dependencies.
+Run the following with the path to that instance's Fabric API JAR.
+
+.\Build.ps1 -FabricApi "C:\path\to\fabric-api-0.170.0+26.4.1.jar"
+
+Use -Prism and -Jdk to override the default Prism data and JDK directories.
+The build uses local dependencies, creates a new build directory and runs the offline checks against the compiled JAR.
+The final Wayfinder-1.0.0.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.

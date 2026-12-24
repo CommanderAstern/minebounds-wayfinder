@@ -1,0 +1,71 @@
+package wayfinder;
+import java.util.*;
+import java.nio.file.*;
+import java.io.*;
+import java.time.Instant;
+
+final class Prefs {
+    final Properties values=new Properties();
+    final Path folder;
+    String issue="";
+    List<Mine> mines;
+    Prefs(Path folder){
+        this.folder=folder;
+        try{
+            Files.createDirectories(folder);
+            Path config=folder.resolve("settings.properties");
+            if(Files.exists(config))try(var in=Files.newInputStream(config)){values.load(in);}
+            Path times=folder.resolve("timers.tsv");
+            if(!Files.exists(times))try(var src=Prefs.class.getResourceAsStream("/wf-timers.tsv")){Files.copy(src,times);}
+            mines=parse(Files.readAllLines(times));
+        }catch(Exception e){
+            issue="Config error • using wiki timers";
+            try(var src=Prefs.class.getResourceAsStream("/wf-timers.tsv")){
+                mines=parse(new String(src.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList());
+            }catch(Exception ex){mines=List.of();}
+        }
+    }
+    static List<Mine> parse(List<String> lines){
+        var list=new ArrayList<Mine>();
+        for(String line:lines){
+            if(line.isBlank()||line.startsWith("#"))continue;
+            String[] v=line.split("\t");
+            list.add(new Mine(v[0],Instant.parse(v[1]).getEpochSecond(),Integer.parseInt(v[2]),Integer.parseInt(v[3])));
+        }
+        if(list.isEmpty())throw new IllegalArgumentException();
+        return List.copyOf(list);
+    }
+    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")?"false":"true"));}
+    int num(String k,int def,int max){
+        try{return Math.clamp(Integer.parseInt(values.getProperty(k,""+def)),1,max);}
+        catch(NumberFormatException ex){return def;}
+    }
+    void toggle(String k){set(k,!on(k));}
+    void set(String k,Object v){
+        values.setProperty(k,String.valueOf(v));
+        try{
+            Path tmp=folder.resolve("settings.tmp");
+            try(var out=Files.newOutputStream(tmp)){values.store(out,"Wayfinder local preferences");}
+            Files.move(tmp,folder.resolve("settings.properties"),StandardCopyOption.REPLACE_EXISTING);
+        }catch(IOException e){issue="Settings could not be saved";}
+    }
+    record Mine(String name,long epoch,int cycle,int duration){
+        Mine{if(cycle<60||duration<0||duration>=cycle||name.isBlank())throw new IllegalArgumentException();}
+        String key(){return "clock."+name;}
+        Reading read(long now){
+            long elapsed=Math.floorMod(now-epoch,cycle);
+            boolean open=elapsed<(duration==0?60:duration);
+            int seconds=(int)(open?(duration==0?60:duration):cycle)-(int)elapsed;
+            return new Reading(this,open,seconds,open&&duration==0?"Started":(open?"Open ":"In ")+format(seconds));
+        }
+    }
+    static String format(int secs){
+        int h=secs/3600,m=secs/60%60,s=secs%60;
+        return (h>0?h+"h ":"")+m+"m"+(h>0?"":" "+s+"s");
+    }
+    record Reading(Mine mine,boolean open,int seconds,String text){}
+    List<Reading> clocks(long now){
+        return mines.stream().filter(m->on(m.key())).map(m->m.read(now))
+            .sorted(Comparator.comparing(Reading::open).reversed().thenComparingInt(Reading::seconds)).toList();
+    }
+}
