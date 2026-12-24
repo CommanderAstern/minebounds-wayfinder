@@ -15,6 +15,16 @@ final class ExtrasTest {
         Verify.check(Auctions.snapshot(Journal.fields("Browse\nmy listings\nSell\nNEWEST\n47 / 291")),"non-first single page");
         Verify.check(!Auctions.snapshot(Journal.fields("Browse\nMY LISTINGS\nSELL\nYour listings\n1/2")),"own offers pass through");
         Verify.check(!Auctions.snapshot(Journal.fields("BROWSE\nSELL\nAnother menu")),"unrelated server dialogs");
+        Verify.check(Auctions.infer(List.of("Next page\nPage 2 of 317")).index()==1,"first from next");
+        Verify.check(Auctions.infer(List.of("Previous page\nPage 3 of 4")).index()==4,"last from previous");
+        Verify.check(Auctions.infer(List.of("Next page\nPage 2 of 3","Previous page\nPage 1 of 3"))==null,"conflicting links");
+        Verify.check(Auctions.infer(List.of("Buy item\nPage 2 of 3"))==null,"no listing interaction");
+        Verify.check(Auctions.matches("Previous page\nPage 2 of 12","previous page",2),"resume on later page");
+        var scan=new Auctions(null);
+        scan.running=scan.waiting=true;
+        scan.cancel();
+        Verify.check(scan.listening(System.currentTimeMillis())&&!scan.running,"discard late reply after stop");
+        scan.interrupt();Verify.check(!scan.listening(System.currentTimeMillis()),"manual auction command wins");
         var pass=new Auctions.Pass();
         var history=new Journal(null);
         for(int n=1;n<=317;n++){

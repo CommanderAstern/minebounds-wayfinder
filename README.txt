@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.2   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.3   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.2.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.3.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.2
+TOOLS IN 1.6.3
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -65,13 +65,16 @@ page. It preserves filters and never presses Next. It cannot see prices
 on other pages. Auto repeats this after the configured interval.
 Use Settings > AH scan > Mode to choose One page or All pages. Changing
 modes stops the current scan. Both run while playing or using Wayfinder.
-All pages clears a saved search if shown and follows the Next Page control
+All pages reads Browse replies in the background. It clears a saved search
+if shown, returns to page one when needed and follows the Next Page control
 once per page, at least 1.8 seconds apart by default. A pass takes around 11
 minutes for 320 pages with normal latency. By default the next starts 10 minutes
 after completion. Use Stop or turn Auto off to cancel. Unread counts
 pages with no recognized asks. Wayfinder continues only when the next
 page control is identified. An unexpected page, missing control or timeout
-ends the pass. Auto retries from page one after 10 to 40 minutes.
+ends the pass. The HUD can show progress during play. Scan failures
+stay in the background and personal or unrelated dialogs still open.
+Auto retries from page one after 10 to 40 minutes.
 Scan all retries immediately. Opening /ah yourself takes priority. The scanner pauses
 for other Minecraft menus. It never selects, buys, sells or removes listings.
 Server rules and availability can change. Use Auto only where allowed.

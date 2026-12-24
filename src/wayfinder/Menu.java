@@ -519,14 +519,14 @@ final class Menu extends Screen {
         int t=body+r,right=a+half+2;
         button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:TEXT,scan::toggle);
         boolean busy=scan.running||scan.manual;
-        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all pages",TEAL,MINT,()->{
+        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all in background",TEAL,MINT,()->{
             if(busy)scan.cancel();else scan.start();
         });
         t+=r;
         button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",RAISED,TEXT,scan::changeMode);
         button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",RAISED,TEXT,scan::cycleInterval);
         t+=r;
-        switcher(g,a,t,half,r-2,"Scan summary","ahSummary");
+        switcher(g,a,t,half,r-2,"Scan progress & summary","ahSummary");
         switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
         t+=r;
         g.fill(a,t,a+w-10,t+2*r-2,PANEL);
@@ -543,7 +543,7 @@ final class Menu extends Screen {
         });
         t+=r;
         text(g,scan.hint(),a+4,t+3,GOLD,w-18);
-        if(bottom-t>30)text(g,"Auto starts paused. Changing mode stops the current scan. Other server menus take priority.",a+4,t+17,FAINT,w-18);
+        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,FAINT,w-18);
     }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/7);

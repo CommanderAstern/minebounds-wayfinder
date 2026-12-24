@@ -29,6 +29,11 @@ final class Auctions {
     }
     Pass pass=new Pass();
     int failures;
+    int seeking;
+    long drainUntil;
+    boolean listening(long now){return running&&waiting||now<drainUntil;}
+    void drain(long now){if(waiting)drainUntil=now+5000;}
+    String progress(){return "AH  "+pass.page+" / "+pass.total+"   •   "+pass.summary();}
     long deadline, due, finished;
     boolean waiting, clearing, running, manual, sending, failed;
     ClickEvent.Custom next;
@@ -64,24 +69,28 @@ final class Auctions {
         wf.prefs.set("ahDelay",(option("ahDelay",DELAYS)+1)%DELAYS.length+1);
         if(running&&!waiting)due=Math.max(due,System.currentTimeMillis()+delay());
     }
-    void cancel(){automatic=false;halt("Stopped");}
+    void cancel(){drain(System.currentTimeMillis());automatic=false;halt("Stopped");}
 
     boolean enabled(){return automatic;}
     void halt(String reason){
-        waiting=running=clearing=manual=false;next=null;
+        waiting=running=clearing=manual=false;next=null;seeking=0;
         status=reason;due=System.currentTimeMillis()+interval()*60_000L;
     }
-    void interrupt(){if(!sending&&(running||manual))halt("Paused for manual use");}
-    void reset(){halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
-    void start(){halt("Queued");manual=true;due=0;failed=false;failures=0;}
+    void interrupt(){
+        if(sending)return;
+        drainUntil=0;
+        if(running||manual)halt("Paused for manual use");
+    }
+    void reset(){drainUntil=0;halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
+    void start(){if(running||manual)return;halt("Queued");manual=true;due=drainUntil;failed=false;failures=0;}
     void toggle(){
-        automatic=!automatic;
-        if(enabled())start();else halt("Stopped");
+        if(automatic)cancel();else{automatic=true;start();}
     }
     String label(){
         if(manual)return status.equals("Waiting for /ah")?status:"Queued";
         if(running&&single)return "Refreshing one page in the background";
-        if(running)return (clearing?"Resetting search":pass.page==0?"Opening AH":"Scanning "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
+        if(seeking>0)return "Returning to page 1  •  "+seeking;
+        if(running)return (clearing?"Resetting search":pass.page==0?"Requesting listings":"Background scan "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
         long remaining=Math.max(0,(due-System.currentTimeMillis()+999)/1000);
         if(enabled()){
             String when=remaining==0?"Ready":"Next scan in "+Prefs.format((int)remaining);
@@ -105,11 +114,10 @@ final class Auctions {
     void tick(Minecraft mc){
         long now=System.currentTimeMillis();
         if(!running&&!manual&&!enabled())return;
+        if(waiting){if(now>deadline){drain(now);fail("No response");}return;}
         if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||(mc.gui.screen()!=null&&!(mc.gui.screen() instanceof Menu))||mc.gui.overlay()!=null){
-            if(running&&!waiting&&now-due>35000){halt("Menu open • restarting soon");due=now+30000;}
             return;
         }
-        if(waiting){if(now>deadline)fail("No response");return;}
         if(now<due)return;
         var conn=mc.getConnection();
         if(!running){
@@ -117,7 +125,7 @@ final class Auctions {
             if(tree==null||tree.parse("ah",conn.getSuggestionsProvider()).parseResults().getContext().getNodes().isEmpty()){
                 status="Waiting for /ah";due=now+15000;return;
             }
-            pass=new Pass();single=refresh();running=true;manual=clearing=failed=false;next=null;
+            pass=new Pass();seeking=0;drainUntil=0;single=refresh();running=true;manual=clearing=failed=false;next=null;
             deadline=now+9000;waiting=sending=true;
             try{conn.sendCommand("ah");}finally{sending=false;}
         }else if(!single&&next!=null){
@@ -141,23 +149,51 @@ final class Auctions {
         return null;
     }
     static boolean matches(String label,boolean reset,int target){
+        return matches(label,reset?"clear search":"next page",target);
+    }
+    static boolean matches(String label,String control,int target){
         var lines=Journal.fields(label);
-        if(lines.isEmpty())return false;
-        if(reset)return lines.getFirst().equalsIgnoreCase("clear search");
-        if(lines.size()<2||!lines.getFirst().equalsIgnoreCase("next page"))return false;
+        if(lines.isEmpty()||!lines.getFirst().equalsIgnoreCase(control))return false;
+        if(control.equals("clear search"))return true;
+        if(!Set.of("next page","previous page","first page").contains(control)||lines.size()<2)return false;
         var m=PAGE.matcher(lines.get(1));
         return m.matches()&&Integer.parseInt(m.group(1))==target&&Integer.parseInt(m.group(2))>=target;
     }
-    static ClickEvent.Custom navigation(Dialog dialog,boolean reset,int target){
-        var found=new HashSet<ClickEvent.Custom>();
+    record Control(String title,ClickEvent.Custom action){}
+    static List<Control> controls(Dialog dialog){
+        var found=new LinkedHashSet<Control>();
         for(var body:dialog.common().body())if(body instanceof PlainMessage msg)
             msg.contents().visitUnbounded((style,span)->{
                 if(style.getClickEvent() instanceof ClickEvent.Custom c&&c.id().toString().equals("paper:click_callback")
                   &&c.payload().orElse(null) instanceof net.minecraft.nbt.CompoundTag tag&&tag.keySet().equals(Set.of("id"))
-                  &&style.getHoverEvent() instanceof HoverEvent.ShowText hover&&matches(hover.value().getString(256),reset,target))found.add(c);
+                  &&style.getHoverEvent() instanceof HoverEvent.ShowText hover)
+                    found.add(new Control(hover.value().getString(256),c));
                 return Optional.empty();
             },Style.EMPTY);
+        return List.copyOf(found);
+    }
+    static ClickEvent.Custom navigation(List<Control> controls,String control,int target){
+        var found=new HashSet<ClickEvent.Custom>();
+        for(var link:controls)if(matches(link.title,control,target))found.add(link.action);
         return found.size()==1?found.iterator().next():null;
+    }
+    // Some layouts split the current counter over text spans. Only infer the
+    // page from explicit, consistent previous/next destination labels.
+    static Page infer(List<String> labels){
+        Page result=null;
+        boolean filter=labels.stream().anyMatch(s->matches(s,true,1));
+        for(String label:labels){
+            var lines=Journal.fields(label);
+            if(lines.size()<2)continue;
+            int delta=lines.getFirst().equalsIgnoreCase("next page")?-1:lines.getFirst().equalsIgnoreCase("previous page")?1:0;
+            if(delta==0)continue;
+            var m=PAGE.matcher(lines.get(1));if(!m.matches())continue;
+            int target=Integer.parseInt(m.group(1)),max=Integer.parseInt(m.group(2)),current=target+delta;
+            var candidate=new Page(current,max,filter);
+            if(target<1||target>max||current<1||current>max||max>2000||result!=null&&!candidate.equals(result))return null;
+            result=candidate;
+        }
+        return result;
     }
     void completed(long now){
         finished=now/1000;halt("Complete");failures=0;
@@ -165,17 +201,19 @@ final class Auctions {
             wf.journal.notify("AH • "+pass.summary()+(single?" on one page":" across "+pass.page+" pages"));
     }
     boolean accept(Dialog dialog){
-        if(!waiting||!running||!wf.active||wf.journal==null||System.currentTimeMillis()>deadline)return false;
+        long received=System.currentTimeMillis();
+        if(!listening(received)||!wf.active||wf.journal==null)return false;
+        boolean background=false;
         try{
             String raw=String.join("\n",DialogText.lines(dialog));
             var f=Journal.fields(raw);
-            if(!snapshot(f)){
-                // A quest or other dialog can arrive before the AH response.
-                // Let it open normally. Never advance a scan through a different UI.
-                if(Journal.personal(f))fail("Personal listings open");
-                return false;
-            }
-            Page p=page(f);
+            if(!snapshot(f))return false;
+            // Only a recognized Browse reply to a request we issued belongs to us.
+            // A parse error must not let that reply take over the player's screen.
+            background=true;
+            if(!running||!waiting){drainUntil=0;return true;}
+            if(received>deadline){fail("Late auction reply");return true;}
+            waiting=false;
             if(single){
                 long time=System.currentTimeMillis();
                 var offers=Journal.offers(f,time/1000);
@@ -186,14 +224,23 @@ final class Auctions {
                 System.out.println("[Wayfinder] AH background refresh • "+pass.summary()+" • no page actions");
                 return true;
             }
-            if(!pass.accepts(p)){fail("Unexpected page");return false;}
             long now=System.currentTimeMillis();
-            waiting=false;
+            var links=controls(dialog);
+            Page p=page(f);
+            if(p==null)p=infer(links.stream().map(Control::title).toList());
+            if(p==null){fail("Could not verify the auction page");return true;}
             if(p.filtered){
-                if(clearing){fail("Check /ah search");return false;}
+                if(clearing||pass.page!=0){fail("Check /ah search");return true;}
                 clearing=true;
+                next=navigation(links,"clear search",1);
+            }else if(pass.page==0&&p.index>1){
+                if(seeking!=0&&p.index>=seeking){fail("Could not return to page 1");return true;}
+                seeking=p.index;
+                next=navigation(links,"first page",1);
+                if(next==null)next=navigation(links,"previous page",p.index-1);
             }else{
-                clearing=false;
+                if(!pass.accepts(p)){fail("Expected page "+pass.expected()+", received "+p.index);return true;}
+                clearing=false;seeking=0;
                 Resale.dialog(wf,dialog,raw,now/1000);
                 var offers=Journal.offers(f,now/1000);
                 pass.record(p,offers,wf.journal,now/1000);
@@ -204,10 +251,13 @@ final class Auctions {
                     completed(now);
                     return true;
                 }
+                next=navigation(links,"next page",pass.expected());
             }
-            next=navigation(dialog,clearing,pass.expected());
-            if(next==null){fail("Page control unavailable");return false;}
+            if(next==null){fail("Page control unavailable after page "+p.index);return true;}
             due=now+delay();return true;
-        }catch(RuntimeException e){fail("Page format changed");return false;}
+        }catch(RuntimeException e){
+            if(background)fail("Page format changed");
+            return background;
+        }
     }
 }

@@ -183,7 +183,7 @@ public final class Wayfinder implements ClientModInitializer {
     final MutationReader mutations=new MutationReader();
     public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
         var a=Auctions.instance;
-        return a!=null&&a.waiting&&a.accept(d);
+        return a!=null&&a.listening(System.currentTimeMillis())&&a.accept(d);
     }
     Journal journal;
     Object lastScreen;
@@ -468,6 +468,13 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
         int w=g.guiWidth(),h=g.guiHeight();
         if(journal!=null)journalHud(g,mc);
+        if(auctions.running&&!auctions.single&&auctions.pass.total>0&&prefs.on("ahSummary")){
+            String progress=mc.font.plainSubstrByWidth(auctions.progress(),Math.min(190,w-20));
+            int end=mc.font.width(progress)+16,top=h-(dest==null?54:84);
+            g.fill(5,top,end,top+15,Menu.BG);
+            g.fill(5,top+14,5+(end-5)*auctions.pass.page/auctions.pass.total,top+15,Menu.MINT);
+            g.text(mc.font,progress,10,top+3,Menu.MINT);
+        }
         Point p=here(mc);
         if(prefs.on("markers")){
             marker.guidance(mc,g,localLine,skulls,this,p);
