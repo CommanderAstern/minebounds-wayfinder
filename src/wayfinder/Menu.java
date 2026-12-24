@@ -67,14 +67,13 @@ final class Menu extends Screen {
         if(tab==9){
             var scan=wf.auctions;
             int left=x+5,t=y+63;
-            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:FAINT,()->{scan.toggle();if(scan.enabled())onClose();});
-            button(g,left+74,t,66,16,scan.running||scan.manual?"Stop":"Scan all",PANEL,GOLD,()->{
-                if(scan.running||scan.manual){if(scan.enabled())scan.toggle();else scan.halt("Stopped");}
-                else{scan.start();onClose();}
+            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:FAINT,scan::toggle);
+            button(g,left+74,t,66,16,scan.action(),PANEL,GOLD,()->{
+                if(scan.running||scan.manual)scan.cancel();else scan.start();
             });
             int cap=w>480?98:66;
             if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?GOLD:TEXT,w-160-cap);
-            if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip="Full scan clears your AH search";
+            if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip=scan.hint();
             button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",TEAL,MINT,()->{tab(5);settingsPage=1;});
         }
     }
@@ -126,13 +125,51 @@ final class Menu extends Screen {
     double startX,startY,panX,panY;
     String query="";
     List<Place> list=List.of();
+    final MapIndex.Sidebar sidebar=new MapIndex.Sidebar();
+    void reveal(Place p){
+        if(p!=null&&sidebar.grouped&&sidebar.folded.remove(MapIndex.Section.of(p)))sidebar.build(list,true);
+        offset=Math.min(sidebar.locate(p),sidebar.limit(rows));
+    }
+    void heading(GuiGraphicsExtractor g,int a,int b,MapIndex.Row line){
+        var category=line.section();
+        boolean folded=sidebar.folded.contains(category);
+        var h=new Hit(a,b,rail,row-1,()->{
+            if(!sidebar.folded.add(category))sidebar.folded.remove(category);
+            sidebar.build(list,true);
+            offset=Math.min(sidebar.headers.get(category),sidebar.limit(rows));
+        });
+        buttons.add(h);
+        boolean over=h.at(g.mouseX(),g.mouseY());
+        if(over)tip=(folded?"Expand ":"Collapse ")+category.title;
+        g.fill(a,b,a+rail,b+row-1,over?OVER:RAISED);
+        int mid=b+row/2;
+        for(int i=0;i<4;i++){
+            int dy=Math.abs(3-i*2);
+            if(folded)g.fill(a+8+i,mid-3+i,a+9+i,mid+4-i,MINT);
+            else g.fill(a+6+2*i,mid-dy/2,a+8+2*i,mid-dy/2+2,MINT);
+        }
+        String n=""+line.count();int r=a+rail-6-font.width(n);
+        text(g,category.title,a+19,mid-4,MINT,r-a-24);
+        text(g,n,r,mid-4,FAINT,rail);
+    }
     Place selected;
     Place from;
     boolean sync;
     Routes.Preview preview;
     Walk walkPreview;
+    List<Journal.Offer> marketHistory;
     @Override public void tick(){
         super.tick();
+        if(tab==9&&wf.journal!=null&&marketHistory!=wf.journal.data.history){
+            String before=choice,typed=limitBox==null?null:limitBox.getValue();
+            int page=detailPage,oldIndex=options.indexOf(before);
+            toolsFilter();series=null;
+            if(Objects.equals(before,choice)){
+                if(typed!=null)limitBox.setValue(typed);
+                detailPage=Math.min(page,Math.max(0,groups.getOrDefault(choice,List.of()).size()-1));
+                scroll(oldIndex<0?0:options.indexOf(choice)-oldIndex);
+            }else offset=0;
+        }
         if(walkPreview==null||preview==null||selected==null||!wf.active||minecraft.player==null||minecraft.level!=wf.world)return;
         long limit=System.nanoTime()+650000;
         do{
@@ -155,7 +192,7 @@ final class Menu extends Screen {
         if(p==null||wf.hidden(p))return;
         if(p==from)from=null;
         selected=p;details=false;blockPage=0;
-        int index=list.indexOf(p);if(index>=0)offset=Math.clamp(index,0,Math.max(0,list.size()-rows));
+        if(list.contains(p))reveal(p);
         plan();
     }
     void plan(){
@@ -264,7 +301,7 @@ final class Menu extends Screen {
 
         if(tab>=7){toolsInit();return;}
         if(inMap()){
-            EditBox field=new EditBox(font,x+11,top()+5,rail-12,12,Component.literal("Filter locations"));
+            EditBox field=new EditBox(font,x+11,top()+5,rail-(layer==0?32:12),12,Component.literal("Filter locations"));
             field.setBordered(false);field.setHint(Component.literal(rail<155?"Find...":"Mine, block, mob or skull..."));
             field.setMaxLength(64);field.setTextColor(TEXT);field.setValue(query);
             field.setResponder(s->{cancelPlan();query=s;offset=0;selected=null;details=false;filter();});
@@ -282,7 +319,9 @@ final class Menu extends Screen {
         if(selected==null||!list.contains(selected)&&!selected.layer().equals("pin")&&selected!=wf.dest){
             selected=list.stream().filter(p->!wf.hidden(p)).findFirst().orElse(list.isEmpty()?null:list.getFirst());
         }
-        offset=Math.clamp(list.indexOf(selected),0,Math.max(0,list.size()-rows));
+        if(!query.isBlank())sidebar.folded.clear();
+        sidebar.build(list,layer==MapIndex.ALL);
+        offset=Math.min(sidebar.locate(selected),sidebar.limit(rows));
         fit();
     }
     void skullView(){
@@ -363,10 +402,22 @@ final class Menu extends Screen {
     void atlas(GuiGraphicsExtractor g){
         int a=x+5,b=top();
         g.fill(a,b,a+rail,b+17,PANEL);g.fill(a,b+16,a+rail,b+17,OVER);
+        if(sidebar.grouped&&!list.isEmpty()){
+            boolean closed=sidebar.folded.containsAll(sidebar.headers.keySet());
+            button(g,a+rail-18,b,18,17,closed?"+":"-",RAISED,MINT,()->{
+                sidebar.folded.clear();
+                if(!closed)sidebar.folded.addAll(sidebar.headers.keySet());
+                sidebar.build(list,true);offset=0;
+            });
+            if(g.mouseX()>=a+rail-18&&g.mouseX()<a+rail&&g.mouseY()>=b&&g.mouseY()<b+17)tip=closed?"Expand all categories":"Collapse all categories";
+        }
         b+=20;Point me=from!=null?from.p():Wayfinder.here(minecraft);
         if(list.isEmpty())text(g,"No matches",a+5,b+4,FAINT,rail-8);
-        for(int i=offset;i<list.size()&&i<offset+rows;i++,b+=row){
-            Place p=list.get(i);
+        for(int slot=0;slot<rows;slot++,b+=row){
+            var line=sidebar.at(offset,slot,rows);
+            if(line==null)break;
+            Place p=line.place();
+            if(p==null){heading(g,a,b,line);continue;}
             boolean skull=MapIndex.skull(p),found=wf.found(p),hidden=wf.hidden(p);
             Hit hit=new Hit(a,b,rail,row-1,()->select(p));buttons.add(hit);
             boolean hover=hit.at(g.mouseX(),g.mouseY());
@@ -406,11 +457,11 @@ final class Menu extends Screen {
             if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,FAINT,r-l);
         }
         int page=bottom-16;
-        button(g,a,page,19,16,"<",RAISED,TEXT,()->scroll(-rows));
-        button(g,a+rail-19,page,19,16,">",RAISED,TEXT,()->scroll(rows));
+        button(g,a,page,19,16,"<",RAISED,TEXT,()->scroll(-Math.max(1,rows-(sidebar.grouped?1:0))));
+        button(g,a+rail-19,page,19,16,">",RAISED,TEXT,()->scroll(Math.max(1,rows-(sidebar.grouped?1:0))));
         if(Routes.mine(selected))button(g,a+21,page,rail-42,16,"Set origin",PANEL,MINT,()->setFrom(selected));
         else if(layer==1)button(g,a+21,page,rail-42,16,"Nearest",PANEL,GOLD,()->{wf.nearest();onClose();});
-        else g.centeredText(font,list.isEmpty()?"0":(offset+1)+" / "+list.size(),a+rail/2,page+4,FAINT);
+        else g.centeredText(font,list.isEmpty()?"0":sidebar.grouped?list.size()+" results":(offset+1)+" / "+list.size(),a+rail/2,page+4,FAINT);
         int l=x+rail+10,wide=mapW();
         if(details&&Routes.mine(selected))blocks(g,l,wide);else map(g,l,top());
         if(selected==null)return;
@@ -468,11 +519,11 @@ final class Menu extends Screen {
         int t=body+r,right=a+half+2;
         button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:TEXT,scan::toggle);
         boolean busy=scan.running||scan.manual;
-        button(g,right,t,half,r-2,busy?"Stop scan":"Scan once",TEAL,MINT,()->{
-            if(busy)scan.cancel();else{scan.start();onClose();}
+        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all pages",TEAL,MINT,()->{
+            if(busy)scan.cancel();else scan.start();
         });
         t+=r;
-        button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",RAISED,TEXT,scan::cycleDelay);
+        button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",RAISED,TEXT,scan::changeMode);
         button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",RAISED,TEXT,scan::cycleInterval);
         t+=r;
         switcher(g,a,t,half,r-2,"Scan summary","ahSummary");
@@ -484,14 +535,15 @@ final class Menu extends Screen {
         String info=scan.pass.page+" / "+scan.pass.total+" pages   •   "+scan.pass.summary()+"   •   "+last;
         text(g,info,a+6,t+r+(r-8)/2,TEXT,w-24);
         t+=2*r;
-        button(g,a,t,half,r-2,"Market",TEAL,MINT,()->tab(9));
+        if(scan.refresh())button(g,a,t,half,r-2,"Market",TEAL,MINT,()->tab(9));
+        else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",RAISED,TEXT,scan::cycleDelay);
         button(g,right,t,half,r-2,"Reset timing",RAISED,TEXT,()->{
             prefs.set("ahDelay",1);prefs.set("ahInterval",1);
             if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
         });
         t+=r;
-        text(g,"Scans clear your /ah search. Auto starts paused each launch.",a+4,t+3,GOLD,w-18);
-        if(bottom-t>30)text(g,"Close menus to scan. Repeat time starts after a pass finishes.",a+4,t+17,FAINT,w-18);
+        text(g,scan.hint(),a+4,t+3,GOLD,w-18);
+        if(bottom-t>30)text(g,"Auto starts paused. Changing mode stops the current scan. Other server menus take priority.",a+4,t+17,FAINT,w-18);
     }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/7);
@@ -560,7 +612,7 @@ final class Menu extends Screen {
         double next=zoom*Math.pow(targetZoom/zoom,f);
         applyZoom(Math.abs(next/targetZoom-1)<.002?targetZoom:next);
     }
-    void scroll(int n){offset=Math.clamp(offset+n,0,Math.max(0,(tab>=7?options.size():list.size())-rows));}
+    void scroll(int n){offset=Math.clamp(offset+n,0,tab>=7?Math.max(0,options.size()-rows):sidebar.limit(rows));}
     @Override public boolean mouseScrolled(double u,double v,double dx,double dy){
         if(drag)return true;
         if(tab==8){detail(dy>0?-1:1);return true;}
@@ -574,8 +626,9 @@ final class Menu extends Screen {
         if(inMap()&&e.isRightMouse()){
             drag=false;
             if(!expanded&&e.x()>=x+5&&e.x()<x+5+rail&&e.y()>=top()+20&&e.y()<top()+20+rows*row){
-                int i=offset+(int)((e.y()-top()-20)/row);
-                if(i<list.size())route(list.get(i));return true;
+                var line=sidebar.at(offset,(int)((e.y()-top()-20)/row),rows);
+                if(line!=null&&line.place()!=null)route(line.place());
+                return true;
             }
             if(chart!=null&&chart.inside(e.x(),e.y())){
                 for(var h:buttons)if(h.at(e.x(),e.y()))return true;
@@ -615,7 +668,7 @@ final class Menu extends Screen {
         drag=false;
         if(!moved&&chart!=null){
             var p=chart.hit(e.x(),e.y(),list,wf);
-            if(p!=null){cancelPlan();selected=p;blockPage=0;offset=Math.clamp(list.indexOf(p),0,Math.max(0,list.size()-rows));}
+            if(p!=null){cancelPlan();selected=p;blockPage=0;reveal(p);}
         }
         return true;
     }
@@ -645,7 +698,7 @@ final class Menu extends Screen {
         String term=query.toLowerCase(Locale.ROOT);
         if(tab==7)options=Book.all.stream().filter(e->(e.name()+" "+e.description()+" "+e.mutations()).toLowerCase(Locale.ROOT).contains(term)).map(Book.Enchant::name).toList();
         else{
-            groups.clear();
+            groups.clear();marketHistory=journal().data.history;
             long cutoff=System.currentTimeMillis()/1000-604800;
             for(var o:journal().data.history.reversed()){
                 if(marketFilter==3&&(o.seen()<cutoff+604800-1800||!Resale.below(journal(),o,cutoff+604800)))continue;
@@ -701,7 +754,7 @@ final class Menu extends Screen {
                 case 1->"Choose an item in Prices and set a watch limit.";
                 case 3->"No offers below a known vendor price in the last 30 minutes. View item tooltips, then browse /ah. Only offers in gems are compared.";
                 case 2->"Open My Listings in /ah to sync your listings.";
-                default->"Use Scan all or browse /ah to collect prices.";
+                default->"Refresh or browse /ah to collect prices.";
             };
             wrapped(g,msg,l+5,body+6,W-10,GOLD);
             if(tab==9)limitBox.setVisible(false);

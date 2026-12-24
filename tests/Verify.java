@@ -26,6 +26,7 @@ class Verify {
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(1,0,0),5,pin)),"miss");
         var folder=Files.createTempDirectory("wf-check");
         Prefs cfg=new Prefs(folder);
+        check(!cfg.on("ahAllPages")&&new Auctions(null).refresh(),"fresh install defaults to one response");
         check(!cfg.on("rankaOnly")&&cfg.on("ahSummary"),"mute opt-in and scan summary defaults");
         check(Wayfinder.memberChat("ABC \ua8f6 \ue154\ua8eb [Player head] Player: hi"),"member glyph");
         check(Wayfinder.memberChat("[MEMBER] Name: test"),"badge");
