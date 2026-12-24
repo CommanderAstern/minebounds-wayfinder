@@ -427,7 +427,8 @@ public final class Wayfinder implements ClientModInitializer {
         journal.resaleAlerts=prefs.on("resaleAlerts");
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
         sampleMenu(mc);
-        if(age%6==0)mutations.sample(mc,journal);
+        if(age%6==0)try{mutations.sample(mc,journal);}
+        catch(RuntimeException ex){prefs.issue="Unsupported mutation menu";}
         sync.tick(mc);
         if(!sync.busy()||auctions.running)auctions.tick(mc);
         if(age%60==0)journal.flush(worker);

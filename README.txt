@@ -67,7 +67,7 @@ exact reading. An explicit action-bar count can refresh a matching quest.
 Opening Upgrades resets the estimate to the server count.
 
 M > Market or /wf ah shows local asking prices. Auto starts off each
-launch. With Auto off, manually browsing /ah still records visible listings.
+time you join a world. With Auto off, manually browsing /ah still records visible listings.
 Refresh sends /ah once in the background and reads the returned public
 page. It preserves filters and never presses Next. It cannot see prices
 on other pages. Auto repeats this after the configured interval.
@@ -91,7 +91,7 @@ pages. The Prices and Watchlist charts show mean public asking prices per item.
 Choose 6h, 24h or 7d. Hover a point for its local time and sample count.
 Each public listing contributes its unit price once per 15-minute window.
 Blank periods have no samples. Older data uses the last recorded sighting.
-The most recent window can be incomplete. These are not sale prices.
+The most recent window can be incomplete. Price charts keep up to 65,536 item samples across all windows. These are not sale prices.
 
 Settings > AH scan controls automatic scans, page delay, repeat interval,
 completion notices and vendor alerts. You can also use Market > Scan settings.

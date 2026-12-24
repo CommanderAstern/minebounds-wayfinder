@@ -25,6 +25,8 @@ final class ExtrasTest {
         scan.cancel();
         Verify.check(scan.listening(System.currentTimeMillis())&&!scan.running,"discard late reply after stop");
         scan.interrupt();Verify.check(!scan.listening(System.currentTimeMillis()),"manual auction command wins");
+        scan.toggle();scan.reset();
+        Verify.check(!scan.enabled()&&!scan.manual&&!scan.running&&!scan.listening(0),"reset clears opt-in and pending work");
         var pass=new Auctions.Pass();
         var history=new Journal(null);
         for(int n=1;n<=317;n++){

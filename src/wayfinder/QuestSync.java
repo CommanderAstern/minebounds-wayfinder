@@ -82,7 +82,7 @@ final class QuestSync {
                     String hover=hoverTitle(style.getHoverEvent());
                     Button prev=out.get(c);
                     String span=(prev==null?"":prev.span)+text;
-                    if(span.length()>4096||out.size()>256)throw new IllegalArgumentException();
+                    if(span.length()>4096||prev==null&&out.size()>=256)throw new IllegalArgumentException();
                     out.put(c,new Button(span,prev!=null&&hover.isEmpty()?prev.hover:hover));
                 }
                 return Optional.empty();

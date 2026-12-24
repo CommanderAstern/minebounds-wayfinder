@@ -20,6 +20,12 @@ final class PriceTrend {
     static void trim(Journal.Data data,long now){
         data.prices.headMap(window(now)-604800+STEP).clear();
         while(data.prices.size()>672)data.prices.pollFirstEntry();
+        // Bound total samples even if displayed item names change on every page.
+        long samples=0;
+        for(var it=data.prices.descendingMap().values().iterator();it.hasNext();){
+            samples+=it.next().size();
+            if(samples>65536)it.remove();
+        }
     }
     static Graph graph(Journal.Data data,String item,long now,int range){
         int stride=switch(range){case 1->3600;case 2->21600;default->STEP;};

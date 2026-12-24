@@ -87,7 +87,7 @@ final class Resale {
             if(mc.gui.screen() instanceof AbstractContainerScreen<?> screen){
                 for(var slot:screen.getMenu().slots)if(slot.container!=bag)stack(wf,slot.getItem(),time,false);
             }
-        }catch(RuntimeException ex){wf.journal.issue="Unsupported tooltip format";}
+        }catch(RuntimeException ex){wf.prefs.issue="Unsupported tooltip format";}
     }
     static void dialog(Wayfinder wf,Dialog dialog,String raw,long time){
         boolean auction=raw.contains("BROWSE")&&raw.contains("SELL");
@@ -109,6 +109,6 @@ final class Resale {
                     return Optional.empty();
                 },Style.EMPTY);
             }
-        }catch(RuntimeException ex){wf.journal.issue="Unsupported market tooltip";}
+        }catch(RuntimeException ex){wf.prefs.issue="Unsupported market tooltip";}
     }
 }

@@ -68,9 +68,27 @@ final class Journal {
     }
     long until;
     static final Gson JSON=new Gson();
+    static final long MAX_BYTES=32L*1024*1024;
+    static void validate(Data d){
+        if(d.history.size()>3000||d.quests.size()>128||d.loadouts==null||d.loadouts.size()>128||
+           d.quotes.size()>4096||d.prices.size()>672)throw new IllegalArgumentException();
+        for(var o:d.history)if(o.name==null||o.name.length()>96||o.state==null||o.quantity<=0||o.total<=0)
+            throw new IllegalArgumentException();
+        d.quests.forEach((name,q)->{
+            if(!name.equals(q.name)||q.level<1||q.level>=100||q.progress<0||q.local<0||q.goal<1||q.progress>q.goal)
+                throw new IllegalArgumentException();
+        });
+        d.loadouts.values().forEach(set->set.traits().values().forEach(t->Objects.requireNonNull(t.effect())));
+        d.quotes.values().forEach(q->{Objects.requireNonNull(q.model());Objects.requireNonNull(q.vendor());});
+        for(double amount:d.limits.values())if(!Double.isFinite(amount)||amount<=0)throw new IllegalArgumentException();
+        for(var window:d.prices.values())for(var s:window.values())
+            if(s.count()<1||!Double.isFinite(s.sum())||s.sum()<=0)throw new IllegalArgumentException();
+    }
     Journal(Path path){
         file=path;
         if(path!=null&&Files.exists(path))try{
+            if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>MAX_BYTES)
+                throw new IllegalArgumentException();
             Data d=JSON.fromJson(Files.readString(path),Data.class);
             if(d==null||d.history==null||d.limits==null)throw new IllegalArgumentException();
             if(d.quotes==null)d.quotes=new TreeMap<>();
@@ -81,6 +99,7 @@ final class Journal {
                 d.quest=null;d.stats=null;dirty=true;
             }
             if(d.prices==null)d.prices=new TreeMap<>();
+            validate(d);
             if(d.prices.isEmpty()&&!d.history.isEmpty()){
                 for(var o:d.history)PriceTrend.add(d,o);
                 dirty=true;
@@ -97,9 +116,13 @@ final class Journal {
         data.prices.forEach((time,items)->copy.prices.put(time,Map.copyOf(items)));
         worker.execute(()->{
             try{
-                Path tmp=file.resolveSibling(file.getFileName()+".tmp");
-                Files.writeString(tmp,JSON.toJson(copy));
-                Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
+                byte[] bytes=JSON.toJson(copy).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if(bytes.length>MAX_BYTES)throw new IllegalStateException();
+                Path tmp=Files.createTempFile(file.toAbsolutePath().getParent(),"journal-",".tmp");
+                try{
+                    Files.write(tmp,bytes);
+                    Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
+                }finally{Files.deleteIfExists(tmp);}
             }catch(Exception e){issue="Could not save local journal";}
         });
     }
@@ -138,7 +161,7 @@ final class Journal {
                 progress=Math.toIntExact(number(m.group(1)));goal=Math.toIntExact(number(m.group(2)));
             }
         }
-        return goal>0&&progress>=0&&level>0&&level<100&&!name.isEmpty()?new Quest(name,level,progress,goal,cost,now,0,Map.of()):null;
+        return goal>0&&progress>=0&&progress<=goal&&level>0&&level<100&&!name.isEmpty()?new Quest(name,level,progress,goal,cost,now,0,Map.of()):null;
     }
     static boolean browse(List<String> f){
         return f.stream().anyMatch(s->s.equalsIgnoreCase("BROWSE"))&&f.stream().anyMatch(s->s.equalsIgnoreCase("SELL"))
@@ -164,6 +187,7 @@ final class Journal {
             if(stack.matches()){qty=Math.toIntExact(number(stack.group(2)));name=stack.group(1);}
             if(qty<=0||number(price)<=0)continue;
             int ordinal=repeated.merge(name+"|"+price+"|"+qty+"|"+seller,1,Integer::sum);
+            if(result.size()>=32)throw new IllegalArgumentException("Unexpected listing count");
             result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now,listedBy));
         }
         return result;

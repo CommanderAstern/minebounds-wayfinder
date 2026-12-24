@@ -26,6 +26,15 @@ final class JournalTest {
         var tag=new net.minecraft.nbt.CompoundTag();
         tag.putString("id","test");
         var click=new ClickEvent.Custom(Identifier.parse("paper:click_callback"),Optional.of(tag));
+        var budget=new int[]{4};
+        var menuText=new java.util.ArrayList<String>();
+        DialogText.append(menuText,Component.literal("test"),8,budget);
+        try{DialogText.append(menuText,Component.literal("x"),8,budget);throw new AssertionError();}
+        catch(IllegalArgumentException expected){check(menuText.size()==1);}
+        var link=new Auctions.Control("Next page\nPage 2 of 317",click);
+        check(Auctions.navigation(List.of(link),"next page",2)==click);
+        check(Auctions.navigation(List.of(link,new Auctions.Control("Buy",click)),"next page",2)==null);
+        check(!Auctions.matches("Next page\nPage 2 of 317\nConfirm purchase",false,2));
         var nested=Component.literal("x").append(Component.literal("Modify").withStyle(s->s.withClickEvent(click)));
         var message=new PlainMessage(nested,200);
         var item=new ItemBody(null,Optional.of(message),false,false,16,16);
@@ -136,6 +145,12 @@ final class JournalTest {
         var old=new Journal(path);check(old.data.quests.size()==1&&old.dirty);old.flush(Runnable::run);
         var imported=new Journal(path).data.quests.get("Archaeologist");
         check(imported.progress()==485&&imported.goal()==750&&imported.stats().containsKey("Shard bonus"));
+        for(String bad:List.of("{\"history\":[null]}","{\"limits\":{\"x\":null}}","{\"prices\":{\"0\":null}}","{\"quests\":{\"x\":null}}")){
+            Files.writeString(path,bad);
+            var broken=new Journal(path);
+            check(!broken.issue.isEmpty()&&broken.data.history.isEmpty());
+            broken.dirty=true;broken.flush(Runnable::run);check(Files.readString(path).equals(bad));
+        }
         Files.delete(path);Files.delete(tmp);
         System.out.println("Quest sync, local estimate, price alerts, item stacks, duplicates, status, retention, save/load and calculator passed.");
     }

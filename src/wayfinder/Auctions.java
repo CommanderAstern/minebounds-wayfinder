@@ -51,7 +51,7 @@ final class Auctions {
     ClickEvent.Custom next;
     String status="Idle";
     Auctions(Wayfinder wf){this.wf=wf;instance=this;}
-    // Opt in for the current game process only. A saved setting from an older build
+    // Opt in for the current world only. A saved setting from an older build
     // must not initiate any server commands when Minecraft starts.
     boolean automatic;
     // A refresh reads one server response. Only an explicit full scan can follow
@@ -93,7 +93,7 @@ final class Auctions {
         drainUntil=0;
         if(running||manual)halt("Paused for manual use");
     }
-    void reset(){drainUntil=0;halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
+    void reset(){automatic=false;drainUntil=0;halt("Idle");pass=new Pass();failed=false;failures=0;finished=0;due=System.currentTimeMillis()+15000;}
     void start(){if(running||manual)return;halt("Queued");manual=true;due=drainUntil;failed=false;failures=0;}
     void toggle(){
         if(automatic)cancel();else{automatic=true;start();}
@@ -141,6 +141,7 @@ final class Auctions {
             deadline=now+9000;waiting=sending=true;
             try{conn.sendCommand("ah");}finally{sending=false;}
         }else if(!single&&next!=null){
+            if(now>deadline){fail("Page control expired");return;}
             var action=next;next=null;
             deadline=now+9000;waiting=true;
             conn.send(new ServerboundCustomClickActionPacket(action.id(),action.payload()));
@@ -160,12 +161,14 @@ final class Auctions {
         }
         return null;
     }
+    static final Pattern UNSAFE=Pattern.compile("(?i)\\b(buy|bid|purchase|sell|claim|confirm|cancel|remove|relist)\\b");
     static boolean matches(String label,boolean reset,int target){
         return matches(label,reset?"clear search":"next page",target);
     }
     static boolean matches(String label,String control,int target){
         var lines=Journal.fields(label);
         if(lines.isEmpty()||!lines.getFirst().equalsIgnoreCase(control))return false;
+        if(lines.stream().anyMatch(line->UNSAFE.matcher(line).find()))return false;
         if(control.equals("clear search"))return true;
         if(!Set.of("next page","previous page","first page").contains(control)||lines.size()<2)return false;
         var m=PAGE.matcher(lines.get(1));
@@ -176,6 +179,7 @@ final class Auctions {
         var found=new LinkedHashSet<Control>();
         for(var body:dialog.common().body())if(body instanceof PlainMessage msg)
             msg.contents().visitUnbounded((style,span)->{
+                if(found.size()>=256)throw new IllegalArgumentException("Too many auction controls");
                 if(style.getClickEvent() instanceof ClickEvent.Custom c&&c.id().toString().equals("paper:click_callback")
                   &&c.payload().orElse(null) instanceof net.minecraft.nbt.CompoundTag tag&&tag.keySet().equals(Set.of("id"))
                   &&style.getHoverEvent() instanceof HoverEvent.ShowText hover)
@@ -187,7 +191,11 @@ final class Auctions {
     static ClickEvent.Custom navigation(List<Control> controls,String control,int target){
         var found=new HashSet<ClickEvent.Custom>();
         for(var link:controls)if(matches(link.title,control,target))found.add(link.action);
-        return found.size()==1?found.iterator().next():null;
+        if(found.size()!=1)return null;
+        var selected=found.iterator().next();
+        // Multiple spans may share an action. Never follow conflicting labels.
+        for(var link:controls)if(link.action.equals(selected)&&!matches(link.title,control,target))return null;
+        return selected;
     }
     // Some layouts split the current counter over text spans. Only infer the
     // page from explicit, consistent previous/next destination labels.
@@ -269,7 +277,7 @@ final class Auctions {
                 next=navigation(links,"next page",pass.expected());
             }
             if(next==null){fail("Page control unavailable after page "+p.index);return true;}
-            due=now+delay();return true;
+            due=now+delay();deadline=due+9000;return true;
         }catch(RuntimeException e){
             if(background)fail("Page format changed");
             return background;

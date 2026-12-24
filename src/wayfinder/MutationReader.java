@@ -86,6 +86,7 @@ final class MutationReader {
         var d=DialogText.value(screen);
         var rows=new ArrayList<List<String>>();var icons=new HashMap<String,ItemStack>();
         for(var body:d.common().body()){
+            if(rows.size()>=80)break;
             if(body instanceof ItemBody item){
                 var stack=item.item().create();var entry=lines(stack);
                 rows.add(entry);icons.put(key(entry.getFirst()),stack);
