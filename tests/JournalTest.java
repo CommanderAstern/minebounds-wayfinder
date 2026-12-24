@@ -1,7 +1,17 @@
 package wayfinder;
 import java.nio.file.*;
+import net.minecraft.network.chat.*;
+import net.minecraft.server.dialog.body.*;
+import net.minecraft.resources.Identifier;
+import java.util.Optional;
+import java.util.List;
 final class JournalTest {
     static void check(boolean yes){if(!yes)throw new AssertionError();}
+    static HoverEvent.ShowItem itemTitle(String title){
+        var patch=net.minecraft.core.component.DataComponentPatch.builder()
+            .set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,Component.literal(title)).build();
+        return new HoverEvent.ShowItem(new net.minecraft.world.item.ItemStackTemplate(net.minecraft.world.item.Items.PAPER,patch));
+    }
     static void run()throws Exception{
         check(Book.all.size()==61&&Book.all.stream().mapToInt(e->e.mutations().size()).sum()==305);
         check(Book.all.stream().filter(e->e.name().equals("Black Hole")).findFirst().orElseThrow().cost(40,44)==39200);
@@ -11,12 +21,39 @@ final class JournalTest {
         String quest="ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ\nᴘʀᴇꜱᴇᴛ 2\ue123ʟᴇᴠᴇʟ 86 / 100\n19,250\nɴᴇxᴛ ʟᴇᴠᴇʟ\n52.1%\n51.7% →\nshard bonus\nʀᴇǫᴜɪʀᴇᴅ ᴍᴜᴛᴀᴛɪᴏɴ ǫᴜᴇꜱᴛ\n699/700\nʙʟᴏᴄᴋꜱ ᴍɪɴᴇᴅ";
         j.observe("Mutation level 1/5\n1/1 slots",10);check(j.data.quests.isEmpty());
         j.observe(quest,20);check("51.7%  >  52.1%".equals(j.data.quests.get("Archaeologist").stats().get("Shard bonus")));check(j.data.quests.get("Archaeologist").cost()==19250&&j.data.quests.get("Archaeologist").progress()==699);
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var tag=new net.minecraft.nbt.CompoundTag();
+        tag.putString("id","test");
+        var click=new ClickEvent.Custom(Identifier.parse("paper:click_callback"),Optional.of(tag));
+        var nested=Component.literal("x").append(Component.literal("Modify").withStyle(s->s.withClickEvent(click)));
+        var message=new PlainMessage(nested,200);
+        var item=new ItemBody(null,Optional.of(message),false,false,16,16);
+        var empty=new ItemBody(null,Optional.empty(),false,false,16,16);
+        var buttons=QuestSync.controls(DialogText.messages(List.of(item,empty)));
+        check(buttons.size()==1&&buttons.get(click).span().equals("Modify"));
+        check(buttons.equals(QuestSync.controls(DialogText.messages(List.of(message)))));
+        var altTag=new net.minecraft.nbt.CompoundTag();
+        altTag.putString("id","second");
+        var altClick=new ClickEvent.Custom(click.id(),Optional.of(altTag));
+        var icon=Component.literal("\ue133").withStyle(s->s.withClickEvent(click).withHoverEvent(itemTitle("ᴛɪᴇʀ ɪ\ue123ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ")));
+        var otherIcon=Component.literal("\ue133").withStyle(s->s.withClickEvent(altClick).withHoverEvent(itemTitle("Tier I Black Hole")));
+        var grid=new PlainMessage(Component.empty().append(icon).append(otherIcon),200);
+        var gridBody=new ItemBody(null,Optional.of(grid),false,false,16,16);
+        var choices=QuestSync.controls(DialogText.messages(List.of(gridBody)));
+        check(choices.size()==2&&QuestSync.unique(choices,choices.get(click)).equals(click));
+        check(QuestSync.matchesName(choices.get(click),"Archaeologist"));
         var select=new QuestSync.Button("icon","Archaeologist   Tier I   Click to select");
         var modify=new QuestSync.Button("Modify","");
         var viewButton=new QuestSync.Button("Upgrades","");
         var route=java.util.List.of(select,modify,viewButton);
         var tracked=j.data.quests.get("Archaeologist");
         check(QuestSync.safe(route,tracked));
+        var modifyLabel=new QuestSync.Button("\ue832ᴍᴏᴅɪꜰʏ\ue833","Paper");
+        var upgradesLabel=new QuestSync.Button("\ue832ᴜᴘɢʀᴀᴅᴇꜱ\ue833","Paper");
+        check(QuestSync.safe(List.of(choices.get(click),modifyLabel,upgradesLabel),tracked));
+        check(!QuestSync.safe(List.of(choices.get(altClick),modifyLabel,upgradesLabel),tracked));
+        check(!QuestSync.safe(List.of(choices.get(click),modifyLabel,new QuestSync.Button("Mutations","Paper")),tracked));
         check(!QuestSync.safe(java.util.List.of(select,modify,new QuestSync.Button("Upgrade","")),tracked));
         check(!QuestSync.safe(java.util.List.of(select,modify,modify),tracked));
         check(QuestSync.unique(java.util.Map.of(1,modify,2,modify),modify)==null);

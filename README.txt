@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.6   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.7   /   PREVIEW BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.6.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.7.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.6
+TOOLS IN 1.6.7
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -50,7 +50,8 @@ When the cards cannot all fit, additional groups rotate every six seconds.
 
 Background quest checks are optional. Use /enchants and go directly to
 an enchant > Modify > Upgrades once per enchant after joining. Check
-M > Enchants > Progress for Learned. Sync refreshes a specific quest.
+M > Enchants > Progress for Learned. Wayfinder matches the item tooltip
+name and the Modify and Upgrades labels in the server menu. Sync refreshes a specific quest.
 Check now refreshes the oldest learned quest. Auto starts off and
 checks once when a learned quest reaches its estimated block goal.
 If the server reports fewer blocks, mine the remaining amount for a new

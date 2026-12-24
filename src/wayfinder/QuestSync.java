@@ -2,10 +2,11 @@ package wayfinder;
 
 import java.util.*;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.*;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.dialog.Dialog;
-import net.minecraft.server.dialog.body.PlainMessage;
 
 // Learn only a direct /enchants -> enchant -> Modify -> Upgrades walkthrough.
 // Keep visual signatures in memory. Each request must supply fresh, unique controls.
@@ -43,13 +44,27 @@ final class QuestSync {
         clearLesson();
         if(cmd.matches("(?i)/?enchants"))learnUntil=System.currentTimeMillis()+90000;
     }
+    // Enchant icons share a glyph. The stable identity is the item's title,
+    // not the lore (which can change) or the server's one-use callback ID.
+    static String hoverTitle(HoverEvent hover){
+        if(hover instanceof HoverEvent.ShowText text)return text.value().getString(4096);
+        if(hover instanceof HoverEvent.ShowItem item){
+            var title=item.item().components().get(DataComponentMap.EMPTY,DataComponents.CUSTOM_NAME);
+            if(title==null)title=item.item().components().get(DataComponentMap.EMPTY,DataComponents.ITEM_NAME);
+            if(title!=null)return MutationReader.clean(title.getString(256));
+        }
+        return "";
+    }
     static Map<ClickEvent.Custom,Button> controls(Dialog dialog){
+        return controls(DialogText.messages(dialog.common().body()));
+    }
+    static Map<ClickEvent.Custom,Button> controls(List<Component> messages){
         var out=new LinkedHashMap<ClickEvent.Custom,Button>();
-        for(var part:dialog.common().body())if(part instanceof PlainMessage msg)
-            msg.contents().visitUnbounded((style,text)->{
+        for(var msg:messages)
+            msg.visitUnbounded((style,text)->{
                 if(style.getClickEvent() instanceof ClickEvent.Custom c&&c.id().toString().equals("paper:click_callback")
                     &&c.payload().orElse(null) instanceof net.minecraft.nbt.CompoundTag tag&&tag.keySet().equals(Set.of("id"))){
-                    String hover=style.getHoverEvent() instanceof HoverEvent.ShowText h?h.value().getString(4096):"";
+                    String hover=hoverTitle(style.getHoverEvent());
                     Button prev=out.get(c);
                     String span=(prev==null?"":prev.span)+text;
                     if(span.length()>4096||out.size()>256)throw new IllegalArgumentException();
@@ -74,6 +89,8 @@ final class QuestSync {
     static boolean safe(List<Button> buttons,Journal.Quest q){
         if(buttons.size()!=3||q==null||q.progress()>q.goal()||!matchesName(buttons.getFirst(),q.name()))return false;
         if(new HashSet<>(buttons).size()!=3)return false;
+        if(!MutationReader.clean(buttons.get(1).span).equalsIgnoreCase("Modify")
+            ||!MutationReader.clean(buttons.get(2).span).equalsIgnoreCase("Upgrades"))return false;
         for(Button b:buttons){
             if(b.span.isBlank()&&b.hover.isBlank())return false;
             String action=MutationReader.clean(b.span+" "+b.hover).toLowerCase(Locale.ROOT);
@@ -189,6 +206,7 @@ final class QuestSync {
             next=unique(choices,route.buttons.get(step));
             if(current.confirmed()){boolean ours=next!=null;stop("Goal met");return ours;}
             if(next==null){
+                System.out.println("[Wayfinder] Quest menu mismatch at step "+(step+1)+" • "+choices.size()+" controls");
                 error("Menu changed • open Upgrades again");return false;
             }
             step++;waiting=false;due=now+750;deadline=now+8000;
