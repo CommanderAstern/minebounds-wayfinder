@@ -8,9 +8,9 @@ Wayfinder is an unofficial client-side Fabric mod for Minecraft Java 26.4.1. Pre
 2. Download the Wayfinder JAR from [Releases](https://github.com/CommanderAstern/minebounds-wayfinder/releases). Replace the previous Wayfinder JAR in the instance's Mods folder.
 3. Join MineBounds and press **M**. The [player guide](README.txt) covers controls, settings and limitations.
 
-The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. This 1.6.8 preview stores each block quest separately. Open **Modify → Upgrades** once per enchant. A tilde marks an estimate. Market icons use the active pack. Cards and packs without a known rarity use standard artwork. Use **Enchants → Progress** to refresh learned quests. Automatic scans start paused. Mutation Auto checks once at the estimated goal and stops when confirmed. Filter public listings with **@seller**. Missing from two complete passes means the sale outcome is unknown. A full scan clears the current auction search.
+The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. Version 1.6.9 stores each block quest separately. Open **Modify → Upgrades** once per enchant. A tilde marks an estimate. Market icons use the active pack. Cards and packs without a known rarity use standard artwork. Use **Enchants → Progress** to refresh learned quests. Automatic scans start paused. Mutation Auto checks once at the estimated goal and stops when confirmed. Filter public listings with **@seller**. Missing from two complete passes means the sale outcome is unknown. A full scan clears the current auction search.
 
-## Preview features
+## Features
 
 - **Map → All** groups destinations under collapsible headings. **Market → Refresh** reads one background page without paging or clearing a search. Select **Settings → AH scan → All pages** for a background pass with HUD progress. Opening /ah manually takes priority.
 
@@ -29,8 +29,8 @@ Launch the instance once so Prism downloads its dependencies. In PowerShell, run
 
 Use `-Prism` and `-Jdk` to override the Prism data folder and Java 25 installation. The build compiles the mod, runs the offline tests and writes the verified JAR to the repository root. The map assets are included. The optional terrain and icon generation tools live in `tools/`.
 
-For release packaging, install Python 3 with Pillow and run `python release.py`. The script validates the JAR and produces the community ZIP, source ZIP and standalone JAR in `dist/`. Pass `--out` to choose another destination.
+For release packaging, use Python 3.10 or newer with its standard library and run `python release.py`. The script validates the JAR and produces the community ZIP, source ZIP and standalone JAR in `dist/`. It also writes SHA256SUMS.txt for the three downloads. Pass `--out` to choose another destination. Package only from a clean checkout. The script has an explicit list of allowed sources and assets. Review new files and texture hashes before adding them to the list.
 
 ## Local data
 
-Wayfinder keeps progress, preferences, market history and learned terrain under `config/wayfinder/` in the Minecraft instance. Keep those files outside Git. The [player guide](README.txt) lists the data sources and explains how to reset local data.
+Wayfinder keeps progress, preferences, market history and learned terrain under `config/wayfinder/` in the Minecraft instance. Public seller names, your account UUID in the journal filename, vendor quotes from item tooltips, and visited terrain can identify players or activity. Keep the whole folder and your game logs private. Share the release JAR or community ZIP. Both scanners start paused when you join a world. A refresh sends /ah or /enchants over the normal game connection. Full auction scans clear the current search. Use background checks only where the server permits them. The [player guide](README.txt) lists the data sources and explains how to reset local data.

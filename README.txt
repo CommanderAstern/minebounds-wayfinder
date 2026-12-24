@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.8   /   PREVIEW BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.6.9
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.8.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.9.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.8
+TOOLS IN 1.6.9
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -54,8 +54,7 @@ M > Enchants > Progress for Learned. Wayfinder matches the item tooltip
 name and the Modify and Upgrades labels in the server menu. Sync refreshes a specific quest.
 Check now refreshes the oldest learned quest. Background checks silence
 the enchant page sounds. Manual menu navigation keeps its sounds.
-Auto starts off and
-checks once when a learned quest reaches its estimated block goal.
+Auto starts off and checks once when a learned quest reaches its estimated block goal.
 If the server reports fewer blocks, mine the remaining amount for a new
 check. Separate automatic checks are spaced at least 30 seconds apart.
 A confirmed goal stops checks for that upgrade. No periodic polling.
@@ -66,8 +65,9 @@ A tilde (~) includes one block per local pickaxe break since the last
 exact reading. An explicit action-bar count can refresh a matching quest.
 Opening Upgrades resets the estimate to the server count.
 
-M > Market or /wf ah shows local asking prices. Auto starts off each
-time you join a world. With Auto off, manually browsing /ah still records visible listings.
+M > Market or /wf ah shows local asking prices. Auto starts off
+each time you join a world. With Auto off, manually browsing /ah still
+records visible listings.
 Refresh sends /ah once in the background and reads the returned public
 page. It preserves filters and never presses Next. It cannot see prices
 on other pages. Auto repeats this after the configured interval.
@@ -91,7 +91,8 @@ pages. The Prices and Watchlist charts show mean public asking prices per item.
 Choose 6h, 24h or 7d. Hover a point for its local time and sample count.
 Each public listing contributes its unit price once per 15-minute window.
 Blank periods have no samples. Older data uses the last recorded sighting.
-The most recent window can be incomplete. Price charts keep up to 65,536 item samples across all windows. These are not sale prices.
+The most recent window can be incomplete. Price charts keep up to
+65,536 item samples across all windows. These are not sale prices.
 
 Settings > AH scan controls automatic scans, page delay, repeat interval,
 completion notices and vendor alerts. You can also use Market > Scan settings.
@@ -132,6 +133,8 @@ Quest, auction summaries and limits stay in config/wayfinder/journal-
 New public offers include the displayed seller name. Search @name in
 Prices to filter by seller. Historical fingerprints cannot recover names.
 The seller is the person who listed an item. Browse cannot verify a sale.
+Keep the config folder and game logs private. Share the release ZIP or JAR
+only. Journal files can identify your account, sellers and upgrade activity.
 Wayfinder saves no raw dialogs or chat. Server UI changes can
 affect parsing. Requires no additional service or network connection.
 

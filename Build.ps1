@@ -19,7 +19,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $api=[System.IO.Compression.ZipFile]::OpenRead($FabricApi)
 try{
  foreach($entry in $api.Entries){
-  if($entry.FullName -match '^META-INF/jars/[^/\\]+\.jar$'){
+  if($entry.FullName -match '^META-INF/jars/[a-zA-Z0-9_.+-]+\.jar$'){
+   if($entry.Length -gt 64MB){throw 'Unexpectedly large Fabric module'}
    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path "$build\deps" $entry.Name))
   }
  }
@@ -35,12 +36,12 @@ foreach($lib in $ver.libraries){
 }
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath $cp -d "$build\classes" (Get-ChildItem src/wayfinder/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Compile failed'}
-$jar="$build\Wayfinder-1.6.8.jar"
+$jar="$build\Wayfinder-1.6.9.jar"
 & "$bin\jar.exe" --create --file $jar -C "$build\classes" . -C res .
 if($LASTEXITCODE){throw 'JAR assembly failed'}
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath "$jar;$cp" -d "$build\tests" (Get-ChildItem tests/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Test compile failed'}
 & "$bin\java.exe" -Xmx256m -cp "$jar;$build\tests;$cp" wayfinder.Verify
 if($LASTEXITCODE){throw 'Tests failed'}
-Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.6.8.jar"
+Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.6.9.jar"
 Write-Output "Verified $jar"
