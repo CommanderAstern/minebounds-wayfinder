@@ -42,7 +42,7 @@ final class Prefs {
     }
     void toggle(String k){set(k,!on(k));}
     void set(String k,Object v){
-        values.setProperty(k,String.valueOf(v));
+        if(v==null)values.remove(k);else values.setProperty(k,String.valueOf(v));
         try{
             Path tmp=folder.resolve("settings.tmp");
             try(var out=Files.newOutputStream(tmp)){values.store(out,"Wayfinder local preferences");}
@@ -64,8 +64,19 @@ final class Prefs {
         return (h>0?h+"h ":"")+m+"m"+(h>0?"":" "+s+"s");
     }
     record Reading(Mine mine,boolean open,int seconds,String text){}
+    String anchorKey(Mine m){return "opening."+m.name();}
+    boolean custom(Mine m){return values.containsKey(anchorKey(m));}
+    void align(Mine m,long now){set(anchorKey(m),now);}
+    void restore(Mine m){set(anchorKey(m),null);}
+    Reading reading(Mine m,long now){
+        if(custom(m))try{
+            var aligned=new Mine(m.name(),Long.parseLong(values.getProperty(anchorKey(m))),m.cycle(),m.duration());
+            return aligned.read(now);
+        }catch(NumberFormatException ignored){}
+        return m.read(now);
+    }
     List<Reading> clocks(long now){
-        return mines.stream().filter(m->on(m.key())).map(m->m.read(now))
+        return mines.stream().filter(m->on(m.key())).map(m->reading(m,now))
             .sorted(Comparator.comparing(Reading::open).reversed().thenComparingInt(Reading::seconds)).toList();
     }
 }

@@ -29,6 +29,13 @@ class Verify {
             check(m.read(end-1).open()&&!m.read(end).open(),"closing");
             check(a.lookup("mine",m.name(),spawn).size()==1,"mine "+m.name());
         }
+        var clock=cfg.mines.getFirst();
+        long observed=clock.epoch()+9000;
+        cfg.align(clock,observed);
+        var fresh=new Prefs(folder);
+        check(fresh.reading(clock,observed).open()&&fresh.custom(clock),"in-game sync");
+        fresh.restore(clock);check(!new Prefs(folder).reading(clock,observed).open(),"reset schedule");
+        cfg.restore(clock);
         cfg.toggle(cfg.mines.getFirst().key());cfg.toggle("done.W25");cfg.set("rows",4);
         Prefs reload=new Prefs(folder);
         check(reload.clocks(0).size()==5&&reload.on("done.W25")&&reload.num("rows",2,6)==4,"persistence");
@@ -44,6 +51,35 @@ class Verify {
         check(path.size()==9&&path.getLast().equals(Pos.of(t)),"detour");
         check(Walk.step((x,y,z)->Cell.AIR,Pos.of(s),1,0)==null,"cliff");
         check(Walk.step((x,y,z)->y==1?Cell.BLOCKED:Cell.AIR,Pos.of(s),1,0)==null,"head");
+        Routes routes=new Routes(a);
+        check(routes.mines.size()==38&&routes.camps.size()==272,"catalogue count");
+        check(routes.camps.stream().map(Place::name).distinct().count()==89,"mob types");
+        var ab=routes.parse("A to B",spawn);
+        check(ab.from().type().equals("Mine A")&&ab.to().type().equals("Mine B"),"A to B");
+        check(ab.needsStart(spawn)&&!ab.needsStart(ab.from().p()),"start auto advance");
+        Point first=ab.from().p();
+        check(ab.needsStart(new Point(first.x(),first.y()+12,first.z())),"different floor");
+        check(routes.parse("A to A",spawn)==null&&routes.parse("A to fake",spawn)==null,"reject invalid");
+        var elk=routes.parse("Mine A to mob Crystal Elk",spawn);
+        check(elk.to().name().equals("Crystal Elk")&&Routes.mob(elk.to()),"mob label");
+        check(routes.parse("Lakeside Grotto to Warden's Sanctum",spawn)!=null,"special mines");
+        check(routes.parse("Here to Crystal Elk",spawn).from()==null,"here to mob");
+        var names=routes.camps.stream().map(Place::name).distinct().toList();
+        int pairs=0,mobPairs=0;
+        for(Place mine:routes.mines){
+            for(Place goal:routes.mines)if(goal!=mine){
+                var trip=routes.parse(Routes.shortName(mine)+" to "+Routes.shortName(goal),spawn);
+                check(trip!=null&&trip.from()==mine&&trip.to()==goal,"mine pair "+mine.name()+" -> "+goal.name());pairs++;
+            }
+            for(String name:names){
+                Place near=routes.resolveMob(name,mine.p());
+                check(near!=null&&near.name().equals(name),"species "+name);
+                for(Place camp:routes.camps)if(camp.name().equals(name))
+                    check(mine.p().dist(near.p())<=mine.p().dist(camp.p()),"nearest camp");
+                mobPairs++;
+            }
+        }
+        System.out.println("Resolved "+pairs+" mine pairs and "+mobPairs+" nearest mob camp queries.");
         var survey=new Survey(folder,null);Ground g=survey.ground();
         int key=115+91*203;short[] values=new short[64];
         for(int j=0;j<64;j++)values[j]=(short)(1+g.y(115*8+j%8+(91*8+j/8)*Ground.W));
@@ -54,6 +90,14 @@ class Verify {
         System.out.println("Settings, map cache, local collision, countdown and POI checks passed.");
         Map<String,Integer> rough=new HashMap<>(),success=new HashMap<>(),counts=new HashMap<>();List<Long> ms=new ArrayList<>();
         g=new Ground();
+        for(var trip:List.of(ab,elk)){
+            var foot=routes.preview(trip.from().p(),trip.to(),false,g);
+            var flight=routes.preview(trip.from().p(),trip.to(),true,g);
+            System.out.println("Mine A to "+trip.to().name()+" / "+foot.caption()+" / "+flight.caption());
+            check(!foot.path().isEmpty()||!flight.stops().isEmpty(),"route or flight");
+            if(!foot.path().isEmpty())check(foot.path().getLast().dist(trip.to().p())<=16,"walk endpoint");
+            if(!flight.stops().isEmpty())check(flight.stops().getLast()==a.nearestFlight(trip.to().p()),"landing");
+        }
         for(var p:a.all.values())if(List.of("mines","special","skull","lead").contains(p.layer())){
             counts.merge(p.layer(),1,Integer::sum);
             long now=System.nanoTime();var route=g.route(spawn,p.p());

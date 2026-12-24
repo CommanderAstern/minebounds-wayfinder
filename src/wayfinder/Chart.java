@@ -23,9 +23,9 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom) {
     }
     static Chart draw(GuiGraphicsExtractor g,Wayfinder wf,int l,int t,int w,int h,double cx,double cz,double zoom,Place focus,List<Place> pins,boolean mini){
         Chart c=new Chart(l,t,w,h,cx,cz,zoom);
-        c.paint(g,wf,focus,pins,mini);return c;
+        c.paint(g,wf,focus,pins,mini,null);return c;
     }
-    void paint(GuiGraphicsExtractor g,Wayfinder wf,Place focus,List<Place> pins,boolean mini){
+    void paint(GuiGraphicsExtractor g,Wayfinder wf,Place focus,List<Place> pins,boolean mini,Routes.Preview plan){
         g.enableScissor(left,top,left+w,top+h);
         g.fill(left,top,left+w,top+h,0xff122130);
         int x0=x(Ground.X),x1=x(Ground.X+Ground.W*2),z0=y(Ground.Z),z1=y(Ground.Z+Ground.H*2);
@@ -43,7 +43,29 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom) {
         }
         var mc=Minecraft.getInstance();
         var here=Wayfinder.here(mc);
-        if(wf.dest!=null){
+        if(plan!=null){
+            int jump=Math.max(1,(int)Math.ceil(plan.path().size()/300.0));
+            for(int n=0;n<plan.path().size();n+=jump){
+                Point p=plan.path().get(n);
+                int a=x(p.x()),b=y(p.z());
+                if(inside(a,b)){g.fill(a-1,b-1,a+2,b+2,0xbc0a1521);g.fill(a,b,a+2,b+2,plan.rough()?0xffeeb2ff:GOLD);}
+            }
+            Point previous=null;
+            for(Place stop:plan.stops()){
+                Point p=stop.p();
+                int a=x(p.x()),b=y(p.z());
+                if(previous!=null){
+                    int u=x(previous.x()),v=y(previous.z());
+                    int dots=Math.min(65,(int)Math.hypot(u-a,v-b)/4);
+                    for(int j=1;j<dots;j++){
+                        int px=a+(u-a)*j/dots,py=b+(v-b)*j/dots;
+                        g.fill(px-1,py-1,px+1,py+1,0xff95d9ff);
+                    }
+                }
+                g.fill(a-3,b-3,a+4,b+4,INK);g.fill(a-2,b-2,a+3,b+3,0xff95d9ff);
+                previous=p;
+            }
+        }else if(wf.dest!=null){
             int next=wf.cursor,step=Math.max(1,(int)(1.6/zoom)),budget=mini?70:320;
             int end=Math.min(wf.global.size(),next+(mini?100:Math.max(400,step*budget)));
             for(int i=next;i<end&&budget>0;i+=step){
@@ -61,6 +83,10 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom) {
             g.fill(a-2,b-2,a+3,b+3,INK);
             g.fill(a-1,b-1,a+2,b+2,place.type().equals("Unverified")?0xffc4abff:GOLD);
         }
+        if(plan!=null){
+            int a=x(plan.from().x()),b=y(plan.from().z());
+            g.fill(a-5,b-5,a+6,b+6,INK);g.fill(a-4,b-4,a+5,b+5,GREEN);g.fill(a-2,b-2,a+3,b+3,INK);
+        }
         if(focus!=null){
             int a=x(focus.p().x()),b=y(focus.p().z());
             if(mini){
@@ -69,7 +95,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom) {
             }
             int col=wf.hidden(focus)?0xff98a2b3:GOLD;
             g.fill(a-5,b-5,a+6,b+6,INK);g.fill(a-4,b-4,a+5,b+5,col);g.fill(a-2,b-2,a+3,b+3,INK);
-            if(!mini&&inside(a,b)){
+            if(!mini&&inside(a,b)&&h>=75){
                 String label=mc.font.plainSubstrByWidth(focus.name(),w-30);
                 int width=mc.font.width(label),u=Math.clamp(a-width/2,left+4,left+w-width-4),v=b-top<40?Math.max(top+22,b+9):b-18;
                 if(v<top+39&&u<left+22)u=left+22;

@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.0.0   /   COMMUNITY TEST BUILD
+WAYFINDER FOR MINEBOUNDS   /   1.1.0   /   COMMUNITY TEST BUILD
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,7 +8,7 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.0.0.jar to Mods. Only the JAR belongs in that folder.
+3. Add Wayfinder-1.1.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press O or type /wf. Remap Wayfinder in Controls if O is already in use.
 
@@ -28,6 +28,26 @@ This does not verify a server claim. Check /collectables in game.
 Use Mark found or Restore in the menu to correct a mark. Found pins are
 still searchable. Leads lists two previously confirmed locations and ten
 unverified terrain matches. A terrain pattern alone cannot confirm a find.
+
+ROUTES IN MINECRAFT
+
+Press O > Routes. Choose From and select any of the 38 mines, then
+Set start. Use here starts at your current position. You can also pick
+a mine under Mines and click From here.
+
+Choose To mines or To mobs, search by name, then select a destination.
+The atlas has 89 mob types across 231 mapped camps. Camp listings
+use the horizontal distance from the selected start, not the walking
+distance. For repeated mobs, pick any listed camp or click its dot.
+Safe and hostile labels are map categories. A mapped camp is a possible
+spawn area and does not confirm that a live mob is present.
+
+Click On foot to preview flight connections and Via flight to switch
+back. Press Start to navigate. If you are away from the starting mine,
+the first leg guides you there. Step within 12 horizontal blocks and
+8 vertical blocks of the mine marker to advance automatically. Use
+Skip start if you are already inside the mine or want to go directly.
+Flight access depends on your unlocks. Board each flight yourself.
 
 MINES AND PLACES
 
@@ -63,20 +83,25 @@ Lakeside Grotto shows Started for one minute because no closing time is
 given. These estimates use the Cookout Wiki schedule saved 22 Dec 2026
 and its five-hour recurrence. The latest wiki data file did not include
 the full starting times. No server event feed is connected.
-If schedules move, edit config/wayfinder/timers.tsv while the game is
-closed. Use UTC timestamps, tab separators and the existing mine names.
-The last two columns are the cycle and open duration in seconds.
+If a schedule shifts, select Alerts > Sync > Opened now when you see
+the mine open. This saves the observed opening locally. Reset restores
+the original estimate for that mine. Choose Done to return to timers.
+No external app or manual configuration is needed.
 
 QUICK COMMANDS
 
 /wf                  Open the menu
+/wf routes           Open the in-game route planner
+/wf route A to B     Start at Mine A and finish at Mine B
+/wf route A to mob Crystal Elk     Go to the closest mapped camp from A
+/wf skip             Skip the starting mine and continue
 /wf next             Nearest unmarked skull by horizontal distance
 /wf skull W25        Track a specific skull
 /wf lead A1          Track a collectible lead
 /wf mine A           Navigate to a mine
 /wf find Wardenfall  Search for a place
 /wf block Andesite   Find a matching location
-/wf mob Crystal Elk  Look up an atlas location
+/wf mob Crystal Elk  Navigate to the nearest mapped Crystal Elk camp
 /wf flight A         Find a flight stop
 /wf via              Use flight connections for the current target
 /wf alerts           Open mine clocks

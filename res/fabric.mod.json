@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "mb_wayfinder",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Wayfinder for MineBounds",
   "description": "Unofficial Wardenfall collectible guide, mine clocks and terrain navigation.",
   "environment": "client",

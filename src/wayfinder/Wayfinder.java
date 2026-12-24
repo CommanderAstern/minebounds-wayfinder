@@ -131,6 +131,36 @@ public final class Wayfinder implements ClientModInitializer {
         return shape.max(Direction.Axis.Y)<=1.001&&shape.max(Direction.Axis.Y)>=.85?Cell.FLOOR:Cell.BLOCKED;
     }
     final Atlas atlas=new Atlas();
+    final Routes routes=new Routes(atlas);
+    Routes.Trip queued;
+    Future<?> previewTask;
+    int previewId;
+    void cancelPreview(){
+        ++previewId;
+        if(previewTask!=null)previewTask.cancel(true);
+        previewTask=null;
+    }
+    void preview(Point from,Place to,boolean fly,java.util.function.Consumer<Routes.Preview> show){
+        cancelPreview();int request=previewId;
+        previewTask=worker.submit(()->{
+            var result=routes.preview(from,to,fly,fly?null:survey.ground());
+            if(!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
+                if(request==previewId)show.accept(result);
+            });
+        });
+    }
+    void begin(Routes.Trip trip){
+        if(trip==null||!active)return;
+        if(trip.needsStart(here(Minecraft.getInstance()))){
+            start(trip.from());queued=trip;
+            tell("First "+Routes.shortName(dest)+", then "+trip.to().name()+". Use /wf skip to go directly.");
+        }else launch(trip);
+    }
+    void launch(Routes.Trip trip){
+        if(trip==null)return;
+        if(trip.fly())via(trip.to());else start(trip.to());
+        if(Routes.mob(trip.to()))tell(trip.to().name()+" • "+trip.to().role()+" • "+trip.to().type()+" • mapped spawn area");
+    }
     final List<Place> skulls=atlas.all.values().stream().filter(p->p.layer().equals("skull")).toList();
     final ArrayDeque<Place> transfers=new ArrayDeque<>();
     Place finish;
@@ -180,7 +210,7 @@ public final class Wayfinder implements ClientModInitializer {
         if(p==dest&&hidden(p))stop();
     }
     void stop(){
-        advised=false;roughRoute=false;finish=null;transfers.clear();generation++;if(task!=null)task.cancel(true);
+        queued=null;advised=false;roughRoute=false;finish=null;transfers.clear();generation++;if(task!=null)task.cancel(true);
         task=null;global=List.of();path=List.of();dest=null;search=null;cursor=0;status="";
     }
     void start(Place p){
@@ -201,9 +231,21 @@ public final class Wayfinder implements ClientModInitializer {
         switch(kind){
             case "menu" -> pending=0;
             case "alerts" -> pending=4;
+            case "routes" -> pending=6;
+            case "route" -> {
+                var trip=routes.parse(q,here(Minecraft.getInstance()));
+                if(trip==null)tell("Use /wf route A to B or /wf route A to mob Crystal Elk. Browse options in /wf routes.");
+                else begin(trip);
+            }
+            case "mob" -> {
+                var to=routes.resolveMob(q,here(Minecraft.getInstance()));
+                if(to==null)tell("Choose a specific mob in Routes > Mobs.");
+                else begin(new Routes.Trip(null,to,false));
+            }
+            case "skip" -> {if(queued==null)tell("No starting mine pending.");else launch(queued);}
             case "stop" -> {stop();tell("Route cleared.");}
             case "next" -> nearest();
-            case "via" -> {if(dest==null)tell("Choose a destination first.");else via(finish!=null?finish:dest);}
+            case "via" -> {if(dest==null)tell("Choose a destination first.");else {var next=queued;via(finish!=null?finish:dest);queued=next;}}
             case "skull","lead" -> {
                 var p=atlas.all.get((kind.equals("lead")?"lead-":"")+q.strip().toUpperCase(Locale.ROOT));
                 if(p==null||!p.layer().equals(kind))tell("Unknown pin. Try /wf skull W25 or /wf lead A1.");
@@ -223,8 +265,8 @@ public final class Wayfinder implements ClientModInitializer {
         key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",79,KeyMapping.Category.MISC));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
             var root=literal("wf").executes(c->command("menu",""));
-            for(String k:List.of("stop","alerts","next","via"))root.then(literal(k).executes(c->command(k,"")));
-            for(String k:List.of("skull","lead","mine","find","block","mob","flight"))
+            for(String k:List.of("stop","alerts","next","via","routes","skip"))root.then(literal(k).executes(c->command(k,"")));
+            for(String k:List.of("route","skull","lead","mine","find","block","mob","flight"))
                 root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
             dispatcher.register(root);
         });
@@ -232,7 +274,7 @@ public final class Wayfinder implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{
-            stop();worker.execute(survey::flush);worker.shutdown();
+            cancelPreview();stop();worker.execute(survey::flush);worker.shutdown();
             try{worker.awaitTermination(1200,TimeUnit.MILLISECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
         });
     }
@@ -252,7 +294,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
-            stop();world=mc.level;active=false;pending=-1;until=0;second=0;held=false;
+            cancelPreview();stop();world=mc.level;active=false;pending=-1;until=0;second=0;held=false;
             if(!worker.isShutdown())worker.execute(survey::flush);
             survey.seen.clear();
         }
@@ -278,6 +320,9 @@ public final class Wayfinder implements ClientModInitializer {
         if(age%3==0&&prefs.on("learn"))survey.sample(world,pos.getX()>>4,pos.getZ()>>4);
         if(dest==null)return;
         Point p=here(mc);
+        if(queued!=null&&Routes.reached(p,queued.from())){
+            var trip=queued;launch(trip);return;
+        }
         if(finish!=null){
             if(!transfers.isEmpty()&&p.dist(transfers.peek().p())<12&&Math.abs(p.y()-transfers.peek().p().y())<10)
                 changeLeg(transfers.remove(),p);
@@ -286,6 +331,10 @@ public final class Wayfinder implements ClientModInitializer {
                 search=null;path=List.of();status="Fly to "+transfers.peek().name();return;
             }else if(status.startsWith("Fly to "))status="Local";
         }
+        if(Routes.mob(dest)&&p.dist(dest.p())<=7&&Math.abs(p.y()-dest.p().y())<=6){
+            path=List.of();search=null;status="Spawn area";return;
+        }
+        if(status.equals("Spawn area"))status="Local";
         if(p.dist(dest.p())<=2.5&&Math.abs(p.y()-dest.p().y())<=2.5){
             path=List.of();search=null;status="Arrived";return;
         }
@@ -329,6 +378,9 @@ public final class Wayfinder implements ClientModInitializer {
             }
             int space=Math.min(w-12,235);
             String line=status.startsWith("Fly to ")?status:dest.label()+"  /  "+Math.round(p.dist(dest.p()))+"m  /  "+status;
+            if(queued!=null&&!status.startsWith("Fly to "))
+                line="1/2  "+Routes.shortName(dest)+"  "+Math.round(p.dist(dest.p()))+"m  >  "+Routes.shortName(queued.to());
+            else if(Routes.mob(dest))line=dest.name()+"  /  "+Math.round(p.dist(dest.p()))+"m  /  "+status;
             g.fill(5,h-53,space+5,h-38,0xe20d1924);g.fill(5,h-53,7,h-38,0xff6fe9c3);
             g.text(mc.font,mc.font.plainSubstrByWidth(line,space-8),10,h-49,0xffe9f9f6);
         }

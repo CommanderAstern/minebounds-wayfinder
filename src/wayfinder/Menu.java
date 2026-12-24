@@ -11,7 +11,8 @@ import wayfinder.Atlas.*;
 final class Menu extends Screen {
     static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
         MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
-    static final String[] TABS={"Skulls","Leads","Mines","Places","Alerts","Settings"};
+    static final String[] TABS={"Skulls","Leads","Mines","Places","Alerts","Settings","Routes"};
+    static final int[] ORDER={0,1,2,6,3,4,5};
     final Wayfinder wf;
     final Prefs prefs;
     final List<Hit> buttons=new ArrayList<>();
@@ -25,28 +26,98 @@ final class Menu extends Screen {
     String query="";
     List<Place> list=List.of();
     Place selected;
+    Place from;
+    boolean pickFrom,mobs,fly,sync;
+    Routes.Preview preview;
+    long due;
+    int top(){return body+(tab==6?20:0);}
+    void routePage(boolean choosing,boolean mob){
+        pickFrom=choosing;mobs=mob;tab(6);
+    }
+    void setFrom(Place mine){from=mine;routePage(false,mobs);}
+    void routeFilter(){
+        Point base=from==null?Wayfinder.here(minecraft):from.p();
+        list=wf.routes.choices(!pickFrom&&mobs,query,pickFrom?null:from,base);
+        if(!list.contains(selected))selected=list.isEmpty()?null:list.getFirst();
+        offset=Math.clamp(list.indexOf(selected),0,Math.max(0,list.size()-rows));
+        plan();
+    }
+    void plan(){
+        wf.cancelPreview();due=0;preview=null;
+        if(selected!=null){
+            Point origin=from==null?Wayfinder.here(minecraft):from.p();
+            preview=new Routes.Preview(origin,List.of(),List.of(),false,pickFrom?"Choose a mine":"Planning…");
+            if(!pickFrom)due=System.nanoTime()+100_000_000L;
+        }
+        fit();
+    }
+    void frameRoute(){
+        Point p=preview.from(),q=selected.p();
+        double x0=Math.min(p.x(),q.x()),x1=Math.max(p.x(),q.x());
+        double z0=Math.min(p.z(),q.z()),z1=Math.max(p.z(),q.z());
+        for(Point v:preview.path()){x0=Math.min(x0,v.x());x1=Math.max(x1,v.x());z0=Math.min(z0,v.z());z1=Math.max(z1,v.z());}
+        for(Place v:preview.stops()){x0=Math.min(x0,v.p().x());x1=Math.max(x1,v.p().x());z0=Math.min(z0,v.p().z());z1=Math.max(z1,v.p().z());}
+        cx=(x0+x1)/2;cz=(z0+z1)/2;
+        zoom=Math.clamp(Math.min((w-rail-65)/(x1-x0+20),(bottom-top()-70)/(z1-z0+20)),.012,3);
+    }
+    @Override public void removed(){wf.cancelPreview();super.removed();}
+    void routeBar(GuiGraphicsExtractor g){
+        int a=x+5,b=a+rail+5,wide=w-rail-15;
+        button(g,a,body,rail,17,"From  "+Routes.shortName(from),pickFrom?TEAL:PANEL,MINT,()->routePage(true,mobs));
+        if(pickFrom){
+            button(g,b,body,wide/2-1,17,"Use here",TEAL,MINT,()->setFrom(null));
+            button(g,b+wide/2+1,body,wide-wide/2-1,17,"Back",PANEL,TEXT,()->routePage(false,mobs));
+        }else{
+            button(g,b,body,wide/2-1,17,"To mines",mobs?PANEL:TEAL,mobs?FAINT:MINT,()->routePage(false,false));
+            button(g,b+wide/2+1,body,wide-wide/2-1,17,"To mobs",mobs?TEAL:PANEL,mobs?MINT:FAINT,()->routePage(false,true));
+        }
+        if(due!=0&&System.nanoTime()>=due&&preview!=null){
+            due=0;
+            wf.preview(preview.from(),selected,fly,result->{preview=result;frameRoute();});
+        }
+    }
+    void routeInfo(GuiGraphicsExtractor g,int left,int wide){
+        if(selected==null){text(g,"Change your search",left,bottom-28,FAINT,wide);return;}
+        Place p=selected;
+        String detail=Routes.mob(p)?p.type()+"  /  "+(p.name().equals(p.role())?p.name():p.name()+"  •  "+p.role()):p.label();
+        if(pickFrom)detail="Select starting mine";
+        text(g,detail,left,bottom-39,Routes.mob(p)&&p.type().startsWith("Hostile")?GOLD:TEXT,wide);
+        String info=pickFrom?p.label():preview.caption();
+        if(!pickFrom&&wide>244)info+="   /   "+p.p().coords();
+        text(g,info,left,bottom-29,preview.rough()?0xffeeb2ff:MINT,wide);
+        if(pickFrom){
+            button(g,left,bottom-17,wide,17,"Set start",MINT,BG,()->setFrom(p));return;
+        }
+        int split=wide/2;
+        button(g,left,bottom-17,split-2,17,fly?"Via flight":"On foot",RAISED,TEXT,()->{fly=!fly;plan();});
+        button(g,left+split,bottom-17,wide-split,17,"Start",MINT,BG,()->{wf.begin(new Routes.Trip(from,p,fly));onClose();});
+    }
+
+
     Menu(Wayfinder wf,int tab){
         super(Component.literal("Wayfinder • MineBounds"));
         this.wf=wf;prefs=wf.prefs;this.tab=tab;
         if(tab==0&&wf.dest!=null){
             tab=switch(wf.dest.layer()){case "skull"->0;case "lead"->1;case "mines","special"->2;default->3;};
             this.tab=tab;selected=wf.dest;
+            if(Routes.mob(wf.dest)){this.tab=6;mobs=true;}
         }
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
         w=Math.min(730,width-12);h=Math.min(425,height-8);x=(width-w)/2;y=(height-h)/2;
         body=y+43;bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
-        row=h>=248?25:17;rows=Math.max(1,(bottom-body-39)/row);
-        if(tab<4){
-            EditBox field=new EditBox(font,x+11,body+5,rail-12,12,Component.literal("Filter locations"));
-            field.setBordered(false);field.setHint(Component.literal(tab==2?"Mine or block…":"Search…"));
+        row=h>=248?25:17;rows=Math.max(1,(bottom-top()-39)/row);
+        if(tab<4||tab==6){
+            EditBox field=new EditBox(font,x+11,top()+5,rail-12,12,Component.literal("Filter locations"));
+            field.setBordered(false);field.setHint(Component.literal(tab==6?(!pickFrom&&mobs?"Search mobs…":"Search mines…"):tab==2?"Mine or block…":"Search…"));
             field.setMaxLength(64);field.setTextColor(TEXT);field.setValue(query);
             field.setResponder(s->{query=s;offset=0;selected=null;filter();});
             addRenderableWidget(field);filter();
         }
     }
     void filter(){
+        if(tab==6){routeFilter();return;}
         String q=Atlas.norm(query);boolean letter=tab==2&&q.length()==1&&Character.isLetter(q.charAt(0));
         Point here=Wayfinder.here(minecraft);
         var items=new ArrayList<Place>();
@@ -67,13 +138,14 @@ final class Menu extends Screen {
         fit();
     }
     void fit(){
+        if(tab==6&&preview!=null){frameRoute();return;}
         var p=Wayfinder.here(minecraft);
         if(selected==null){cx=p.x();cz=p.z();zoom=.5;return;}
         Point q=selected.p();cx=(p.x()+q.x())*.5;cz=(p.z()+q.z())*.5;
         zoom=Math.clamp(Math.min((w-rail-48)/(Math.abs(p.x()-q.x())+42),(bottom-body-66)/(Math.abs(p.z()-q.z())+42)),.025,3);
     }
-    void select(Place p){selected=p;fit();}
-    void tab(int n){tab=n;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
+    void select(Place p){selected=p;if(tab==6)plan();else fit();}
+    void tab(int n){wf.cancelPreview();preview=null;due=0;tab=n;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
     void text(GuiGraphicsExtractor g,String s,int a,int b,int color,int limit){
         g.text(font,font.plainSubstrByWidth(s,Math.max(1,limit)),a,b,color);
     }
@@ -111,20 +183,22 @@ final class Menu extends Screen {
         int center=x+w/2;
         text(g,count+" / 30 skulls",center-36,y+6,GOLD,80);
         g.fill(center-36,y+17,center+29,y+19,RAISED);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,GOLD);
+        if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",RAISED,GOLD,()->{wf.launch(wf.queued);onClose();});
         if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",RAISED,GOLD,wf::stop);
         button(g,x+w-22,y+4,17,15,"X",PANEL,TEXT,this::onClose);
-        for(int i=0;i<6;i++){
-            int id=i,a=x+5+(w-8)*i/6,b=x+5+(w-8)*(i+1)/6;
-            button(g,a,y+23,b-a-2,16,TABS[i],i==tab?TEAL:PANEL,i==tab?MINT:FAINT,()->tab(id));
-            if(i==tab)g.fill(a,y+38,b-2,y+39,MINT);
+        for(int i=0;i<ORDER.length;i++){
+            int id=ORDER[i],a=x+5+(w-8)*i/ORDER.length,b=x+5+(w-8)*(i+1)/ORDER.length;
+            button(g,a,y+23,b-a-2,16,id==5&&w<365?"Setup":TABS[id],id==tab?TEAL:PANEL,id==tab?MINT:FAINT,()->{pickFrom=false;tab(id);});
+            if(id==tab)g.fill(a,y+38,b-2,y+39,MINT);
         }
         if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
         super.extractRenderState(g);
     }
     void atlas(GuiGraphicsExtractor g){
-        int a=x+5,b=body;
+        if(tab==6)routeBar(g);
+        int a=x+5,b=top();
         g.fill(a,b,a+rail,b+17,PANEL);g.fill(a,b+16,a+rail,b+17,OVER);
-        b+=20;Point me=Wayfinder.here(minecraft);
+        b+=20;Point me=tab==6&&from!=null?from.p():Wayfinder.here(minecraft);
         if(list.isEmpty())text(g,"No matches",a+5,b+4,FAINT,rail-8);
         for(int i=offset;i<list.size()&&i<offset+rows;i++,b+=row){
             Place p=list.get(i);
@@ -132,28 +206,33 @@ final class Menu extends Screen {
             Hit hit=new Hit(a,b,rail,row-1,()->select(p));buttons.add(hit);
             g.fill(a,b,a+rail,b+row-1,p==selected?TEAL:hit.at(g.mouseX(),g.mouseY())?OVER:PANEL);
             if(p==selected)g.fill(a,b,a+2,b+row-1,MINT);
-            String label=tab==2&&rail<155&&p.layer().equals("mines")?p.type().substring(5)+"  "+p.name():p.label(),dist=found?"Found":Math.round(me.dist(p.p()))+"m";
+            String label=(tab==2||tab==6)&&rail<155&&p.layer().equals("mines")?p.type().substring(5)+"  "+p.name():p.label(),dist=found?"Found":Math.round(me.dist(p.p()))+"m";
             if(tab==0)label="Skull "+p.name();
             if(tab==1)label=p.name()+"  "+(p.type().equals("Unverified")?"?":"OK");
             int tw=font.width(dist);
             text(g,label,a+5,b+4,found?FAINT:TEXT,rail-15-tw);
             text(g,dist,a+rail-5-tw,b+4,p==selected?MINT:FAINT,tw);
-            if(row>=25)text(g,tab==0?"Fossil Dragon":tab==1?p.type():tab==2&&!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),a+5,b+14,FAINT,rail-10);
+            if(row>=25)text(g,tab==0?"Fossil Dragon":tab==1?p.type():Routes.mob(p)?p.type()+"  /  "+(int)Math.floor(p.p().x())+"  "+(int)Math.floor(p.p().z()):tab==2&&!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),a+5,b+14,FAINT,rail-10);
         }
         int page=bottom-16;
         button(g,a,page,19,16,"<",RAISED,TEXT,()->scroll(-rows));
         button(g,a+rail-19,page,19,16,">",RAISED,TEXT,()->scroll(rows));
-        if(tab==0)button(g,a+21,page,rail-42,16,"Nearest",PANEL,GOLD,()->{wf.nearest();onClose();});
+        if(tab==2&&selected!=null)button(g,a+21,page,rail-42,16,"From here",PANEL,MINT,()->setFrom(selected));
+        else if(tab==0)button(g,a+21,page,rail-42,16,"Nearest",PANEL,GOLD,()->{wf.nearest();onClose();});
         else g.centeredText(font,list.isEmpty()?"0":(offset+1)+" / "+list.size(),a+rail/2,page+4,FAINT);
-        int l=x+rail+10,wide=w-rail-15,high=bottom-body-42;
-        chart=Chart.draw(g,wf,l,body,wide,high,cx,cz,zoom,selected,list,false);
-        button(g,l+3,body+3,15,15,"+",BG,MINT,()->zoom(1.5));
-        button(g,l+3,body+20,15,15,"-",BG,MINT,()->zoom(1/1.5));
-        button(g,l+wide-33,body+3,30,15,"Fit",BG,TEXT,this::fit);
+        int l=x+rail+10,wide=w-rail-15,high=bottom-top()-42;
+        if(tab==6){
+            chart=new Chart(l,top(),wide,high,cx,cz,zoom);
+            chart.paint(g,wf,selected,list,false,preview);
+        }else chart=Chart.draw(g,wf,l,body,wide,high,cx,cz,zoom,selected,list,false);
+        button(g,l+3,top()+3,15,15,"+",BG,MINT,()->zoom(1.5));
+        button(g,l+3,top()+20,15,15,"-",BG,MINT,()->zoom(1/1.5));
+        button(g,l+wide-33,top()+3,30,15,"Fit",BG,TEXT,this::fit);
         if(high>102){
-            g.fill(l,body+high-15,l+wide,body+high,0xca091924);
-            text(g,"North up   /   Scroll to zoom   /   Drag to pan",l+5,body+high-11,TEXT,wide-9);
+            g.fill(l,top()+high-15,l+wide,top()+high,0xca091924);
+            text(g,tab==6?(pickFrom?"Pick a mine, then Set start":mobs?"Mapped camps   /   Distance from start":"Mint start   /   Gold destination"):"North up   /   Scroll to zoom   /   Drag to pan",l+5,top()+high-11,TEXT,wide-9);
         }
+        if(tab==6){routeInfo(g,l,wide);return;}
         if(selected==null)return;
         Place p=selected;
         boolean done=wf.hidden(p);
@@ -175,19 +254,31 @@ final class Menu extends Screen {
         if(!done)button(g,l+split,bottom-17,wide-split,17,"Navigate",MINT,BG,()->{wf.start(p);onClose();});
     }
     void alerts(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=Math.min(34,(bottom-body-14)/7);
+        int a=x+5,half=(w-12)/2,r=Math.min(34,(bottom-body-16)/7);
         switcher(g,a,body,half,r-1,"Top timers","timers");
         switcher(g,a+half+2,body,half,r-1,"Opening alerts","warnings");
         int b=body+r;
         for(var m:prefs.mines){
             if(b+r>bottom-11)break;
-            var reading=m.read(System.currentTimeMillis()/1000);
+            var reading=prefs.reading(m,System.currentTimeMillis()/1000);
+            if(sync){
+                g.fill(a,b,a+half,b+r-1,PANEL);
+                text(g,m.name(),a+5,b+(r-9)/2,prefs.custom(m)?MINT:TEXT,half-9);
+                button(g,a+half+1,b,half-55,r-1,"Opened now",TEAL,MINT,()->{
+                    long now=System.currentTimeMillis()/1000;prefs.align(m,now);wf.refresh(now);wf.until=0;
+                });
+                button(g,a+half*2-52,b,54,r-1,"Reset",RAISED,prefs.custom(m)?GOLD:FAINT,()->{
+                    prefs.restore(m);wf.refresh(System.currentTimeMillis()/1000);wf.until=0;
+                });
+                b+=r;continue;
+            }
             switcher(g,a,b,w-10,r-1,m.name(),m.key());
             text(g,reading.text(),a+half,b+(r-9)/2,reading.open()?MINT:GOLD,half-82);
             button(g,x+w-87,b+1,49,r-3,"Go",TEAL,MINT,()->{wf.command("mine",m.name());onClose();});
             b+=r;
         }
-        text(g,"~ Wiki estimates   •   Open counts down to closing",a+2,bottom-10,FAINT,w-14);
+        text(g,sync?"Mint = adjusted   /   Reset to wiki":"~ Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
+        button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
     }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(38,(bottom-body-15)/5);
@@ -228,7 +319,7 @@ final class Menu extends Screen {
         drag=false;
         if(!moved&&chart!=null){
             var p=chart.hit(e.x(),e.y(),list,wf);
-            if(p!=null){selected=p;offset=Math.clamp(list.indexOf(p),0,Math.max(0,list.size()-rows));}
+            if(p!=null){selected=p;if(tab==6)plan();offset=Math.clamp(list.indexOf(p),0,Math.max(0,list.size()-rows));}
         }
         return true;
     }
