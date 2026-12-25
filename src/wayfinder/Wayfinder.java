@@ -236,11 +236,12 @@ public final class Wayfinder implements ClientModInitializer {
         boolean demo=journal.demoUntil>second;
         String message=demo?journal.demo:journal.toast;
         boolean toast=demo||journal.until>=second&&(message.startsWith("AH")||visible);
-        int count=visible?journal.data.quests.size():0;
+        int count=visible?journal.hudCount():0;
         if(count==0&&!toast)return;
         var box=UpgradeLayout.create(g.guiWidth(),g.guiHeight(),count,prefs.num("questOffset",3,4),second);
         int a=6,b=box.top(),width=box.width(),i=0;
         for(var q:journal.data.quests.values()){
+            if(!q.showBar())continue;
             if(i>=box.first()+box.rows())break;
             if(i++<box.first())continue;
             int color=q.confirmed()?Menu.GOLD:Menu.MINT;

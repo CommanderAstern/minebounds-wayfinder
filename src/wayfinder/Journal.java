@@ -13,6 +13,8 @@ final class Journal {
         int total(){return (int)Math.min(goal,(long)progress+local);}
         boolean ready(){return total()>=goal;}
         boolean confirmed(){return progress>=goal;}
+        // A completed block requirement does not prove the player spent the shards.
+        boolean showBar(){return level<99||level==99&&!confirmed();}
         String count(){return (local==0?"":"~")+fmt(total())+" / "+fmt(goal);}
     }
     record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
@@ -138,11 +140,39 @@ final class Journal {
         return Arrays.stream(GLYPHS.split(b.toString())).map(String::strip).filter(s->!s.isEmpty()).toList();
     }
     static final Pattern COUNT=Pattern.compile("([\\d,]+)\\s*/\\s*([\\d,]+)");
-    static final Pattern LEVEL=Pattern.compile("(?i)level\\s+(\\d+)\\s*/\\s*100");
+    static final Pattern LEVEL=Pattern.compile("(?i)level(?:\\s*:\\s*|\\s+)(\\d+)\\s*/\\s*100");
+    static final Pattern MAX_LEVEL=Pattern.compile("(?i)level(?:\\s*:\\s*|\\s+)(?:100\\s*/\\s*100(?:\\s*\\(max\\))?|max(?:ed)?)");
     static final Pattern STACK=Pattern.compile("(.+?)\\s+[x×X](\\d[\\d,]{0,8})$");
     static final Pattern SELLER=Pattern.compile("(?i)^by\\s+(.{1,64}?)\\s+[-–—•·]\\s*.+$");
     static final Pattern AMOUNT=Pattern.compile("[0-9][0-9,]{0,17}");
     static long number(String s){return Long.parseLong(s.replace(",",""));}
+    // A maxed enchant can lose the entire "Required mutation quest" section.
+    // Only trust an unambiguous name and current level in the same menu header.
+    static String maxedEnchant(List<String> fields){
+        if(browse(fields))return null;
+        String name=null;
+        boolean max=false;
+        for(int i=0;i<fields.size();i++){
+            String field=fields.get(i);
+            if(field.equalsIgnoreCase("next level"))return null;
+            if(MAX_LEVEL.matcher(field).matches()){
+                if(name==null||max)return null;
+                max=true;
+            }else if(LEVEL.matcher(field).matches())return null;
+            else if(i<8){
+                for(var e:Book.all)if(e.name().equalsIgnoreCase(field)){
+                    if(name!=null&&!name.equals(e.name()))return null;
+                    name=e.name();break;
+                }
+            }
+        }
+        return max?name:null;
+    }
+    int hudCount(){
+        int count=0;
+        for(var quest:data.quests.values())if(quest.showBar())count++;
+        return count;
+    }
     static Quest quest(List<String> f,long now){
         String full=String.join("|",f).toLowerCase(Locale.ROOT);
         if(!full.contains("required mutation quest")||!full.contains("blocks mined"))return null;
@@ -195,6 +225,13 @@ final class Journal {
     void notify(String message){demoUntil=0;toast=message;until=System.currentTimeMillis()/1000+9;}
     void observe(String raw,long now){
         var f=fields(raw);banner="";bargain=false;
+        if(!data.quests.isEmpty()){
+            String maxed=maxedEnchant(f);
+            if(maxed!=null&&data.quests.containsKey(maxed)){
+                forget(maxed);
+                return;
+            }
+        }
         Quest next=quest(f,now);
         if(next!=null){
             var stats=new TreeMap<String,String>();

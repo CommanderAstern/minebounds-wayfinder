@@ -125,7 +125,14 @@ final class QuestSync {
     void learn(Dialog d,long now){
         if(now>learnUntil){clearLesson();return;}
         if(trail.size()<3){offered=controls(d);System.out.println("[Wayfinder] Enchant path step "+(trail.size()+1)+" • "+offered.size()+" controls");return;}
-        var q=Journal.quest(Journal.fields(String.join("\n",DialogText.lines(d))),now/1000);
+        var fields=Journal.fields(String.join("\n",DialogText.lines(d)));
+        String maxed=Journal.maxedEnchant(fields);
+        if(maxed!=null&&matchesName(trail.getFirst(),maxed)){
+            routes.remove(maxed);
+            status=maxed+" • Max level";
+            clearLesson();return;
+        }
+        var q=Journal.quest(fields,now/1000);
         if(safe(trail,q)){
             routes.put(q.name(),new Route(List.copyOf(trail),q.level(),q.goal()));
             status="Ready • "+q.name();
@@ -214,7 +221,13 @@ final class QuestSync {
             if(now>deadline||!valid(route,current)){stop("Check Upgrades again");return false;}
             if(step==3){
                 String raw=String.join("\n",DialogText.lines(dialog));
-                var q=Journal.quest(Journal.fields(raw),now/1000);
+                var fields=Journal.fields(raw);
+                if(target.equals(Journal.maxedEnchant(fields))){
+                    wf.journal.forget(target);
+                    routes.remove(target);
+                    stop(target+" • Max level");return true;
+                }
+                var q=Journal.quest(fields,now/1000);
                 if(!valid(route,q)||!target.equals(q.name())){error("Quest changed • open Upgrades again");return false;}
                 if(current.confirmed()){stop("Goal met");return true;}
                 wf.journal.observe(raw,now/1000);

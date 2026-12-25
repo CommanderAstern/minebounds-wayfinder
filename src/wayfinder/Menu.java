@@ -962,7 +962,9 @@ final class Menu extends Screen {
             String state=q.ready()?sync.state(q):Book.fmt(q.goal()-q.total())+" left";
             text(g,q.count()+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
-            g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
+            if(q.showBar()){
+                g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
+            }
             if(step>44)text(g,(q.local()>0?Book.fmt(q.progress())+" confirmed   +   "+Book.fmt(q.local())+" local":q.confirmed()?"Ready to upgrade":"Confirmed count")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
             if(W>=375&&sync.canCheck(q)){
                 int left=r-68;

@@ -116,6 +116,28 @@ final class JournalTest {
         check(!j.live("Archaeologist Lv 86 Mutation Quest 700/800 blocks mined",33));
         check(j.live("Archaeologist Lv 86 Mutation Quest 700/700 blocks mined",33));
         check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Black Hole").local()==2);
+        var last=new Journal(tmp.resolve("final-level.json"));
+        String finalQuest=quest.replace("86 / 100","99 / 100").replace("699/700","749/750");
+        last.observe(finalQuest,40);last.observe(other,40);last.mined();
+        check(last.hudCount()==2&&last.pendingGoals.contains("Archaeologist"));
+        last.observe(finalQuest.replace("749/750","750/750"),41);
+        check(last.hudCount()==1&&last.data.quests.size()==2&&!last.data.quests.get("Archaeologist").showBar());
+        check(last.data.quests.get("Black Hole").showBar()&&last.pendingGoals.isEmpty());
+        last.flush(Runnable::run);last=new Journal(last.file);
+        check(last.hudCount()==1&&last.data.quests.size()==2);
+        for(String unrelated:List.of("Level 100 / 100","Archaeologist\nMutation level: 5/5",
+            "Archaeologist\nLevel 99 / 100\nNext level\nLevel 100 / 100",
+            "Archaeologist\nBlack Hole\nLevel 100/100","BROWSE\nMY LISTINGS\nSELL\nArchaeologist\nLevel 100/100")){
+            last.observe(unrelated,42);check(last.data.quests.size()==2);
+        }
+        last.observe("ᴛɪᴇʀ ɪ\ue123ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ\nʟᴇᴠᴇʟ 100 / 100",43);
+        check(last.data.quests.size()==1&&last.data.quests.containsKey("Black Hole")&&last.dirty);
+        last.mined();check(last.pendingGoals.contains("Black Hole"));
+        last.observe("Black Hole\nLevel: MAX",44);
+        check(last.pendingGoals.isEmpty()&&last.hudCount()==0);
+        last.flush(Runnable::run);check(new Journal(last.file).data.quests.isEmpty());
+        Files.delete(last.file);
+        last.observe(quest,45);check(last.hudCount()==1);
         var layout=UpgradeLayout.create(1280,680,3,3,0);check(layout.top()==7+layout.width()&&layout.rows()==3);
         for(int height:new int[]{180,240,360,680})for(int count=1;count<=61;count++){
             var seen=new java.util.BitSet();
