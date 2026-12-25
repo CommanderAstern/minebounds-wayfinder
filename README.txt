@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.7.2
+WAYFINDER FOR MINEBOUNDS   /   1.7.3
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,16 +8,17 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.7.2.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.7.3.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.7.2
+TOOLS IN 1.7.3
 
 CODEX
 Open your inventory with E for a narrow, full-height column on the right. Bookmarks
 appear on the left after you save an entry. Use the minus button to collapse them and Codex + to restore.
 Use M > Codex or /wf codex for a dedicated screen, including at small sizes.
+Click the gear next to the star to adjust the width with - and + or the arrow keys. Auto restores responsive sizing. Your choice is saved locally.
 Use / for search. Type a product under NPCs or a drop under Mobs.
 Click a result for details. Look up an inventory stack with R, see uses
 with U and bookmark with A or right-click on a Codex entry. Normal slot

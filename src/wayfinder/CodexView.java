@@ -51,19 +51,29 @@ final class CodexView {
             return x>=screenWidth-width&&y>=top&&y<top+height;
         }
     }
-    static Dock inventoryDock(int w,int h,boolean shifted){
+    static final int AUTO=1, MIN_COLUMNS=5, MAX_COLUMNS=24, PITCH=19;
+    static int maxColumns(int w,boolean shifted){
         int room=(w-(shifted?336:176))/2-8;
-        int width=Math.min(room,Math.clamp(w/5,116,186));
+        // Keep space for the centered details popup as well as the vanilla inventory.
+        return Math.clamp((Math.min(room,(w-232)/2)-10)/PITCH,MIN_COLUMNS,MAX_COLUMNS);
+    }
+    static Dock inventoryDock(int w,int h,boolean shifted,int columns){
+        int room=(w-(shifted?336:176))/2-8;
+        int width=columns==AUTO?Math.clamp(w/5,116,186)
+            :10+PITCH*Math.clamp(columns,MIN_COLUMNS,maxColumns(w,shifted));
+        width=Math.min(room,width);
         return new Dock(width,2,h-4);
     }
     record Grid(int top,int bottom,int cols,int lines){}
     static Grid inventoryGrid(Dock dock,int filterRows,boolean items){
         int top=dock.top()+76+15*(filterRows-1),bottom=dock.top()+dock.height()-24;
-        int cols=Math.max(1,(dock.width()-10)/(items?19:56));
-        int lines=Math.max(1,(bottom-top)/(items?19:42));
+        int cols=Math.max(1,(dock.width()-10)/(items?PITCH:56));
+        int lines=Math.max(1,(bottom-top)/(items?PITCH:42));
         return new Grid(top,bottom,cols,lines);
     }
     private Dock dock;
+    private boolean settings;
+    private int columns,limit;
     private int lastBag=-1,pressed=-1;
     private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed,showList;
     private List<Entry> results;
@@ -72,16 +82,18 @@ final class CodexView {
         this.wf=wf;
         book=new Codex();
         saved=book.saved(wf.prefs);
+        columns=wf.prefs.num("codexColumns",AUTO,MAX_COLUMNS);
         collapsed=!wf.prefs.on("codexInventory");
         filter();
     }
     void attach(Screen screen){
-        library=screen instanceof Library;
-        pressed=-1;focus=0;hover=null;targets.clear();
+        library=screen instanceof Library;settings=false;
+        pressed=-1;focus(0);hover=null;targets.clear();
         closeDetails();
         if(library&&!results.isEmpty())open(results.getFirst(),false);
+        ScreenEvents.remove(screen).register(s->focus(0));
         ScreenEvents.afterExtract(screen).register((s,g)->{
-            if(live(s))draw(s,g);
+            if(live(s))draw(s,g);else focus(0);
         });
         ScreenMouseEvents.allowMouseClick(screen).register((s,e)->{
             if(!live(s))return true;
@@ -110,7 +122,7 @@ final class CodexView {
     private void filter(){results=book.filter(tab,category,search,savedOnly?saved:null);page=0;}
     private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
     private void closeDetails(){
-        selected=null;back.clear();map=uses=showList=false;focus=0;detail="";rows=List.of();
+        selected=null;back.clear();map=uses=showList=false;focus(0);detail="";rows=List.of();
     }
     private void open(Entry e,boolean showUses){
         if(e==null)return;
@@ -118,7 +130,7 @@ final class CodexView {
             if(back.size()>=48)back.removeLast();
             back.push(new State(selected,spot,scroll,qty,uses,map,detail));
         }
-        selected=e;uses=showUses;showList=false;focus=spot=0;map=false;qty=1;detail="";
+        selected=e;uses=showUses;showList=false;focus(0);spot=0;map=false;qty=1;detail="";
         if(e.tab()!=0&&!search.isBlank()&&e.rows().stream().anyMatch(r->Codex.lower(r.label()).contains(Codex.lower(search))))detail=search;
         lastBag=-1;
         refresh();
@@ -127,7 +139,7 @@ final class CodexView {
         if(map||showList){map=showList=false;return;}
         if(back.isEmpty()){closeDetails();return;}
         var v=back.pop();selected=v.entry;spot=v.spot;qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
-        focus=0;refresh();scroll=v.scroll;
+        focus(0);refresh();scroll=v.scroll;
     }
     private void mark(Entry e){
         if(e==null)return;
@@ -135,20 +147,39 @@ final class CodexView {
         wf.prefs.set("codexPins",String.join("|",saved));
         if(savedOnly)filter();
     }
+    private void focus(int field){
+        if(focus==field)return;
+        focus=field;
+        // The SDL client only delivers typed characters while a text owner is active.
+        mc.textInputManager().onTextInputFocusChange(this,field!=0);
+    }
     private String input(){return focus==1?search:detail;}
     private void change(String text){
         if(focus==1){search=text;filter();}
         else{detail=text;refresh();}
     }
+    static int widthStep(KeyEvent e){
+        // Some keyboards report the navigation cluster as keypad 4 and 6.
+        if(e.key()==KEY_LEFT||e.keycode()==KEYCODE_LEFT||e.key()==KEY_NUMPAD4)return -1;
+        if(e.key()==KEY_RIGHT||e.keycode()==KEYCODE_RIGHT||e.key()==KEY_NUMPAD6)return 1;
+        return 0;
+    }
     private boolean key(KeyEvent e){
         int k=e.key();
+        if(settings){
+            if(k==KEY_ESCAPE||mc.options.keyInventory.matches(e)){settings=false;return true;}
+            int step=widthStep(e);
+            if(step!=0)resize(step);
+            if(k==KEY_RETURN||k==KEY_NUMPADENTER)settings=false;
+            return true;
+        }
         if(focus!=0){
             String value=input();
-            if(k==KEY_ESCAPE){focus=0;return true;}
+            if(k==KEY_ESCAPE){focus(0);return true;}
             if(k==KEY_RETURN||k==KEY_NUMPADENTER){
                 if(focus==1&&!results.isEmpty())open(results.getFirst(),false);
                 else if(focus==2&&!rows.isEmpty())follow(rows.getFirst());
-                focus=0;return true;
+                focus(0);return true;
             }
             if(k==KEY_BACKSPACE&&!value.isEmpty())change(e.hasControlDown()?"":value.substring(0,value.offsetByCodePoints(value.length(),-1)));
             if(k==KEY_DELETE||k==KEY_A&&e.hasControlDown())change("");
@@ -160,7 +191,7 @@ final class CodexView {
             if(library){mc.gui.screen().onClose();return true;}
             return false;
         }
-        if(k==KEY_SLASH){focus=1;return true;}
+        if(k==KEY_SLASH){focus(1);return true;}
         if(k==KEY_LEFT&&selected!=null){previous();return true;}
         if(k==KEY_PAGEDOWN||k==KEY_PAGEUP){turn(k==KEY_PAGEUP?-1:1);return true;}
         Entry target=hover!=null?hover:selected;
@@ -176,6 +207,7 @@ final class CodexView {
     private boolean inside(double x,double y){return selected!=null&&x>=panelX&&x<panelX+panelW&&y>=panelY&&y<panelY+panelH;}
     private boolean wheel(double x,double y,double delta){
         int n=delta>0?-1:1;
+        if(settings&&dock!=null&&dock.contains(w,x,y))return true;
         if(inside(x,y)){shift(n*(rows.size()>25?3:1));return true;}
         if(!library&&(collapsed||recipeBook||compact))return false;
         if(dock!=null&&dock.contains(w,x,y)){turn(n);return true;}
@@ -188,7 +220,7 @@ final class CodexView {
         return event.buttonInfo().isRightMouse();
     }
     private boolean click(MouseButtonEvent e){
-        focus=0;
+        focus(0);
         for(int i=targets.size()-1;i>=0;i--){
             Hit hit=targets.get(i);
             if(!hit.contains(e.x(),e.y()))continue;
@@ -204,7 +236,7 @@ final class CodexView {
     }
     private void follow(Row row){
         if(row.target().startsWith("@")){
-            spot=Integer.parseInt(row.target().substring(1));map=true;focus=0;
+            spot=Integer.parseInt(row.target().substring(1));map=true;focus(0);
         }else open(book.entries.get(row.target()),false);
     }
     private String title(ItemStack stack){
@@ -229,6 +261,7 @@ final class CodexView {
         compact=w<386||h<228;
         g.nextStratum();
         if(!library&&(collapsed||recipeBook||compact)){
+            settings=false;focus(0);
             if(selected!=null)closeDetails();
             button(g,w-60,4,56,16,collapsed?"Codex +":"Codex >",TEAL,MINT,()->{
                 if(collapsed){collapsed=false;wf.prefs.set("codexInventory",true);}
@@ -237,7 +270,8 @@ final class CodexView {
             return;
         }
         int center=Math.clamp(w/3,224,366);
-        dock=library?new Dock(Math.clamp(w/3,108,Math.max(108,w-174)),0,h):inventoryDock(w,h,shifted);
+        limit=maxColumns(w,shifted);
+        dock=library?new Dock(Math.clamp(w/3,108,Math.max(108,w-174)),0,h):inventoryDock(w,h,shifted,columns);
         rail=dock.width();
         if(library)g.fill(0,0,w,h,0xed060f19);
         else if(selected!=null)g.fill(0,0,w,h,0x9a040911);
@@ -263,6 +297,7 @@ final class CodexView {
             if(!shifted&&h>224&&w-2*rail>206)
                 g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,FAINT);
         }
+        if(settings){g.nextStratum();drawSettings(g);}
         if(!hint.isEmpty()){
             g.nextStratum();
             int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
@@ -294,13 +329,14 @@ final class CodexView {
     private void field(GuiGraphicsExtractor g,int x,int y,int width,int id,String placeholder){
         String value=id==1?search:detail;
         boolean chosen=focus==id;
-        hit(x,y,width,17,"",null,()->focus=id);
+        if(chosen)mc.textInputManager().setTextInputArea(x+4,y+2,width-8,13);
+        hit(x,y,width,17,"",null,()->focus(id));
         box(g,x,y,width,17,chosen?MINT:OVER,0xff081320);
         if(value.isEmpty()&&!chosen)text(g,placeholder,x+5,y+5,FAINT,width-8);
         else{
             while(!value.isEmpty()&&font.width(value)>width-29)value=value.substring(value.offsetByCodePoints(0,1));
             text(g,value+(chosen?"_":""),x+5,y+5,TEXT,width-20);
-            button(g,x+width-15,y+1,14,15,"×",PANEL,FAINT,()->{focus=id;change("");});
+            button(g,x+width-15,y+1,14,15,"×",PANEL,FAINT,()->{focus(id);change("");});
         }
     }
     private void art(GuiGraphicsExtractor g,Entry e,int x,int y,int size){
@@ -348,12 +384,45 @@ final class CodexView {
         }
         if(library&&width>86)text(g,"A or right-click to save",6,h-13,FAINT,width);
     }
+    private void resize(int delta){
+        int current=(rail-10)/PITCH;
+        int next=delta==0?AUTO:Math.clamp(current+delta,MIN_COLUMNS,limit);
+        if(delta!=0&&(next==current||limit<MIN_COLUMNS))return;
+        if(next==columns)return;
+        columns=next;
+        wf.prefs.set("codexColumns",columns);
+    }
+    private void drawGear(GuiGraphicsExtractor g,int x,int y){
+        boolean hot=hit(x,y,18,14,"Codex settings",null,()->settings=!settings);
+        g.fill(x,y,x+18,y+14,hot?OVER:settings?TEAL:RAISED);
+        int ink=hot||settings?MINT:TEXT;
+        // Pixel gear, independent of the server font's Unicode coverage.
+        for(int i=0;i<GEAR.length;i++)for(int j=0;j<9;j++)
+            if((GEAR[i]&(1<<j))!=0)g.fill(x+5+j,y+2+i,x+6+j,y+3+i,ink);
+    }
+    private static final int[] GEAR={56,186,254,455,455,455,254,186,56};
+    private void drawSettings(GuiGraphicsExtractor g){
+        int width=Math.min(rail-4,128),x=w-width-2,y=dock.top()+20;
+        // Let the first outside click dismiss the popover without picking up a stack.
+        hit(0,0,w,h,"",null,()->settings=false);
+        box(g,x,y,width,72,TEAL,BG);
+        int n=(rail-10)/PITCH;
+        g.centeredText(font,"Grid width",x+width/2,y+6,MINT);
+        button(g,x+5,y+19,17,16,"–",RAISED,n>MIN_COLUMNS?TEXT:FAINT,()->resize(-1));
+        g.centeredText(font,n+" cols",x+width/2,y+23,TEXT);
+        button(g,x+width-22,y+19,17,16,"+",RAISED,n<limit?TEXT:FAINT,()->resize(1));
+        g.centeredText(font,columns==AUTO?"Automatic":n<columns?"Screen limit":"Custom",x+width/2,y+39,FAINT);
+        button(g,x+5,y+51,width/2-6,16,"Auto",columns==AUTO?TEAL:RAISED,MINT,()->resize(0));
+        button(g,x+width/2+1,y+51,width/2-6,16,"Done",TEAL,TEXT,()->settings=false);
+    }
     private void drawIndex(GuiGraphicsExtractor g){
         int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
         g.fill(left,base,w,end,library?0xf50e1b29:0x99091420);
         g.fill(left,base,w,base+1,MINT);
         text(g,"CODEX",x+2,base+7,MINT,46);
-        if(width>115)text(g,results.size()+" "+Codex.TABS[tab],x+45,base+7,FAINT,width-89);
+        int space=width-(library?89:110);
+        if(space>=24)text(g,results.size()+(space>=54?" "+Codex.TABS[tab]:""),x+45,base+7,FAINT,space);
+        if(!library)drawGear(g,w-65,base+4);
         button(g,w-44,base+4,18,14,"★",savedOnly?TEAL:RAISED,savedOnly?GOLD:FAINT,()->{savedOnly=!savedOnly;filter();});
         button(g,w-23,base+4,18,14,library?"×":"–",RAISED,TEXT,()->{
             if(library)mc.gui.screen().onClose();
@@ -384,7 +453,8 @@ final class CodexView {
             grid=new Grid(top,bottom,Math.max(1,width/(tab==0?high:Math.max(55,high+14))),Math.max(1,(bottom-top)/high));
         }else grid=inventoryGrid(dock,filterRows,tab==0);
         int top=grid.top(),bottom=grid.bottom(),cols=grid.cols(),lines=grid.lines();
-        capacity=cols*lines;turn(0);
+        int first=page*capacity;
+        capacity=cols*lines;page=first/capacity;turn(0);
         int start=page*capacity;
         for(int i=0;i<capacity&&start+i<results.size();i++){
             int a=x+i%cols*width/cols,b=x+(i%cols+1)*width/cols;

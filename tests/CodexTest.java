@@ -4,11 +4,16 @@ import java.util.*;
 import java.nio.file.*;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.input.KeyEvent;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 import static wayfinder.Verify.check;
 
 final class CodexTest {
     static void run() throws Exception {
+        check(CodexView.widthStep(new KeyEvent(KEY_RIGHT,KEYCODE_RIGHT,0,false))==1,"widen with right");
+        check(CodexView.widthStep(new KeyEvent(KEY_NUMPAD4,0,0,false))==-1,"narrow with keypad");
+        check(CodexView.widthStep(new KeyEvent(KEY_NUMPAD6,0,0,false))==1,"widen with keypad");
+        check(CodexView.widthStep(new KeyEvent(KEY_A,KEYCODE_A,0,false))==0,"ignore unrelated key");
         for(int button:new int[]{MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE}){
             var event=new MouseButtonEvent(10,10,new MouseButtonInfo(button,0));
             check(CodexView.bookmarkClick(event)==(button==MOUSE_BUTTON_RIGHT),"right click only");
@@ -17,7 +22,17 @@ final class CodexTest {
             for(int h:new int[]{228,270,360,684,1080}){
                 for(boolean shifted:new boolean[]{true,false}){
                     if(shifted&&w<578)continue;
-                    var dock=CodexView.inventoryDock(w,h,shifted);
+                    var dock=CodexView.inventoryDock(w,h,shifted,CodexView.AUTO);
+                    int oldWidth=0;
+                    for(int columns=5;columns<=24;columns++){
+                        var manual=CodexView.inventoryDock(w,h,shifted,columns);
+                        check(manual.width()>=oldWidth&&manual.width()<=10+19*columns,"width steps");
+                        check(manual.height()==dock.height()&&manual.top()==dock.top(),"unchanged height");
+                        check(w-manual.width()>w/2+(shifted?165:90),"manual width clears slots");
+                        int expected=(shifted&&w==1280)?Math.min(columns,23):columns;
+                        if(w>=1280)check(CodexView.inventoryGrid(manual,1,true).cols()==expected,"requested columns with recipe book clearance");
+                        oldWidth=manual.width();
+                    }
                     check(dock.width()<=186&&dock.width()>=97,"narrow column");
                     check(dock.top()==2&&dock.top()+dock.height()==h-2,"full height");
                     for(int filters:new int[]{1,2})for(boolean items:new boolean[]{true,false}){
@@ -58,6 +73,9 @@ final class CodexTest {
         Path path=Files.createTempDirectory("wf-codex-");
         try{
             var p=new Prefs(path);
+            check(p.num("codexColumns",CodexView.AUTO,24)==CodexView.AUTO,"automatic on first launch");
+            p.set("codexColumns",13);
+            check(new Prefs(path).num("codexColumns",CodexView.AUTO,24)==13,"saved width");
             check(c.saved(p).isEmpty(),"no example pins");
             p.set("codexPins","Chest|Sawyer|Lynx|obsolete");
             check(new ArrayList<>(c.saved(new Prefs(path))).equals(List.of("Chest","Sawyer","Lynx")),"bookmark reload");
