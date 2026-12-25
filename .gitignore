@@ -12,6 +12,13 @@
 !/res/
 !/tests/
 !/tools/
+!/docs/
+/docs/*
+!/docs/images/
+/docs/images/*
+!/docs/images/*.svg
+!/docs/images/*.png
+!/docs/images/*.jpg
 **/config/
 **/logs/
 **/.env*

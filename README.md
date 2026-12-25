@@ -1,44 +1,164 @@
-# Wayfinder for MineBounds
+<h1 align="center"><img src="docs/images/wayfinder.svg" alt="Wayfinder for MineBounds" width="100%"></h1>
 
-Wayfinder is an unofficial client-side Fabric mod for Minecraft Java 26.4.1. Press **M** or type **/wf** on MineBounds to open the atlas, find collectibles, plan enchant upgrades, watch auction prices and check mine timers.
+<p align="center">
+  <strong>Find a recipe, follow a route and track your next upgrade inside Minecraft.</strong><br>
+  Unofficial client-side Fabric mod for MineBounds · Minecraft Java 26.4.1
+</p>
 
-## Play
+<p align="center">
+  <a href="https://github.com/CommanderAstern/minebounds-wayfinder/releases/latest"><strong>Download the latest release</strong></a> ·
+  <a href="#install-in-prism">Install</a> ·
+  <a href="#inventory-codex">Codex</a> ·
+  <a href="#map-and-routes">Map</a> ·
+  <a href="#enchants-and-mutations">Enchants</a> ·
+  <a href="#market">Market</a> ·
+  <a href="#timers-and-echo-mine">Timers</a> ·
+  <a href="README.txt">Player guide</a>
+</p>
 
-1. Set up Minecraft 26.4.1 in Prism Launcher with Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1.
-2. Download the Wayfinder JAR from [Releases](https://github.com/CommanderAstern/minebounds-wayfinder/releases). Replace the previous Wayfinder JAR in the instance's Mods folder.
-3. Join MineBounds and press **M**. The [player guide](README.txt) covers controls, settings and limitations.
+![The 2.5D map with Amethyst Cavern selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
 
-The atlas estimates distant routes from public surface data. Nearby walking guidance also checks loaded blocks. Version 1.7.4 stores each block quest separately. Open **Modify → Upgrades** once per enchant. A tilde marks an estimate. Market icons use the active pack. Cards and packs without a known rarity use standard artwork. Use **Enchants → Progress** to refresh learned quests. Automatic scans start paused. Mutation Auto checks once at the estimated goal and stops when confirmed. Filter public listings with **@seller**. Missing from two complete passes means the sale outcome is unknown. A full scan clears the current auction search.
+## Install in Prism
+
+1. **Set up the instance.** In Prism Launcher, select Minecraft **26.4.1**. Under **Edit → Version**, install **Fabric Loader 0.20.1**. Set the instance to use **Java 25**.
+2. **Add Fabric API.** Under **Mods → Download mods**, install **Fabric API 0.170.0+26.4.1**.
+3. **Add Wayfinder.** Close the game. Download [Wayfinder-1.7.4.jar](https://github.com/CommanderAstern/minebounds-wayfinder/releases/download/v1.7.4/Wayfinder-1.7.4.jar) and add it under **Mods**. Remove any older Wayfinder JAR from that instance. You only need one copy.
+4. **Join `play.minebounds.com`.** Press <kbd>M</kbd> for the map and tools, or <kbd>E</kbd> for the inventory Codex. No companion app or extra account is required.
+
+> **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
 ## Inventory Codex
 
-On MineBounds, press **E** for the full-height item column. Page above the grid and search at the bottom. Use the gear beside the star to adjust the item columns or restore **Auto**. The width is saved locally and limited to the available space. Open **M → Settings → Codex** to switch it off or customize Display and Controls. Disabling keeps bookmarks and preferences, and turns off the inventory panel, shortcuts and **/wf codex** browser. When enabled, use **/wf codex** for the dedicated browser. Search items, NPC stock and mob drops. Press **R** for details, **U** for uses and **A** to bookmark. Click linked materials and select **Show on map** or **Navigate** for mapped sources. The local catalog includes 1,239 item entries, 29 NPC profiles and 117 mobs. Inventory matching uses visible names. Prices, stock and spawn locations are reference data.
+Press <kbd>E</kbd> to browse **1,239 items**, **29 NPC profiles** and **117 mobs** beside your inventory. Press <kbd>/</kbd> to search the current tab. Use `/wf codex` to open the full browser.
 
-The packaged Codex uses [MineBounds wiki](https://minebounds.com/wiki/items) icons, portraits and listings plus [Cookout Wiki](https://cookoutwiki.netlify.app/) recipes and camps. The regular build uses precompiled resources. The optional importer in `tools/codex.py` expects an exported design catalog and its two source sheets.
+![The full-height Codex grid on the right of the Minecraft inventory, with search below the icons](docs/images/inventory.png)
 
-## Features
+### Try a recipe from start to finish
 
-- **Settings → Echo** shows a compass and island grid in the [Echo Mine](https://minebounds.com/wiki/echo-mine). The default top center position sits below mine timers and warnings, clear of XP and Turbo. The server's shift message starts a four-minute countdown. A shift can happen sooner. A tilde marks an island inferred from loaded blocks.
+| 1 · Check the ingredients | 2 · Find a drop | 3 · Pick a camp |
+| --- | --- | --- |
+| ![Lynx Claws ingredients and quantities](docs/images/recipe.png) | ![The Lynx profile lists drops and their rarities](docs/images/drops.png) | ![Map preview of the Lynx Den](docs/images/camp.png) |
+| Search **Lynx Claws** under **Items**. Set a quantity and open **Need list** to see what you lack. | Search **Lynx Pelt** under **Mobs**. Select **Lynx** to see its known drops. | Select **Show on map** to preview the den, then **Navigate** for directions. |
 
-- **Map → All** groups destinations under collapsible headings. **Market → Refresh** reads one background page without paging or clearing a search. Select **Settings → AH scan → All pages** for a background pass with HUD progress. Opening /ah manually takes priority.
+| While hovering over an item | Action |
+| --- | --- |
+| <kbd>R</kbd> | Open item details, recipes and sources. |
+| <kbd>U</kbd> | See recipes that use it. Try this on **Lynx Pelt**. |
+| <kbd>A</kbd> | Add or remove a bookmark. Saved icons appear on the left. |
+| <kbd>←</kbd> / <kbd>Esc</kbd> | Go back / leave search or close the panel. |
 
-- Select **Navigate** for walking guidance. The pointer names the target and clears within two blocks.
-- The Market chart shows time-based mean asking prices. **Settings → AH scan** controls timing and alerts. **Dev** previews alerts locally and **Fun** includes the optional **ranka only mode** chat filter.
+<details>
+<summary><strong>Buying a chest? Find the vendor, price and refill time</strong></summary>
 
-- Right-click the map, a pin or a list entry to preview a route. The collectible checkboxes track completion. The eyes control visibility.
-- Medium and close views use recorded 1×1 samples with public 2×2 terrain for gaps. Mob heads and item icons use the loaded resource pack.
-- **Market → Below vendor** compares auction unit prices to observed gem sell values. Check the item variant and conditions in game.
+Search **Chest** under **NPCs** and open **Sawyer**. His Furnisher catalog lists the shop level and stock limits. Select the chest for its unit cost and refill time. Check the shop in game before spending gems.
 
-## Build and test on Windows
+| Sawyer’s stock | Chest details |
+| --- | --- |
+| ![Sawyer's searchable Furnisher stock](docs/images/shop.png) | ![Chest listing with price, shop level, maximum stock and refill time](docs/images/chest.png) |
 
-Launch the instance once so Prism downloads its dependencies. In PowerShell, run the following from the repository root with your own Fabric API path.
+</details>
 
-    .\Build.ps1 -FabricApi "C:\path\to\fabric-api-0.170.0+26.4.1.jar"
+<details>
+<summary><strong>Resize the panel, adjust controls or disable Codex</strong></summary>
 
-Use `-Prism` and `-Jdk` to override the Prism data folder and Java 25 installation. The build compiles the mod, runs the offline tests and writes the verified JAR to the repository root. The map assets are included. The optional terrain and icon generation tools live in `tools/`.
+Click the gear next to the star. Use **− / +** to change the column count or **Auto** to fit the available space. Adjust sorting, search retention and right-click behavior here. **M → Settings → Codex** switches off the panel, shortcuts and browser while keeping your bookmarks.
 
-For release packaging, use Python 3.10 or newer with its standard library and run `python release.py`. The script validates the JAR and produces the community ZIP, source ZIP and standalone JAR in `dist/`. It also writes SHA256SUMS.txt for the three downloads. Pass `--out` to choose another destination. Package only from a clean checkout. The script has an explicit list of allowed sources and assets. Review new files and texture hashes before adding them to the list.
+![Codex settings with master switch, column count, display and controls](docs/images/settings.png)
 
-## Local data
+</details>
 
-Wayfinder keeps progress, preferences, market history and learned terrain under `config/wayfinder/` in the Minecraft instance. Public seller names, your account UUID in the journal filename, vendor quotes from item tooltips, and visited terrain can identify players or activity. Keep the whole folder and your game logs private. Share the release JAR or community ZIP. Both scanners start paused when you join a world. A refresh sends /ah or /enchants over the normal game connection. Full auction scans clear the current search. Use background checks only where the server permits them. The [player guide](README.txt) lists the data sources and explains how to reset local data.
+Codex looks up bundled reference data locally. Inventory counts match visible names, so renamed items can be missed. Prices and stock can change. Camp markers show possible spawns, and some mobs have no mapped camp.
+
+## Map and routes
+
+Press <kbd>M</kbd> or type `/wf`. Drag to pan, scroll to zoom and select **Fit** to frame your destination. Toggle **2.5D** for a north-up flat view. Right-click a pin, list entry or patch of terrain to preview a route. Select **Navigate** when ready.
+
+![Wardenfall with a skull marker on the left, a minimap on the right and mine clocks above](docs/images/hud.jpg)
+
+| Try this | Command |
+| --- | --- |
+| Track the nearest unmarked Wardenfall skull | `/wf next` |
+| Navigate to a specific skull | `/wf skull W15` |
+| Navigate to the nearest mine listing Andesite | `/wf block Andesite` |
+| Travel from one mine to another | `/wf route A to B` |
+| Find the closest mapped Crystal Elk camp from Mine A | `/wf route A to mob Crystal Elk` |
+| Skip the starting mine or end guidance | `/wf skip` or `/wf stop` |
+
+**Read the trail.** Mint shows steps checked against loaded blocks. Gold estimates the route ahead. Purple can cross obstacles, and a straight purple line gives only a bearing. Check the height difference and look for ladders. Guidance clears within two blocks of the target.
+
+**Collectibles.** Under **Map → Collectibles**, the checkbox records a find and the eye hides a marker. Using a loaded plushie can mark it locally. Verify claims with `/collectables`. The list covers 30 Wardenfall spawn plushies.
+
+<details>
+<summary><strong>Which mine has the block I need?</strong></summary>
+
+Open **Map → Mines → Blocks** and click a material to filter the 38 mines. Three mines have no published block list. The map shows surface terrain, with learned 1×1 samples where available and public 2×2 data elsewhere. It cannot locate individual underground ores.
+
+![Mine A material list with selectable blocks](docs/images/blocks.png)
+
+</details>
+
+## Enchants and mutations
+
+Open **Enchants → Levels** or `/wf calc` to compare levels and shard costs. Add upgrades to **Build** and set your weight budget. Use **Mutations** to compare effects and slot costs. Gold marks equipped options seen in your last synced preset. Planning leaves your gear unchanged.
+
+![Mutation choices with effects, slots and the current plan](docs/images/mutations.png)
+
+**Track multiple block quests**
+
+1. Open `/enchants`, choose an enchant and go directly to **Modify → Upgrades**. Repeat for each enchant with a **Blocks Mined** quest.
+2. Open `/wf track` to see the saved counts. A `~` marks a local estimate. Reopen **Upgrades** to read the server count again.
+3. For an optional background check, look for **Learned** under **Progress**. **Auto** checks at the estimated goal and stops when the server confirms completion. If blocks are still required, it waits for the remaining progress. You perform the upgrade yourself.
+
+![Progress page showing a learned block quest and the check controls](docs/images/progress.png)
+
+## Market
+
+Open `/ah` to record visible listings. Use **Market** or `/wf ah` to view unit prices over **6 hours, 24 hours or 7 days**. Search `@name` for a seller, or select an item, enter a maximum unit price and choose **Watch**.
+
+![Market price history with average and lowest asking prices per unit](docs/images/market.png)
+
+- **Asking prices** reflect observed offers. A listing missing from two complete scans may have sold, expired or been removed.
+- **Below vendor** compares a listing with gem quotes learned from Collector, Black Market and Rogue Banker tooltips. Under **Settings → AH scan**, set a minimum percentage and a minimum gem profit for the entire listing. Both must pass. Check variants and fees before buying.
+- **Example.** Three cards worth 2,000 gems each give a 6,000-gem payout. With a 2,000-gem minimum and a 0% margin setting, the highest qualifying total price is 4,000 gems.
+
+> [!IMPORTANT]
+> **Auction and quest Auto modes start off each session.** Market **Refresh** sends `/ah` and reads one page. **Scan all** can clear your search and follows the server’s page controls. Quest checks send `/enchants` and use the learned menu controls. Use these features only where permitted. Wayfinder never trades, moves, mines, fights or upgrades for you.
+
+## Timers and Echo Mine
+
+Open **Timers** or `/wf alerts` to select mine alerts and lead times. If a clock drifts, choose **Sync → Opened now** when you see the mine open.
+
+![Mine countdowns and individual notification controls](docs/images/timers.png)
+
+**Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. A `~` marks an estimate and `--:--` means the shift time is unknown.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| <kbd>M</kbd> does nothing | Join MineBounds, try `/wf` and check Minecraft’s Controls for a key conflict. |
+| Codex is missing or too wide | Enable **Settings → Codex**. Try `/wf codex` and reset width to **Auto**. |
+| A route stops at the edge of loaded terrain | Follow checked mint steps as more terrain loads. Check elevation before following an estimated segment. |
+| A quest is missing | After joining, open its **Modify → Upgrades** screen again and check for a block requirement. |
+| A price chart has gaps | Browse more auction pages. Empty periods have no recorded samples. |
+
+### Local data and credits
+
+Keep `config/wayfinder/` and game logs private. They can identify your account, visited terrain, sellers and upgrade activity. Share the release files only. See the [player guide](README.txt) for reset instructions, scanner timing and other settings, including HUD placement, alert previews and the optional **ranka only mode** chat filter.
+
+The [MineBounds world map](https://minebounds.com/worldmap) supplies public terrain and locations. The [MineBounds wiki](https://minebounds.com/wiki/items) supplies catalog artwork and listings. [Cookout Wiki](https://cookoutwiki.netlify.app/) supplies recipe, camp, collectible and timer references. See also the [Echo Mine guide](https://minebounds.com/wiki/echo-mine). The Codex images show 1.7.4. Other in-game captures show 1.6.11, so some controls have changed.
+
+<details>
+<summary><strong>Build and test on Windows</strong></summary>
+
+Launch the Prism instance once to download dependencies. From the repository root in PowerShell, point the build at your Fabric API JAR.
+
+```powershell
+.\Build.ps1 -FabricApi "C:\path\to\fabric-api-0.170.0+26.4.1.jar"
+```
+
+Use `-Prism` and `-Jdk` to override the Prism data folder and Java 25 installation. The build compiles the mod, runs offline tests and writes the verified JAR to the repository root. Map and Codex assets are bundled. Optional generation tools live in `tools/`. The Codex importer needs an exported design catalog and its two source sheets.
+
+From a clean checkout with the verified JAR, run `python release.py` with Python 3.10 or newer. The script checks the archive against an explicit file list and texture hashes, then writes the JAR, Community ZIP, Source ZIP and `SHA256SUMS.txt` to `dist/`. Use `--out` to choose another folder.
+
+</details>

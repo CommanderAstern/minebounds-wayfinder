@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 202" width="1120" height="202" role="img" aria-labelledby="title description">
+  <title id="title">Wayfinder for MineBounds</title>
+  <desc id="description">A gold compass points towards a beacon over a moonlit mountain pass.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".25">
+      <stop stop-color="#0b1826"/><stop offset=".45" stop-color="#102538"/><stop offset="1" stop-color="#20566b"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffe598" stop-opacity=".34"/><stop offset="1" stop-color="#ffc46c" stop-opacity="0"/>
+    </radialGradient>
+    <path id="fir" d="M-3 0v-9h-16v-8h5v-6h6v-3h-7v-7h6v-6h4v-3h-5v-7h5v-7h3v-6h4v6h3v7h5v7H5v3h4v6h6v7H8v3h6v6h5v8H3v9Z"/>
+    <path id="star" d="M-1-5h2v4h4v2H1v4h-2V1h-4v-2h4Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1120v202H0z"/>
+  <g fill="#9de5e2">
+    <use xlink:href="#star" x="605" y="41"/><use xlink:href="#star" x="798" y="29"/><use xlink:href="#star" x="1061" y="53"/>
+    <path d="M538 80h3v3h-3zM693 59h3v3h-3zM655 22h3v3h-3zM838 57h3v3h-3zM1014 25h3v3h-3zM741 17h2v2h-2zM1082 14h2v2h-2zM581 121h2v2h-2z"/>
+  </g>
+  <circle cx="938" cy="62" r="106" fill="url(#glow)"/>
+  <path fill="#417888" d="M563 202v-42h45v-32h28v-16h21V91h20V71h28V55h37v23h21v17h33v15h24V94h43v-8h32v33h87V94h29V79h18V67h19v16h27V67h16V36h29v166Z"/>
+  <path fill="#8dc3c6" d="M657 91h20V71h28V55h37v23h21v17h-25V85h-12v-9h-16v20h-19v10h-34zM1011 79h18V67h19v16h-18v10h-19z"/>
+  <path fill="#245a65" d="M742 55v23h21v17h33v15h24v62h-78zM1056 104h20V80h16V52h28v122h-64z"/>
+  <path fill="#1a4554" d="M460 202v-25h65v-20h44v-17h27v-21h33v14h26v10h36v-21h51v-11h25v19h34v14h66v-11h31v-22h24V97h32v14h35v29h29v-14h20v-18h45V87h37v115Z"/>
+  <path fill="#66d3bc" d="M867 133h31v-22h24V97h32v8h-25v13h-23v21h-39z"/>
+  <path fill="#ffcb68" d="M938 32l20 20-20 26-20-26z"/>
+  <path fill="#153747" d="M938 40l12 12-12 15-12-15z"/>
+  <path fill="#ffdc8e" d="M934 48h8v8h-8zM936 82h4v11h-4z"/>
+  <g fill="#123543">
+    <use xlink:href="#fir" transform="translate(610 175) scale(1.12)"/><use xlink:href="#fir" x="640" y="188"/>
+    <use xlink:href="#fir" transform="translate(1072 164) scale(1.35)"/><use xlink:href="#fir" x="1027" y="177"/>
+    <path d="M487 202v-14h70v-17h44v-9h62v10h62v12h111v-17h55v-10h69v-13h49v-9h111v67Z"/>
+  </g>
+  <g fill="#0b2331">
+    <use xlink:href="#fir" transform="translate(1109 181) scale(2.1)"/><use xlink:href="#fir" transform="translate(1050 195) scale(1.5)"/>
+    <use xlink:href="#fir" transform="translate(974 195) scale(.9)"/><use xlink:href="#fir" transform="translate(1004 181) scale(1.2)"/>
+    <use xlink:href="#fir" transform="translate(679 196) scale(1.22)"/><use xlink:href="#fir" x="713" y="201"/>
+    <path d="M576 202v-11h101v-8h36v12h39v7zm284 0v-8h68v-11h69v-10h50v-12h73v41z"/>
+  </g>
+  <g transform="translate(112 101)">
+    <circle r="60" fill="#102836" stroke="#43878d" stroke-width="3"/>
+    <circle r="51" fill="none" stroke="#78dfcb" stroke-width="4" stroke-dasharray="2 8.014"/>
+    <path d="M0-72 6-56H-6zM0 72l6-16H-6zM72 0 56 6V-6zM-72 0l16 6V-6z" fill="#84ecd5"/>
+    <path fill="#456778" d="M-31-31 0-12 31 31 0 12z"/>
+    <path fill="#ffe4a2" d="M-15-15 40-40 15 15z"/>
+    <path fill="#edaa45" d="M0 0 40-40 15 15z"/>
+    <path fill="#6eedce" d="M-15-15-40 40 15 15z"/>
+    <path fill="#29a89e" d="M0 0-40 40 15 15z"/>
+    <circle r="10" fill="#0b1c27" stroke="#fff6dc" stroke-width="4"/>
+  </g>
+  <g font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="700">
+    <text x="210" y="71" fill="#7debd1" font-size="17" letter-spacing="4">MINEBOUNDS</text>
+    <text x="205" y="140" fill="#f6fcff" font-size="68" letter-spacing="-2">Wayfinder</text>
+  </g>
+</svg>
