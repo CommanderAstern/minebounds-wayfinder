@@ -631,6 +631,17 @@ final class Menu extends Screen {
         var s=wf.stats;
         long t=MiningStats.now();
         int y0=body+r,span=half*2+2,bh=Math.min(24,r)-2;
+        if(!prefs.on("statsEnabled")){
+            g.fill(a,y0,a+span,y0+bh,PANEL);
+            text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,FAINT,span-12);
+            button(g,a,y0+bh+2,span,bh,"Enable stats",TEAL,MINT,()->prefs.set("statsEnabled",true));
+            g.enableScissor(a,y0+2*bh+4,a+span,bottom);
+            int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,TEXT);
+            line=wrapped(g,"Manual mode uses two /xpinfo readings at least 15 seconds apart. Use Read XP before and after mining.",a+5,line+6,span-10,FAINT);
+            wrapped(g,"Auto is optional. It takes a starting reading, then checks after mining at most once a minute.",a+5,line+6,span-10,FAINT);
+            g.disableScissor();
+            return;
+        }
         String p=s.prestige<0?"Waiting for Exiles":"P"+s.prestige+"  /  Rank "+s.rank;
         String badge=s.prestige==40?"Max prestige":s.prestige<0?"":"P"+(s.prestige+1)+" XP ETA   "+s.eta();
         g.fill(a,y0,a+span,y0+bh,PANEL);
@@ -659,21 +670,23 @@ final class Menu extends Screen {
         double pct=s.xp>=0&&goal>0?Math.min(1,s.xp/goal):0;
         g.fill(a,b,a+span,b+2,RAISED);g.fill(a,b,a+(int)(span*pct),b+2,MINT);
         b+=4;
-        String note=!s.status.isEmpty()?s.status:s.xp<0?"Use /xpinfo to start. Read again after mining.":("XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago   /   "+(s.rate()<0?"Read again after 15s":String.format(Locale.ROOT,"%.1f%%",100*pct)+" to goal"));
+        String note=!s.status.isEmpty()?s.status:s.prestige<0?"Waiting for the Exiles rank HUD":
+            s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
         text(g,note,a+3,b,FAINT,span-6);b+=11;
         int third=span/3;
         button(g,a,b,third-2,bh,"Read XP",TEAL,MINT,()->s.request(wf,MiningStats.now()));
         button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?TEAL:RAISED,TEXT,()->s.automatic=!s.automatic);
         button(g,a+2*third,b,span-2*third,bh,"Reset session",RAISED,TEXT,()->s.reset());
         b+=bh+2;
-        button(g,a,b,half,bh,"Stats HUD   "+(prefs.on("statsHud")?"ON":"OFF"),RAISED,MINT,()->prefs.toggle("statsHud"));
-        button(g,a+half+2,b,half,bh,"Arrange HUD",RAISED,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),RAISED,MINT,()->prefs.toggle("statsHud"));
+        button(g,a+third,b,third-2,bh,"Arrange HUD",RAISED,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        button(g,a+2*third,b,span-2*third,bh,"Disable stats",RAISED,FAINT,()->{prefs.set("statsEnabled",false);s.clear();});
         b+=bh+7;
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
             String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
             int n=wrapped(g,cost+"ETA covers XP only, based on the first and latest /xpinfo readings this session.",a+3,b,span-8,TEXT);
-            n=wrapped(g,"Auto sends /xpinfo at most once a minute after mining. Replies appear in chat. Auto starts off.",a+3,n+5,span-8,FAINT);
+            n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,FAINT);
             wrapped(g,"~ counts increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
             g.disableScissor();
         }

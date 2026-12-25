@@ -10,6 +10,11 @@ final class StatsTest {
         var dir=Files.createTempDirectory("hud-");
         try{
             var prefs=new Prefs(dir);
+            check(!prefs.on("statsEnabled"),"fresh install has stats off");
+            prefs.set("statsEnabled",true);
+            check(new Prefs(dir).on("statsEnabled"),"explicit opt-in persists");
+            prefs.set("statsEnabled",false);
+            check(!new Prefs(dir).on("statsEnabled"),"disable persists");
             prefs.set("panel.codex","5419,3649");
             prefs.set("panel.gear","8000,2500");
             var restored=new Prefs(dir);
@@ -34,6 +39,12 @@ final class StatsTest {
         check(!s.automatic&&!s.hud("1.7M 6.58K",1),"requires HUD markers");
         check(s.hud(hud(13,"6.58K"),1000)&&s.prestige==13&&s.rank.equals("P"),"prestige and rank");
         check(s.gems.balance==1700000&&s.shards.balance==6580,"wallet order");
+        check(!s.due(1000)&&s.hint(1000).equals("Run /xpinfo"),"manual mode never polls");
+        s.automatic=true;
+        check(!s.mined&&s.due(1000),"auto starts before mining");
+        s.pending=true;
+        check(!s.due(1000),"no duplicate request");
+        s.automatic=false;
         s.message("Player: Total XP: 500",1001);
         s.message("• Total XP: 100",1001);
         check(s.xp<0,"ignore unrelated chat");
@@ -43,13 +54,18 @@ final class StatsTest {
         s.message("Melee Lvl 20 · 25,980/27,233 XP (1,253 to go)",1004);
         check(s.xp==364752.20&&s.next==7089.8&&Math.abs(s.remaining()-264655.8)<.01,"rank versus prestige");
         check(s.eta().equals("--")&&s.rate()<0,"no fabricated rate");
+        check(s.hint(15002).equals("/xpinfo in 1s")&&s.hint(16002).equals("Run /xpinfo again"),"manual next step");
         s.hud(hud(13,"6.78K"),61000);
+        s.automatic=true;
+        check(!s.due(61002)&&s.hint(61002).equals("Mine to refresh"),"no idle polling");
+        s.automatic=false;
         check(s.shards.gains==200&&s.shards.hourly(61000)==12000,"session shard rate");
         s.hud(hud(13,"5K"),61001);
         check(s.shards.gains==200,"spending is not earnings");
         s.mined=true;check(!s.due(61002),"manual by default");
         s.automatic=true;
         check(!s.due(61001)&&s.due(61002),"respect mining interval");
+        check(s.hint(61001).equals("Auto in 1s"),"auto countdown");
         s.message("XP Info\n• Total XP: 365,752.20\n• XP to next rank: 6,089.80",61002);
         check(s.rate()==60000&&s.gained()==1000&&s.eta().equals("4h 23m"),"two XP endpoints");
         s.message("XP Info\n• Total XP: 629,408",122000);

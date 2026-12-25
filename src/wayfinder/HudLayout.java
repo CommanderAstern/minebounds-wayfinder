@@ -25,7 +25,7 @@ final class HudLayout {
     private String balance="",remaining="",pace="",age="",shards="",target="";
     void card(GuiGraphicsExtractor g,boolean preview){
         var s=wf.stats;
-        if(!preview&&(!wf.prefs.on("statsHud")||s.prestige<0||now()-s.seen>5000))return;
+        if(!wf.prefs.on("statsEnabled")||!preview&&(!wf.prefs.on("statsHud")||s.prestige<0||now()-s.seen>5000))return;
         int w=g.guiWidth(),h=g.guiHeight();
         stats.layout(w,h,177,79,w-183,Math.min(h-154,112));
         int x=stats.x,y=stats.y;
@@ -37,10 +37,10 @@ final class HudLayout {
         if(time>=redraw){
             redraw=time+500;
             target=s.prestige==40?"Max":s.prestige<0?"Stats":"P"+(s.prestige+1)+"   "+s.eta();
-            balance=s.xp<0?"Run /xpinfo to sync":small(s.xp)+" / "+(s.prestige==40?"Max":fmt(goal(s.prestige)))+" XP";
+            balance=s.xp<0?"Waiting for XP":small(s.xp)+" / "+(s.prestige==40?"Max":fmt(goal(s.prestige)))+" XP";
             remaining="Next rank   "+small(s.next)+" XP";
-            pace="XP/h   "+small(s.rate());
-            age=s.xp<0?"":duration(Math.max(0,time-s.sampled)/1000)+" ago";
+            pace="XP/h   "+(s.rate()<0?s.hint(time):small(s.rate()));
+            age=s.rate()<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago";
             shards="Shards/h   "+(s.shards.hourly(time)<0?"--":"~"+small(s.shards.hourly(time)));
         }
         g.text(f,target,x+171-f.width(target),y+5,GOLD);
@@ -50,7 +50,7 @@ final class HudLayout {
         g.text(f,balance,x+7,y+25,TEXT);
         g.text(f,remaining,x+7,y+38,FAINT);
         g.text(f,pace,x+7,y+51,MINT);
-        g.text(f,age,x+171-f.width(age),y+51,FAINT);
+        if(f.width(pace)+f.width(age)<=160)g.text(f,age,x+171-f.width(age),y+51,FAINT);
         g.text(f,shards,x+7,y+64,0xff8dd6ff);
     }
 
@@ -64,6 +64,9 @@ final class HudLayout {
         }
         @Override public boolean isPauseScreen(){return false;}
         @Override public void onClose(){minecraft.gui.setScreen(parent);}
+        private boolean visible(PanelPosition panel){
+            return panel!=layout.stats||layout.wf.prefs.on("statsEnabled");
+        }
         @Override public void extractRenderState(GuiGraphicsExtractor g){
             var wf=layout.wf;
             if(!wf.active||minecraft.player==null)return;
@@ -81,11 +84,11 @@ final class HudLayout {
             g.text(font,"Market & quest alerts",a.x+6,a.y+4,MINT);
             layout.card(g,true);
             for(var panel:new PanelPosition[]{q,a,layout.stats})
-                if(panel==held||held==null&&panel.contains(g.mouseX(),g.mouseY()))
+                if(visible(panel)&&(panel==held||held==null&&panel.contains(g.mouseX(),g.mouseY())))
                     g.fill(panel.x,panel.y,panel.x+panel.w,panel.y+2,GOLD);
         }
         @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
-            for(var p:new PanelPosition[]{layout.stats,layout.alerts,layout.quests})if(p.contains(e.x(),e.y())){
+            for(var p:new PanelPosition[]{layout.stats,layout.alerts,layout.quests})if(visible(p)&&p.contains(e.x(),e.y())){
                 if(e.isRightMouse())p.reset(layout.wf.prefs);
                 else if(e.isLeftMouse()){held=p;p.start(e.x(),e.y());}
                 return true;

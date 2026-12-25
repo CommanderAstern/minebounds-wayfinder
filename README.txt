@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.0
+WAYFINDER FOR MINEBOUNDS   /   1.8.1
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,18 +8,20 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.1.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.0
+TOOLS IN 1.8.1
 
 STATS AND MOVABLE PANELS
-Open /wf stats or M > Settings > Stats. Read XP sends /xpinfo once.
+Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
+Disable stats clears the session and hides the tracker. Read XP sends /xpinfo once.
 Take a reading before and after mining, at least 15 seconds apart.
 The session rate uses the first and latest XP totals, including idle
-time between them. Auto starts off each session. When enabled it sends
-/xpinfo after mining, at most once a minute. Replies stay in chat.
+time between them. Auto starts off each session. When enabled it takes a
+starting reading on menu close if needed, then checks after mining at
+most once a minute. Replies stay in chat.
 XP ETA is time to fill the final rank at that rate. You also need gems.
 Costs and XP targets come from https://minebounds.com/wiki/ranks.
 Shard and gem gains count increases in the rounded Exiles HUD balances.

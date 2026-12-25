@@ -29,6 +29,7 @@ final class MiningStats {
             return f.trySetAccessible()?f:null;
         }catch(ReflectiveOperationException|RuntimeException unsupported){return null;}
     }
+    private static final long MIN_SAMPLE_MS=15000,AUTO_MS=60000;
     static long now(){return System.nanoTime()/1_000_000L;}
     static final class Wallet {
         double balance=-1,gains;
@@ -105,7 +106,7 @@ final class MiningStats {
         }
     }
     double gained(){return first<0?-1:Math.max(0,xp-first);}
-    double rate(){return sampled-firstAt<15000?-1:gained()*3600000/(sampled-firstAt);}
+    double rate(){return first<0||sampled-firstAt<MIN_SAMPLE_MS?-1:gained()*3600000/(sampled-firstAt);}
     double remaining(){return goal(prestige)>0&&xp>=0?Math.max(0,goal(prestige)-xp):-1;}
     String eta(){
         if(prestige==40)return "Max prestige";
@@ -131,13 +132,33 @@ final class MiningStats {
         double div=value<1e6?1e3:value<1e9?1e6:1e9;
         return String.format(Locale.US,"%.2f",value/div)+(div==1e3?"K":div==1e6?"M":"B");
     }
+    private long autoWait(long t){
+        long sinceRequest=requested==0?AUTO_MS:t-requested;
+        long sinceReading=xp<0?AUTO_MS:t-sampled;
+        return Math.max(0,AUTO_MS-Math.min(sinceRequest,sinceReading));
+    }
     boolean due(long t){
-        return automatic&&!pending&&mined&&prestige>=0&&t-seen<2500&&prestige<40&&remaining()!=0
-            &&(requested==0||t-requested>=60000)&&(xp<0||t-sampled>=60000);
+        // Get a baseline before the first block. Further reads require mining activity.
+        return automatic&&!pending&&(xp<0||mined)&&prestige>=0&&t-seen<2500&&prestige<40
+            &&remaining()!=0&&autoWait(t)==0;
+    }
+    String hint(long t){
+        if(pending)return "Reading XP...";
+        if(prestige==40)return "Max prestige";
+        if(remaining()==0)return "XP ready";
+        if(automatic){
+            if(xp>=0&&!mined)return "Mine to refresh";
+            long wait=autoWait(t);
+            return wait==0?"Auto queued":"Auto in "+((wait+999)/1000)+"s";
+        }
+        if(xp<0)return "Run /xpinfo";
+        long wait=MIN_SAMPLE_MS-(t-firstAt);
+        if(wait>0)return "/xpinfo in "+((wait+999)/1000)+"s";
+        return rate()<0?"Run /xpinfo again":"Manual";
     }
     void request(Wayfinder wf,long t){
         var mc=Minecraft.getInstance();
-        if(!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
+        if(!wf.prefs.on("statsEnabled")||!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
         if(pending||requested!=0&&t-requested<5000)return;
         if(prestige<0||t-seen>3000){status="Waiting for the Exiles rank HUD";return;}
         if(wf.auctions.running||wf.sync.busy()){status="Wait for the current check to finish";return;}

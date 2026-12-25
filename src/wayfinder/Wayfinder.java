@@ -369,15 +369,17 @@ public final class Wayfinder implements ClientModInitializer {
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
         layout=new HudLayout(this);
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
-            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){journal.mined();stats.mined=true;}
+            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){
+                journal.mined();
+                if(prefs.on("statsEnabled"))stats.mined=true;
+            }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message,signed,sender,params,time)->!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
             if(!overlay&&active){
-                String text=message.getString(1025);
                 echo.message(message.getString(513),EchoMine.now());
-                stats.message(text,MiningStats.now());
+                if(prefs.on("statsEnabled"))stats.message(message.getString(1025),MiningStats.now());
             }
             if(overlay&&active&&journal!=null&&!journal.data.quests.isEmpty())
                 journal.live(message.getString(513),System.currentTimeMillis()/1000);
@@ -461,7 +463,7 @@ public final class Wayfinder implements ClientModInitializer {
         journal.vendorMargin=prefs.vendorMargin();
         journal.vendorProfit=prefs.vendorProfit();
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
-        if(age%10==1)stats.tick(this,mc);
+        if(age%10==1&&prefs.on("statsEnabled"))stats.tick(this,mc);
         sampleMenu(mc);
         if(age%6==0)try{mutations.sample(mc,journal);}
         catch(RuntimeException ex){prefs.issue="Unsupported mutation menu";}
