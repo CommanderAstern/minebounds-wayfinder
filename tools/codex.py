@@ -1,6 +1,6 @@
 """Compile the local Codex design export to the offline client index.
 Run with the export directory (data.json and both MineBounds wiki WebP sheets).
-No client texture bytes, file paths, account data or local inventory are imported.
+No client texture bytes, file paths, account data or personal inventory details are imported.
 """
 import sys,json,gzip,re,collections
 from pathlib import Path
@@ -10,6 +10,17 @@ root=Path(sys.argv[1])
 src=json.loads((root/'data.json').read_text(encoding='utf8'))
 items,icons=src['items'],src['icons']
 out=Path(__file__).resolve().parents[1]/'res'
+# Offline item summaries and attributes keyed by display name, including card rarity.
+# Public references: https://minebounds.com/wiki/items, /wiki/mines and /wiki/shops. Client observations supplement missing details.
+extra=json.loads(Path(__file__).with_name('item_info.json').read_text(encoding='utf8'))
+for name,info in extra['supplements'].items():
+ assert name not in items
+ items[name]=dict(type='Info',**info)
+assert set(extra['items'])=={n for n,v in items.items() if v['type']!='Profile'}
+for name,recipe in extra['recipes'].items():
+ a=items[name]
+ assert a['type']=='Info' and all(m in items and q>0 for m,q in recipe['needs'])
+ a.update(type='Craft',**recipe)
 for name,target,size in [('icons','codex_items',(1024,1056)),('pictures','codex_faces',(1280,704))]:
  with Image.open(root/(name+'.webp')) as image:
   assert image.size==size
@@ -46,6 +57,7 @@ for name,a in items.items():
  icon=-1;vanilla=''
  if name in icons:
   x,y=icons[name];icon=x+y*32
+ elif 'vanilla' in a:vanilla=a['vanilla']
  elif 'portrait' in a:icon=a['portrait']
  else:
   assert a.get('texture')
@@ -103,8 +115,17 @@ for name,a in items.items():
   if a.get('cards'):note=join(str(a['cards'])+' cards','Treasure maps and Battle Pass rewards')
   for place in a.get('special',[]):row(place,'Special mine','','')
   if 'special' in a and not spots:heading='Mines'
- if not rows and not note:note='No source recorded in this edition.'
- index.append(dict(name=name,tab=['Items','NPCs','Mobs'].index(section),category=group if t=='Profile' else heading,sub=sub,note=note,tags=' '.join(tags),icon=icon,vanilla=vanilla,rows=rows,spots=spots))
-assert len(index)==1385 and not any('data:image' in str(i) for i in index)
+ facts=[]
+ if t!='Profile':
+  note,*facts=extra['items'][name]
+  assert note.strip() and facts and all(v.strip() for v in facts)
+  if not rows:
+   for fact in facts:
+    if fact.startswith(('Source · ','Unlock · ','Boss loot · ','Trap catch · ','Loot · ','Dropped by · ','Blacksmith · ','Hubert · ','Mix · ')):
+     label,value=fact.split(' · ',1)
+     row(label,value,'','')
+   if not rows:row('Item information','Select Info for full details','','')
+ index.append(dict(name=name,tab=['Items','NPCs','Mobs'].index(section),category=group if t=='Profile' else heading,sub=sub,note=note,tags=' '.join(tags),icon=icon,vanilla=vanilla,rows=rows,spots=spots,facts=facts))
+assert len(index)==1387 and not any('data:image' in str(i) for i in index)
 (out/'wf-codex.gz').write_bytes(gzip.compress(json.dumps(index,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
 print(collections.Counter(e['category'] for e in index))

@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.2
+WAYFINDER FOR MINEBOUNDS   /   1.8.3
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.2.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.3.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.2
+TOOLS IN 1.8.3
 
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
@@ -38,6 +38,13 @@ stack or notification bar. Right-click a panel to reset it. Press Esc to
 finish. The Codex inventory and its popups keep their standard positions.
 
 CODEX
+Full tooltips preview item descriptions. Select an item and click Info >
+to see its effects, stats, requirements and available prices. Scroll or
+use the arrows to read more. Esc returns to the recipe or source list.
+Search includes descriptions and stats. Try shard gain or Melee Pierce.
+Guide combines public wiki data with observed item details. In bag shows
+the matching tooltip from your inventory. Click again to cycle through
+different copies. No extra commands or inventory logs are needed.
 Open your inventory with E for a narrow, full-height column on the right. Bookmarks
 appear on the left after you save an entry. Use the minus button to collapse them and Codex + to restore.
 Open M > Settings > Codex to turn Codex on or off. Turning it off keeps saved bookmarks and preferences. When enabled, use /wf codex for the dedicated screen.

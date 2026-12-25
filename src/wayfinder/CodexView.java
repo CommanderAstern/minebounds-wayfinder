@@ -37,11 +37,15 @@ final class CodexView {
     private record Hit(int x,int y,int w,int h,String hint,Entry entry,Runnable run){
         boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
-    private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query){}
+    private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query,boolean reading,int offset,int copy){}
     private final List<Hit> targets=new ArrayList<>();
     private final Deque<State> back=new ArrayDeque<>();
     private final Map<String,Integer> held=new HashMap<>();
     private Entry selected,hover;
+    private boolean reading;
+    private int lineOffset,lineMax,copy;
+    private final List<List<String>> carried=new ArrayList<>();
+    private Entry preview;
     private String search="",detail="",hint="";
     private int tab,category,page,bookmarkPage,focus,scroll,spot,qty=1,capacity=1,pinCapacity=1,rowCount=1;
     private int w,h,mx,my,rail,panelX,panelY,panelW,panelH;
@@ -137,24 +141,25 @@ final class CodexView {
     }
     private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
     private void closeDetails(){
-        selected=null;back.clear();map=uses=showList=false;focus(0);detail="";rows=List.of();
+        reading=false;carried.clear();selected=null;back.clear();map=uses=showList=false;focus(0);detail="";rows=List.of();
     }
     private void open(Entry e,boolean showUses){
         if(e==null)return;
         if(selected!=null){
             if(back.size()>=48)back.removeLast();
-            back.push(new State(selected,spot,scroll,qty,uses,map,detail));
+            back.push(new State(selected,spot,scroll,qty,uses,map,detail,reading,lineOffset,copy));
         }
-        selected=e;uses=showUses;showList=false;focus(0);spot=0;map=false;qty=1;detail="";
+        reading=false;carried.clear();selected=e;uses=showUses;showList=false;focus(0);spot=0;map=false;qty=1;detail="";
         if(e.tab()!=0&&!search.isBlank()&&e.rows().stream().anyMatch(r->Codex.lower(r.label()).contains(Codex.lower(search))))detail=search;
         lastBag=-1;
         refresh();
     }
     private void previous(){
+        if(reading){reading=false;return;}
         if(map||showList){map=showList=false;return;}
         if(back.isEmpty()){closeDetails();return;}
         var v=back.pop();selected=v.entry;spot=v.spot;qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
-        focus(0);refresh();scroll=v.scroll;
+        focus(0);refresh();scroll=v.scroll;reading=v.reading;lineOffset=v.offset;copy=v.copy;lastBag=-1;
     }
     private void mark(Entry e){
         if(e==null)return;
@@ -202,6 +207,7 @@ final class CodexView {
         }
         if(!library&&(collapsed||recipeBook||compact))return false;
         if(k==KEY_ESCAPE||mc.options.keyInventory.matches(e)){
+            if(reading){reading=false;return true;}
             if(selected!=null&&!library){closeDetails();return true;}
             if(library){mc.gui.screen().onClose();return true;}
             return false;
@@ -224,6 +230,7 @@ final class CodexView {
     private boolean wheel(double x,double y,double delta){
         int n=delta>0?-1:1;
         if(settings)return true;
+        if(reading&&inside(x,y)){lineOffset=Math.clamp(lineOffset+n*2,0,lineMax);return true;}
         if(inside(x,y)){shift(n*(rows.size()>25?3:1));return true;}
         if(!library&&(collapsed||recipeBook||compact))return false;
         int wheel=option(Option.WHEEL);
@@ -258,6 +265,9 @@ final class CodexView {
         return library||dock!=null&&dock.contains(w,e.x(),e.y());
     }
     private void follow(Row row){
+        if(row.target().isEmpty()&&selected!=null&&selected.tab()==0&&row.amount()==0){
+            readInfo();return;
+        }
         if(row.target().startsWith("@")){
             spot=Integer.parseInt(row.target().substring(1));map=true;focus(0);
         }else open(book.entries.get(row.target()),false);
@@ -268,16 +278,23 @@ final class CodexView {
     }
     private void inventory(){
         if(lastBag>=0&&wf.age-lastBag<8)return;
-        lastBag=wf.age;held.clear();
+        lastBag=wf.age;held.clear();carried.clear();
         var bag=mc.player.getInventory();
         for(int i=0;i<bag.getContainerSize();i++){
             var stack=bag.getItem(i);
             String name=title(stack);
-            if(name!=null)held.merge(name,stack.getCount(),Integer::sum);
+            if(name==null)continue;
+            held.merge(name,stack.getCount(),Integer::sum);
+            if(!reading||!name.equals(selected.name()))continue;
+            var lore=stack.get(net.minecraft.core.component.DataComponents.LORE);
+            if(lore==null)continue;
+            var lines=lore.lines().stream().limit(64).map(l->Codex.loreLine(l.getString(384)))
+                .filter(l->!l.isBlank()&&!l.equalsIgnoreCase(name)).toList();
+            if(!lines.isEmpty()&&!carried.contains(lines))carried.add(lines);
         }
     }
     private void draw(Screen screen,GuiGraphicsExtractor g){
-        targets.clear();hover=null;hint="";dock=null;
+        targets.clear();preview=hover=null;hint="";dock=null;
         w=g.guiWidth();h=g.guiHeight();mx=g.mouseX();my=g.mouseY();
         boolean shifted=!library&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
         recipeBook=shifted&&w<578;
@@ -323,9 +340,21 @@ final class CodexView {
         if(settings){g.nextStratum();drawSettings(g);}
         if(!hint.isEmpty()){
             g.nextStratum();
-            int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
-            box(g,x,y,tw,16,0xff425d6d,0xff0a1624);
-            text(g,hint,x+5,y+4,TEXT,tw-8);
+            if(preview!=null&&hover==preview){
+                int tw=Math.min(240,w-12);
+                var lines=font.split(Component.literal(preview.note()),tw-12);
+                int count=Math.min(3,lines.size()),th=32+10*count;
+                int x=mx>tw+10?mx-tw-6:Math.min(w-tw-4,mx+8),y=Math.clamp(my+9,4,h-th-4);
+                box(g,x,y,tw,th,0xff425d6d,0xff0a1624);
+                g.fill(x,y,x+2,y+th,MINT);
+                text(g,preview.name(),x+6,y+5,MINT,tw-11);
+                text(g,preview.sub(),x+6,y+16,FAINT,tw-11);
+                for(int i=0;i<count;i++)g.text(font,lines.get(i),x+6,y+28+10*i,TEXT);
+            }else{
+                int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
+                box(g,x,y,tw,16,0xff425d6d,0xff0a1624);
+                text(g,hint,x+5,y+4,TEXT,tw-8);
+            }
         }
     }
     private static void box(GuiGraphicsExtractor g,int x,int y,int w,int h,int border,int fill){
@@ -376,6 +405,7 @@ final class CodexView {
     private void tile(GuiGraphicsExtractor g,Entry e,int x,int y,int width,int height,boolean label,boolean pin){
         String tooltip=tipMode==2?"":tipMode==1?e.name():e.name()+"  ·  "+e.sub();
         boolean hot=hit(x,y,width,height,tooltip,e,()->open(e,false));
+        if(hot&&tipMode==0&&e.tab()==0)preview=e;
         boolean active=e==selected;
         if(library||frames||hot||active)
             box(g,x,y,width,height,active||hot?MINT:0xff314859,active?TEAL:hot?OVER:0xff1d3042);
@@ -515,6 +545,42 @@ final class CodexView {
         g.centeredText(font,(page+1)+" / "+pages(),x+width/2,pager+4,FAINT);
         field(g,x,end-21,width,1,tab==0?(option(Option.KEYS)==0?"/  ":"")+"Search items…":tab==1?"NPC or stock…":"Mob or drop…");
     }
+    private void readInfo(){
+        focus(0);lineOffset=copy=0;lastBag=-1;reading=true;
+    }
+    private void drawInfo(GuiGraphicsExtractor g,Entry e,int x,int top,int width,int bottom){
+        int right=x+width;
+        var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
+        inventory();
+        int count=carried.size();
+        if(copy>count){copy=0;lineOffset=0;}
+        if(count>0){
+            int half=width/2;
+            button(g,x,top,half-1,16,"Guide",copy==0?TEAL:PANEL,copy==0?MINT:TEXT,()->{copy=0;lineOffset=0;});
+            String label=count==1?"In bag":copy==0?"In bag ("+count+")":"Bag "+copy+"/"+count+" >";
+            button(g,x+half+1,top,width-half-1,16,label,copy>0?TEAL:PANEL,copy>0?MINT:TEXT,
+                ()->{copy=copy%count+1;lineOffset=0;});
+            top+=19;
+        }
+        if(copy==0)lines.addAll(font.split(Component.literal(e.note()),width-12));
+        int intro=lines.size();
+        for(String fact:copy==0?e.facts():carried.get(copy-1))
+            lines.addAll(font.split(Component.literal(fact),width-12));
+        int visible=Math.max(1,(bottom-top-25)/12);
+        lineMax=Math.max(0,lines.size()-visible);
+        lineOffset=Math.clamp(lineOffset,0,lineMax);
+        for(int i=0;i<visible&&i+lineOffset<lines.size();i++){
+            int row=i+lineOffset,y=top+i*12;
+            if(row>=intro)g.fill(x,y,right,y+12,(row-intro)%2==0?PANEL:RAISED);
+            g.text(font,lines.get(row),x+5,y+2,row<intro?MINT:TEXT);
+        }
+        int controls=bottom-17;
+        button(g,x,controls,width-46,17,"Back to details",TEAL,MINT,()->reading=false);
+        if(lineMax>0){
+            button(g,right-42,controls,19,17,"▲",PANEL,TEXT,()->lineOffset=Math.max(0,lineOffset-visible));
+            button(g,right-20,controls,19,17,"▼",PANEL,TEXT,()->lineOffset=Math.min(lineMax,lineOffset+visible));
+        }
+    }
     private void drawEntry(GuiGraphicsExtractor g){
         int x=panelX+8,y=panelY,width=panelW-16,right=x+width,bottom=y+panelH-8;
         var e=selected;
@@ -525,7 +591,7 @@ final class CodexView {
         box(g,panelX,y,panelW,panelH,0xff426276,BG);
         g.fill(panelX,y,panelX+panelW,y+2,accent);
         button(g,x,y+5,17,14,"<",PANEL,FAINT,this::previous);
-        text(g,map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
+        text(g,reading?"ITEM INFO":map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
         boolean pinned=saved.contains(e.name());
         button(g,right-84,y+5,63,14,pinned?"★ Saved":"☆ Save",PANEL,pinned?GOLD:FAINT,()->mark(e));
         button(g,right-17,y+5,17,14,"×",RAISED,TEXT,this::closeDetails);
@@ -535,6 +601,7 @@ final class CodexView {
         text(g,e.sub(),x+44,y+45,FAINT,width-44);
         if(hit(x,y+24,width,36,e.name()+" · "+e.sub(),e,()->mark(e)))hint+=" · A to save";
         int top=y+66;
+        if(reading){drawInfo(g,e,x,top,width,bottom);return;}
         boolean has=!uses&&!e.spots().isEmpty();
         if(has){
             int count=e.spots().size();
@@ -565,7 +632,16 @@ final class CodexView {
                 return;
             }
         }
-        if(!uses&&!e.note().isEmpty()){
+        if(!uses&&e.tab()==0){
+            int available=width-43;
+            var lines=font.split(Component.literal(e.note()),available);
+            int count=Math.min(2,lines.size());
+            g.fill(x,top,right,top+22,PANEL);
+            for(int i=0;i<count;i++)g.text(font,lines.get(i),x+3,top+2+i*10,TEXT);
+            hit(x,top,width,22,"Read the full description",null,this::readInfo);
+            button(g,right-37,top+3,35,16,"Info >",TEAL,MINT,this::readInfo);
+            top+=25;
+        }else if(!uses&&!e.note().isEmpty()){
             int n=0;
             for(var line:font.split(Component.literal(e.note()),width)){
                 if(++n>2)break;

@@ -27,9 +27,9 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New on main · 1.8.2
+## New on main · 1.8.3
 
-The following controls require the 1.8.2 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
+The following controls require the 1.8.3 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
 
 - **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
 - **Measure a mining session.** Stats start off. Open `/wf stats` and select **Enable stats**. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
@@ -39,9 +39,15 @@ The following controls require the 1.8.2 build. For the published build, see the
 
 ## Inventory Codex
 
-Press <kbd>E</kbd> to browse **1,239 items**, **29 NPC profiles** and **117 mobs** beside your inventory. Press <kbd>/</kbd> to search the current tab. Use `/wf codex` to open the full browser.
+Press <kbd>E</kbd> to browse **1,241 items**, **29 NPC profiles** and **117 mobs** beside your inventory. Press <kbd>/</kbd> to search the current tab. Use `/wf codex` to open the full browser.
 
 ![The full-height Codex grid on the right of the Minecraft inventory, with search below the icons](docs/images/inventory.png)
+
+Hover over an item with **Full** tooltips for a preview. Click the item, then **Info >** to see its effects, requirements, stats and vendor payouts where available. Scroll for longer entries. Press Esc to return to the recipe or source list. Search also matches descriptions and stats, so try `shard gain` or `Melee Pierce`.
+
+If you carry the item, switch between **Guide** and **In bag** to check current durability, effects and upgrades. Click **In bag** again to cycle through different copies. Only matching names with readable tooltips appear. The comparison runs locally, without a command or a saved inventory log.
+
+The offline summaries combine observed item details with the [MineBounds item directory](https://minebounds.com/wiki/items), [mines](https://minebounds.com/wiki/mines) and [Furnisher](https://minebounds.com/wiki/shops). Check the in-game tooltip for rolled values or changes after a server update.
 
 ### Try a recipe from start to finish
 

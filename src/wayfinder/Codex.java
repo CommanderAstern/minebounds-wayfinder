@@ -63,7 +63,7 @@ final class Codex {
         }
     }
     record Entry(String name,int tab,String category,String sub,String note,String tags,
-                 int icon,String vanilla,List<Row> rows,List<Spot> spots) {}
+                 int icon,String vanilla,List<Row> rows,List<Spot> spots,List<String> facts) {}
     static final String[] TABS={"Items","NPCs","Mobs"};
     static final String[][] FILTER={{"All","Recipe","Shop","Mines","Drops"},
         {"All","Shops","Services"},{"All","Aggressive","Reactive","Passive","Wildlife"}};
@@ -73,6 +73,13 @@ final class Codex {
     private final Map<String,String> search=new HashMap<>();
     private final List<Entry> order=new ArrayList<>();
     static String lower(String s){return s.toLowerCase(Locale.ROOT);}
+    // Preserve the combat type and currency while removing resource-pack spacing and icons.
+    static String loreLine(String raw){
+        var fields=Journal.fields(raw.replace("Ꜹ"," Melee ").replace("ꜹ"," Magic ").replace("ꑛ"," "));
+        String line=String.join(" ",fields).replaceAll(" +"," ").strip();
+        if(lower(line).startsWith("owner:")||lower(line).startsWith("bound to "))return "";
+        return line;
+    }
     Codex(){
         try(var in=new InputStreamReader(new GZIPInputStream(Objects.requireNonNull(
             Codex.class.getResourceAsStream("/wf-codex.gz"))),StandardCharsets.UTF_8)){
@@ -80,6 +87,7 @@ final class Codex {
                 if(entries.put(e.name,e)!=null)throw new IOException("Duplicate key");
                 if(e.tab==0)byTitle.put(lower(e.name),e.name);
                 var words=new StringBuilder(e.name+" "+e.category+" "+e.sub+" "+e.tags);
+                if(e.tab==0)words.append(' ').append(e.note).append(' ').append(String.join(" ",e.facts));
                 for(var r:e.rows){
                     if(e.tab!=0||r.amount==0)words.append(' ').append(r.label);
                     if(r.amount>0&&!r.target.isEmpty())
@@ -100,8 +108,13 @@ final class Codex {
     }
     List<Entry> filter(int tab,int filter,String text,Set<String> saved){
         String q=lower(text.strip()),group=FILTER[tab][filter];
-        return order.stream().filter(e->e.tab==tab&&(filter==0||group.equals(e.category))&&
-            (saved==null||saved.contains(e.name))&&search.get(e.name).contains(q)).toList();
+        var matches=order.stream().filter(e->e.tab==tab&&(filter==0||group.equals(e.category))&&
+            (saved==null||saved.contains(e.name))&&search.get(e.name).contains(q));
+        if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->{
+            String title=lower(e.name);
+            return title.equals(q)?0:title.startsWith(q)?1:title.contains(q)?2:3;
+        }));
+        return matches.toList();
     }
     List<Row> details(Entry e,boolean onlyUses,String text){
         String q=lower(text.strip());

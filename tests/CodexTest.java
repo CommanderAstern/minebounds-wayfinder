@@ -53,8 +53,12 @@ final class CodexTest {
             }
         }
         var c=new Codex();
-        for(int i=0;i<3;i++)check(c.filter(i,0,"",null).size()==new int[]{1239,29,117}[i],"section "+i);
+        for(int i=0;i<3;i++)check(c.filter(i,0,"",null).size()==new int[]{1241,29,117}[i],"section "+i);
         for(var e:c.entries.values()){
+            if(e.tab()==0){
+                check(!e.note().isBlank()&&!e.note().contains("No source recorded")&&!e.facts().isEmpty(),"description for "+e.name());
+                check(e.facts().stream().noneMatch(v->v.isBlank()||v.contains("/wiki/")||v.contains("http")),"plain item facts "+e.name());
+            }
             check(!e.name().contains("|")&&!e.name().isBlank(),"bookmark key");
             check(e.icon()>=0?e.icon()<(e.tab()==0?1036:206):e.vanilla().matches("[a-z0-9_]+"),"art "+e.name());
             for(var row:e.rows()){
@@ -62,6 +66,21 @@ final class CodexTest {
                 else check(row.target().isEmpty()||c.entries.containsKey(row.target()),"link "+row.target());
             }
         }
+        var claws=c.entries.get("Lynx Claws");
+        check(claws.note().contains("0.25s")&&claws.facts().contains("Collector · 9,000 gems"),"claw effect and payout");
+        check(c.filter(0,0,"melee pierce",null).contains(claws),"stat search");
+        check(c.filter(0,0,"bank bonus shards",null).contains(c.entries.get("Crystal Extractor")),"effect search");
+        check(c.entries.get("Topaz Gemplate").rows().stream().anyMatch(r->r.target().equals("Uncut Topaz")&&r.amount()==2),"wiki ingredients");
+        check(c.entries.get("Warden Card · Common").facts().stream().anyMatch(v->v.contains("2,000 gems")),"variant payout");
+        check(c.filter(0,0,"Lynx Pelt",null).getFirst().name().equals("Lynx Pelt"),"exact item before text hits");
+        check(c.filter(0,0,"Keen Jab",null).getFirst().name().equals("Copper Sword"),"client special");
+        check(c.entries.get("Trainer's Spellslinger").facts().contains("Energy · 25"),"client energy");
+        check(c.entries.get("Coin Purse").facts().stream().anyMatch(v->v.contains("Variable payout")),"variable payout");
+        check(Codex.loreLine("27\ue113\ua738\ue113ꜱᴛʀᴇɴɢᴛʜ").equals("27 Melee strength"),"client strength");
+        check(Codex.loreLine("\ue113Your next cast has\ue114125%\ue113\ue003\ue113Strength.").equals("Your next cast has 125% Strength."),"tooltip spacing");
+        check(Codex.loreLine("ᴏᴡɴᴇʀ: Example").isEmpty()&&Codex.loreLine("Bound to XYZ").isEmpty(),"hide personal data");
+        check(c.byTitle.get(Codex.lower(Resale.name("ᴇʟᴅᴇʀ ᴛʀᴇᴀꜱᴜʀᴇ ᴍᴀᴘ"))).equals("Elder Treasure Map"),"small caps");
+        check(!c.byTitle.containsKey("warden card"),"never assume a rarity");
         var sawyer=c.entries.get("Sawyer");
         check(sawyer.rows().size()==292&&c.filter(1,1,"Chest",null).contains(sawyer),"Sawyer");
         var chest=c.entries.get("Chest");
@@ -106,6 +125,6 @@ final class CodexTest {
         }finally{
             Files.deleteIfExists(path.resolve("settings.properties"));Files.deleteIfExists(path.resolve("timers.tsv"));Files.deleteIfExists(path);
         }
-        System.out.println("Codex passed: 1,385 entries, item links, 292 Furnisher rows, uses, variants, pins.");
+        System.out.println("Codex passed: 1,387 entries, item links, 292 Furnisher rows, uses, variants, pins.");
     }
 }
