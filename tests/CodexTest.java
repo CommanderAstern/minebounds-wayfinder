@@ -10,6 +10,24 @@ import static wayfinder.Verify.check;
 
 final class CodexTest {
     static void run() throws Exception {
+        var dir=Files.createTempDirectory("popup-");
+        try{
+            var prefs=new Prefs(dir);
+            var pos=new PanelPosition(prefs,"codex");
+            pos.layout(800,480,220,190,290,145);
+            pos.start(300,151);pos.move(107,100);
+            check(pos.x==97&&pos.y==94&&pos.contains(100,100),"pointer anchor");
+            pos.drop(prefs,-200,900);
+            var saved=new PanelPosition(new Prefs(dir),"codex");
+            saved.layout(480,270,200,170,140,50);
+            check(saved.x==3&&saved.y==97,"drag limits survive resize");
+            saved.reset(prefs);saved.layout(480,270,200,170,140,50);
+            check(saved.x==140&&saved.y==50&&!saved.custom(),"reset placement");
+        }finally{
+            Files.deleteIfExists(dir.resolve("settings.properties"));
+            Files.deleteIfExists(dir.resolve("timers.tsv"));
+            Files.deleteIfExists(dir);
+        }
         check(Menu.NAV.length==Menu.GROUPS.length&&Menu.ORDER.length==5&&Menu.ORDER.length==Menu.GROUPS.length,"aligned menu icons");
         check(!Arrays.asList(Menu.GROUPS).contains("Codex")&&Arrays.stream(Menu.ORDER).noneMatch(i->i==10),"no Codex navigation tab");
         check(CodexView.widthStep(new KeyEvent(KEY_RIGHT,KEYCODE_RIGHT,0,false))==1,"widen with right");

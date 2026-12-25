@@ -11,7 +11,7 @@ jar=P('Wayfinder-1.7.4.jar')
 notes=P('README.txt')
 csvfile=P('MineBounds-Skulls.csv')
 # Package only reviewed paths. Never pick up scratch files from a developer checkout.
-classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView DetailMap DialogText EchoMine Journal MapIndex Marker Menu MutationReader PackArt Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes Stroke Survey UpgradeLayout Walk Wayfinder""".split()
+classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView DetailMap DialogText EchoMine Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes Stroke Survey UpgradeLayout Walk Wayfinder""".split()
 tests="""CodexTest AtlasMarketTest EchoMineTest ExtrasTest GuidanceTest JournalTest MarkerTest Verify""".split()
 tools="""Bake Glyphs""".split()
 textures={
