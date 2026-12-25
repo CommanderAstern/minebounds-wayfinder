@@ -10,6 +10,7 @@ class Verify {
     public static void main(String[] args)throws Exception{
         JournalTest.run();
         AtlasMarketTest.run();
+        EchoMineTest.run();
         ExtrasTest.run();
         GuidanceTest.run();
         MarkerTest.main(args);

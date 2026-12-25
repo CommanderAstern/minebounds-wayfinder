@@ -185,6 +185,7 @@ public final class Wayfinder implements ClientModInitializer {
     // Keep click-to-collect and Auto next available after the trail disappears.
     Place arrivedSkull;
     final Marker marker=new Marker();
+    final EchoMine echo=new EchoMine();
     final Plushies plushies=new Plushies();
     final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Wayfinder map");t.setDaemon(true);return t;});
     Prefs prefs;
@@ -362,6 +363,7 @@ public final class Wayfinder implements ClientModInitializer {
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message,signed,sender,params,time)->!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
+            if(!overlay&&active)echo.message(message.getString(513),EchoMine.now());
             if(overlay&&active&&journal!=null&&!journal.data.quests.isEmpty())
                 journal.live(message.getString(513),System.currentTimeMillis()/1000);
         });
@@ -416,7 +418,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
-            auctions.reset();sync.reset();
+            auctions.reset();sync.reset();echo.reset();
             mutations.clear();art.clear();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;
@@ -455,6 +457,7 @@ public final class Wayfinder implements ClientModInitializer {
             onPlushieUse(mc.player,world,InteractionHand.MAIN_HAND,null,mc.hitResult);
         held=use;
         var pos=mc.player.blockPosition();
+        if(age%20==0&&prefs.num("echoMode",1,3)!=3)echo.sample(world,here(mc),EchoMine.now());
         if(age%3==0&&prefs.on("learn"))survey.sample(world,pos.getX()>>4,pos.getZ()>>4);
         localLine=List.of();
         if(arrivedSkull!=null&&(hidden(arrivedSkull)||Routes.distance(here(mc),arrivedSkull.p())>6))arrivedSkull=null;
@@ -545,6 +548,7 @@ public final class Wayfinder implements ClientModInitializer {
             g.text(mc.font,progress,10,top+3,Menu.MINT);
         }
         Point p=here(mc);
+        echo.draw(g,mc,prefs,p);
         if(prefs.on("markers")){
             marker.guidance(mc,g,localLine,skulls,this,p);
             if(dest!=null)marker.draw(mc,g,p,dest);

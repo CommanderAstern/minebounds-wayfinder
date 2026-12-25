@@ -602,12 +602,27 @@ final class Menu extends Screen {
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/7);
         profitBox.setVisible(settingsPage==1);
-        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev"};
+        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
             button(g,left,body,end-left-2,r-2,pages[i],settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
         }
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
+        if(settingsPage==5){
+            int t=body+r,mode=prefs.num("echoMode",1,3),height=prefs.num("echoHeight",1,3);
+            button(g,a,t,half,r-2,"Echo Mine   "+EchoMine.MODES[mode-1],mode==3?RAISED:TEAL,MINT,()->prefs.set("echoMode",mode%3+1));
+            button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],RAISED,TEXT,()->prefs.set("echoHeight",height%3+1));
+            long now=EchoMine.now();
+            int id=wf.echo.target(now),seconds=wf.echo.remaining(now);
+            String state=id==0?"Waiting for Echo Shifted":"Echo "+id+(seconds>0?"   /   "+EchoMine.clock(seconds)+" max":"   /   Loaded blocks only");
+            text(g,state,a+6,t+r+(r-8)/2,MINT,w-24);
+            g.enableScissor(a,t+2*r,a+w-10,bottom-r);
+            int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,w-24,TEXT);
+            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. A ~ marks an unconfirmed island until the next shift.",a+6,next+5,w-24,FAINT);
+            g.disableScissor();
+            button(g,a,bottom-r,w-10,r-2,"Preview Echo HUD   /   12s",TEAL,MINT,()->{wf.echo.preview();onClose();});
+            return;
+        }
         if(settingsPage==2){
             int t=body+r,W=w-10;
             switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
