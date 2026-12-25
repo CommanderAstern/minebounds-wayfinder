@@ -548,13 +548,16 @@ public final class Wayfinder implements ClientModInitializer {
             g.text(mc.font,progress,10,top+3,Menu.MINT);
         }
         Point p=here(mc);
-        echo.draw(g,mc,prefs,p);
+        long echoTime=EchoMine.now();
+        int echoPosition=echo.visiblePosition(prefs,p,echoTime);
+        boolean topEcho=echoPosition==EchoMine.TOP;
         if(prefs.on("markers")){
             marker.guidance(mc,g,localLine,skulls,this,p);
             if(dest!=null)marker.draw(mc,g,p,dest);
         }
         if(dest!=null){
             int size=Math.min(98,Math.min(w/4,h/3));
+            if(topEcho)size=Math.min(size,(w-EchoMine.WIDTH)/2-11);
             if(prefs.on("mini")){
                 int x=w-size-6,y=6;
                 g.fill(x-2,y-2,x+size+2,y+size+2,0xe3091721);
@@ -572,8 +575,10 @@ public final class Wayfinder implements ClientModInitializer {
             g.text(mc.font,mc.font.plainSubstrByWidth(detail,space-10),10,top+15,0xffa3b9c8);
         }
         int y=4;
+        boolean warning=second<until&&prefs.on("warnings");
         if(prefs.on("timers")){
             int cap=Math.min(prefs.num("rows",2,6),Math.max(1,(h/2-19)/12));
+            if(topEcho)cap=Math.min(cap,EchoMine.timerLimit(h,warning));
             for(int i=0;i<Math.min(cap,clocks.size());i++){
                 var r=clocks.get(i);int color=r.open()?0xff72efbf:0xffffce88;
                 int room=w/2-10;
@@ -583,11 +588,13 @@ public final class Wayfinder implements ClientModInitializer {
                 g.centeredText(mc.font,line,w/2,y+2,color);y+=13;
             }
         }
-        if(second<until&&prefs.on("warnings")){
+        if(warning){
             int half=mc.font.width(notice)/2+5;
             g.fill(w/2-half,y,w/2+half,y+14,0xff6fe9c3);
             g.centeredText(mc.font,notice,w/2,y+3,0xff0c2731);
+            y+=15;
         }
+        if(echoPosition!=0)echo.draw(g,mc,p,echoTime,echoPosition,y);
     }
 }
 

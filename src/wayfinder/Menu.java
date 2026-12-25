@@ -609,9 +609,9 @@ final class Menu extends Screen {
         }
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
         if(settingsPage==5){
-            int t=body+r,mode=prefs.num("echoMode",1,3),height=prefs.num("echoHeight",1,3);
+            int t=body+r,mode=prefs.num("echoMode",1,3),height=EchoMine.position(prefs);
             button(g,a,t,half,r-2,"Echo Mine   "+EchoMine.MODES[mode-1],mode==3?RAISED:TEAL,MINT,()->prefs.set("echoMode",mode%3+1));
-            button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],RAISED,TEXT,()->prefs.set("echoHeight",height%3+1));
+            button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],RAISED,TEXT,()->prefs.set("echoHeight",height%EchoMine.HEIGHTS.length+1));
             long now=EchoMine.now();
             int id=wf.echo.target(now),seconds=wf.echo.remaining(now);
             String state=id==0?"Waiting for Echo Shifted":"Echo "+id+(seconds>0?"   /   "+EchoMine.clock(seconds)+" max":"   /   Loaded blocks only");

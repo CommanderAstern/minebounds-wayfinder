@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.16
+WAYFINDER FOR MINEBOUNDS   /   1.6.17
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.16.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.17.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.16
+TOOLS IN 1.6.17
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -24,7 +24,8 @@ Watchlist, My listings and Below vendor. Timers controls mine alerts.
 Settings controls the HUD and map. Press M to show an active destination.
 
 M > Settings > Echo controls the Echo Mine HUD. Choose In cave (default),
-Everywhere or Off. Position moves the panel above Turbo. Preview shows a
+Everywhere or Off. Top center (default) sits below mine timers and warnings.
+Position also offers three placements near Turbo. Preview shows a
 12-second demo. The arrow follows your facing, distance is horizontal to
 the island centre, and the grid keeps north up. Cyan marks the target and
 mint marks your island. Check the gaps before you jump.

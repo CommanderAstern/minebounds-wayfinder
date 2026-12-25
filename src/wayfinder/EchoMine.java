@@ -15,7 +15,9 @@ import wayfinder.Atlas.Point;
 final class EchoMine {
     static final int DURATION=240;
     static final String[] MODES={"In cave","Everywhere","Off"};
-    static final String[] HEIGHTS={"Above Turbo","Higher","Lower"};
+    // Keep existing saved position numbers stable.
+    static final String[] HEIGHTS={"Above Turbo","Higher","Lower","Top center"};
+    static final int TOP=4,WIDTH=164,HEIGHT=24;
     private static final int[] OFFSET={99,123,82};
     private static final Pattern ACTIVE=Pattern.compile("(?i)Echo\\h+([1-9]|1[0-6])\\h+is\\h+now\\h+active[.!]?");
     private static final Pattern SEALED=Pattern.compile("(?i)Echo\\h+([1-9]|1[0-6])\\h+is now sealed,? and");
@@ -91,17 +93,28 @@ final class EchoMine {
         observe(match);
     }
     void observe(int id){observed=id==previous?id:0;previous=id;}
-    void draw(GuiGraphicsExtractor g,Minecraft mc,Prefs prefs,Point p){
-        long time=now();
-        boolean demo=previewUntil!=0&&time<previewUntil;
+    static int position(Prefs prefs){return prefs.num("echoHeight",TOP,HEIGHTS.length);}
+    int visiblePosition(Prefs prefs,Point p,long time){
         int mode=prefs.num("echoMode",1,3);
-        if(!demo&&(mode==3||mode==1&&!cave(p)))return;
+        if(previewUntil!=0&&time<previewUntil||mode==2||mode==1&&cave(p))return position(prefs);
+        return 0;
+    }
+    static int timerLimit(int height,boolean warning){
+        // Leave the crosshair clear even at the minimum Minecraft GUI height.
+        return Math.max(0,(height/2-12-HEIGHT-3-4-(warning?15:0))/13);
+    }
+    static int panelY(int position,int height,int afterTimers){
+        if(position==TOP)return afterTimers==4?4:afterTimers+3;
+        return Math.max(height/2+12,height-OFFSET[position-1]);
+    }
+    void draw(GuiGraphicsExtractor g,Minecraft mc,Point p,long time,int position,int afterTimers){
+        boolean demo=previewUntil!=0&&time<previewUntil;
         int id=demo?6:target(time),seconds=demo?60+(int)((previewUntil-time)/1000):remaining(time);
         boolean arrived=id>0&&inside(p,id)&&!demo;
         boolean fresh=!demo&&seconds>DURATION-5;
         int color=demo?Menu.GOLD:seconds==0?Menu.FAINT:seconds<=20?Menu.GOLD:0xff79edff;
-        int w=164,h=24,l=(g.guiWidth()-w)/2;
-        int t=Math.max(g.guiHeight()/2+12,g.guiHeight()-OFFSET[prefs.num("echoHeight",1,3)-1]);
+        int w=WIDTH,h=HEIGHT,l=(g.guiWidth()-w)/2;
+        int t=panelY(position,g.guiHeight(),afterTimers);
         g.fill(l+2,t,l+w-2,t+h,0xed0b1927);
         g.fill(l,t+2,l+2,t+h-2,0xed0b1927);
         g.fill(l+w-2,t+2,l+w,t+h-2,0xed0b1927);

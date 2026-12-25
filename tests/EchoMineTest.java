@@ -6,6 +6,16 @@ import static wayfinder.Verify.check;
 final class EchoMineTest {
     static void run(){
         var e=new EchoMine();
+        check(EchoMine.panelY(EchoMine.TOP,480,4)==4,"no gap when timers are off");
+        check(EchoMine.panelY(EchoMine.TOP,480,30)==33,"two timers");
+        check(EchoMine.panelY(EchoMine.TOP,480,45)==48,"two timers and warning");
+        for(int h:new int[]{240,270,360,480,720})for(boolean warning:new boolean[]{false,true}){
+            int rows=Math.min(6,EchoMine.timerLimit(h,warning));
+            int end=4+rows*13+(warning?15:0);
+            int y=EchoMine.panelY(EchoMine.TOP,h,end);
+            check(y>end&&y+EchoMine.HEIGHT<=h/2-12,"clear timers and crosshair");
+        }
+        check(EchoMine.panelY(1,480,45)==381,"existing Turbo preset");
         long t=1_000_000;
         for(String s:new String[]{"[MEMBER] Player: Echo 7 is now active.","Echo 0 is now active.",
                 "Echo 17 is now active.","Echo 2 is now active. Trade me","Echo 1 is now sealed, and",
