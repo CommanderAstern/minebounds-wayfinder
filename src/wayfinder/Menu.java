@@ -647,14 +647,14 @@ final class Menu extends Screen {
         g.fill(a,y0,a+span,y0+bh,PANEL);
         text(g,p,a+6,y0+(bh-8)/2,MINT,half-8);
         text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,GOLD,half-6);
-        int rowHeight=Math.min(29,(bottom-y0-3*(bh+2)-16)/5);
+        int rowHeight=Math.min(29,(bottom-y0-4*(bh+2)-16)/5);
         int goal=MiningStats.goal(s.prestige);
         String[] labels={"Total XP","Rank XP left","XP gained","Shards gained","Gems gained"};
         String[] values={MiningStats.fmt(s.xp),MiningStats.fmt(s.next),MiningStats.fmt(s.gained()),
             s.shards.balance<0?"--":"~"+MiningStats.small(s.shards.gains),s.gems.balance<0?"--":"~"+MiningStats.small(s.gems.gains)};
         String[] right={"Target XP","XP left","XP / hr","Shards / hr","Gems / hr"};
         String[] nums={goal>0?MiningStats.fmt(goal):"--",MiningStats.fmt(s.remaining()),MiningStats.small(s.rate()),
-            "~"+MiningStats.small(s.shards.hourly(t)),"~"+MiningStats.small(s.gems.hourly(t))};
+            s.shards.pace(t),s.gems.pace(t)};
         int b=y0+bh+2;
         for(int i=0;i<5;i++){
             for(int j=0;j<2;j++){
@@ -681,11 +681,13 @@ final class Menu extends Screen {
         button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),RAISED,MINT,()->prefs.toggle("statsHud"));
         button(g,a+third,b,third-2,bh,"Arrange HUD",RAISED,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
         button(g,a+2*third,b,span-2*third,bh,"Disable stats",RAISED,FAINT,()->{prefs.set("statsEnabled",false);s.clear();});
+        b+=bh+2;
+        button(g,a,b,span,bh,"Prediction window   /   "+s.windowLabel()+"   >",RAISED,MINT,()->s.cycleWindow(prefs));
         b+=bh+7;
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
             String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
-            int n=wrapped(g,cost+"ETA covers XP only, based on the first and latest /xpinfo readings this session.",a+3,b,span-8,TEXT);
+            int n=wrapped(g,cost+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,TEXT);
             n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,FAINT);
             wrapped(g,"~ counts increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
             g.disableScissor();

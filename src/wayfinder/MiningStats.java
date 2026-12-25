@@ -2,6 +2,7 @@ package wayfinder;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.BossHealthOverlay;
@@ -21,7 +22,9 @@ final class MiningStats {
     // The Exiles HUD uses a custom font. Only accept the mining icon and the two adjacent wallet slots.
     private static final Pattern RANK=Pattern.compile("^([0-9]{1,2})-([A-Z])$");
     private static final String BAL="([0-9]{1,9}(?:\\.[0-9]{1,3})?[KMBT]?)";
-    private static final Pattern WALLET=Pattern.compile("^"+BAL+"\\ue011"+BAL+"\\ue011");
+    // Exiles changes the spacing glyphs as each currency's display width changes.
+    private static final String GAP="[\\ue000-\\ue0ff]{1,4}";
+    private static final Pattern WALLET=Pattern.compile("^"+BAL+GAP+BAL+GAP);
     private static final java.lang.reflect.Field EVENTS=events();
     private static java.lang.reflect.Field events(){
         try{
@@ -31,16 +34,51 @@ final class MiningStats {
     }
     private static final long MIN_SAMPLE_MS=15000,AUTO_MS=60000;
     static long now(){return System.nanoTime()/1_000_000L;}
-    static final class Wallet {
+    private static final int[] WINDOWS={0,5,10,15,30,60};
+    private int window=1;
+    void loadWindow(Prefs prefs){window=prefs.num("statsWindow",1,WINDOWS.length);}
+    void cycleWindow(Prefs prefs){
+        window=window%WINDOWS.length+1;
+        prefs.set("statsWindow",window);
+    }
+    String windowLabel(){return window==1?"Session":WINDOWS[window-1]+" min";}
+    // Keep one hour locally even in Session mode so switching windows needs no new server reads.
+    private final class History {
+        final TreeMap<Long,Double> samples=new TreeMap<>();
+        void record(long t,double value){
+            samples.put(t,value);
+            while(samples.firstKey()<t-3603000)samples.pollFirstEntry();
+        }
+        double hourly(long start,long end,double delta,double total){
+            if(window!=1){
+                // Allow 3s of jitter around the boundary for minute-spaced XP checks.
+                var base=samples.ceilingEntry(end-WINDOWS[window-1]*60000L-3000);
+                if(base==null)return -1;
+                start=base.getKey();
+                delta=total-base.getValue();
+            }
+            return end-start<MIN_SAMPLE_MS?-1:delta*3600000/(end-start);
+        }
+    }
+    private final History xpHistory=new History();
+    final class Wallet {
+        private final History history=new History();
         double balance=-1,gains;
-        long start;
+        long start,last;
         void sample(double value,long t){
             if(balance<0)start=t;
             else if(value>balance)gains+=value-balance;
-            balance=value;
+            balance=value;last=t;
+            history.record(t,gains);
         }
-        void clear(){balance=-1;gains=0;start=0;}
-        double hourly(long t){return t-start>=15000&&balance>=0?gains*3600000/(t-start):-1;}
+        void clear(){balance=-1;gains=0;start=last=0;history.samples.clear();}
+        boolean stale(long t){return balance<0||t-last>3000;}
+        double hourly(long t){return stale(t)?-1:history.hourly(start,last,gains,gains);}
+        String pace(long t){
+            if(stale(t))return "Waiting for HUD";
+            double rate=hourly(t);
+            return rate<0?"--":"~"+small(rate);
+        }
     }
     final Wallet gems=new Wallet(),shards=new Wallet();
     int prestige=-1;
@@ -55,7 +93,7 @@ final class MiningStats {
     }
     void reset(){
         firstAt=sampled=infoUntil=0;xp=next=first=-1;
-        mined=false;gems.clear();shards.clear();status="";
+        mined=false;xpHistory.samples.clear();gems.clear();shards.clear();status="";
     }
     static double balance(String value){
         double mult=switch(value.charAt(value.length()-1)){
@@ -98,7 +136,8 @@ final class MiningStats {
             if(total.matches()){
                 double amount=Double.parseDouble(total.group(1).replace(",",""));
                 if(amount>100000000)continue;
-                if(first<0||amount<xp){first=amount;firstAt=t;}
+                if(first<0||amount<xp){first=amount;firstAt=t;xpHistory.samples.clear();}
+                xpHistory.record(t,amount);
                 sampled=t;xp=amount;next=-1;pending=false;status="";
             }else if(remaining.matches()&&xp>=0&&t-sampled<=3500){
                 next=Double.parseDouble(remaining.group(1).replace(",",""));infoUntil=0;
@@ -106,7 +145,7 @@ final class MiningStats {
         }
     }
     double gained(){return first<0?-1:Math.max(0,xp-first);}
-    double rate(){return first<0||sampled-firstAt<MIN_SAMPLE_MS?-1:gained()*3600000/(sampled-firstAt);}
+    double rate(){return first<0?-1:xpHistory.hourly(firstAt,sampled,gained(),xp);}
     double remaining(){return goal(prestige)>0&&xp>=0?Math.max(0,goal(prestige)-xp):-1;}
     String eta(){
         if(prestige==40)return "Max prestige";

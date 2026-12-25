@@ -367,6 +367,7 @@ public final class Wayfinder implements ClientModInitializer {
     }
     @Override public void onInitializeClient(){
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
+        stats.loadWindow(prefs);
         layout=new HudLayout(this);
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
             if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){

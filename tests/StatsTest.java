@@ -19,6 +19,39 @@ final class StatsTest {
             prefs.set("panel.gear","8000,2500");
             var restored=new Prefs(dir);
             check(!restored.values.containsKey("panel.codex")&&!restored.values.containsKey("panel.gear"),"ignore old popup locations");
+            var rates=new MiningStats();
+            rates.loadWindow(prefs);
+            check(rates.windowLabel().equals("Session"),"session default");
+            rates.hud(hud(13,"99.6K"),1000);
+            rates.message("XP Info\nTotal XP: 365,000",1000);
+            String live="\uefcc\ue0021\uf0023\uf002-\uf002Q\uf070\uefcd\uf0641.3M\ue012170K\ue0128.52K\uf074";
+            rates.hud(live,301000);
+            rates.message("XP Info\nTotal XP: 366,000",301000);
+            check(rates.shards.balance==170000&&rates.shards.gains==70400&&rates.gems.balance==1300000,"100K glyph change");
+            rates.hud(live.replace("170K","171K").replace("1.3M","1.4M"),601000);
+            rates.message("XP Info\nTotal XP: 369,000",601000);
+            check(rates.shards.hourly(601000)==428400&&rates.rate()==24000,"session average");
+            String sessionEta=rates.eta();
+            rates.cycleWindow(prefs);
+            check(rates.shards.hourly(601000)==12000&&rates.gems.hourly(601000)==1200000,"recent currency averages");
+            check(rates.rate()==36000&&!sessionEta.equals(rates.eta())&&rates.gained()==4000&&rates.shards.gains==71400,"ETA changes without losing totals");
+            var reopened=new MiningStats();
+            reopened.loadWindow(new Prefs(dir));
+            check(reopened.windowLabel().equals("5 min"),"window persists");
+            rates.hud(live.replace("\ue012","-"),605000);
+            check(rates.shards.hourly(605000)<0&&rates.shards.pace(605000).equals("Waiting for HUD"),"no silent decay on unreadable amounts");
+            rates.hud(live.replace("170K","172K").replaceFirst("\ue012","\ue010"),606000);
+            check(!rates.shards.stale(606000)&&rates.shards.gains==72400,"resume across mixed padding");
+            rates.message("XP Info\nTotal XP: 370,000",1001000);
+            check(rates.rate()<0,"no XP estimate across a gap longer than the window");
+            for(String label:new String[]{"10 min","15 min","30 min","60 min","Session"}){
+                rates.cycleWindow(prefs);
+                check(rates.windowLabel().equals(label),"cycle "+label);
+            }
+            rates.cycleWindow(prefs);
+            rates.reset();
+            rates.message("XP Info\nTotal XP: 370,100",1101000);
+            check(rates.rate()<0&&rates.shards.balance<0&&rates.windowLabel().equals("5 min"),"new session clears rolling history only");
             var pos=new PanelPosition(prefs,"stats");
             pos.layout(800,480,220,190,290,145);
             pos.start(300,151);pos.move(107,100);
@@ -35,6 +68,16 @@ final class StatsTest {
             Files.deleteIfExists(dir);
         }
 
+        var units=new MiningStats();
+        units.hud(hud(13,"999K"),1000);
+        units.hud(hud(13,"1M").replace('\ue011','\ue013'),61000);
+        check(units.shards.gains==1000&&units.shards.hourly(61000)==60000,"K to M boundary");
+        units.hud(hud(13,"1.23M").replace('\ue011','\ue010'),121000);
+        check(units.shards.balance==1230000&&units.shards.gains==231000,"decimal millions");
+        units.hud(hud(13,"2.5B").replace("1.7M","1.23T").replace('\ue011','\ue012'),181000);
+        check(units.shards.balance==2500000000L&&units.gems.balance==1230000000000L,"B and T wallet suffixes");
+        units.hud(hud(13,"3.75T"),241000);
+        check(units.shards.balance==3750000000000L,"decimal trillions");
         var s=new MiningStats();
         check(!s.automatic&&!s.hud("1.7M 6.58K",1),"requires HUD markers");
         check(s.hud(hud(13,"6.58K"),1000)&&s.prestige==13&&s.rank.equals("P"),"prestige and rank");

@@ -27,12 +27,13 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New on main · 1.8.1
+## New on main · 1.8.2
 
-The following controls require the 1.8.1 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
+The following controls require the 1.8.2 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
 
 - **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
 - **Measure a mining session.** Stats start off. Open `/wf stats` and select **Enable stats**. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
+- **Prediction window.** Click to cycle through Session (default), 5, 10, 15, 30 and 60 minutes. This changes hourly rates and prestige ETA while keeping session gains. XP uses readings through the latest sample. Changing windows sends no commands.
 - **Track earnings.** Shard and gem rates count increases in the rounded HUD balances. Rewards count too, and spending between samples can hide gains. Use **Reset session** for a new baseline.
 - **Optional refresh.** Auto starts off. When enabled, it takes a starting `/xpinfo` reading if needed once you close the menu, then checks after mining at most once a minute. Responses remain visible in chat. Changing worlds clears session stats.
 

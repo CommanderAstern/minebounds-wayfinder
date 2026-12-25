@@ -41,7 +41,7 @@ final class HudLayout {
             remaining="Next rank   "+small(s.next)+" XP";
             pace="XP/h   "+(s.rate()<0?s.hint(time):small(s.rate()));
             age=s.rate()<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago";
-            shards="Shards/h   "+(s.shards.hourly(time)<0?"--":"~"+small(s.shards.hourly(time)));
+            shards="Shards/h   "+s.shards.pace(time);
         }
         g.text(f,target,x+171-f.width(target),y+5,GOLD);
         double progress=goal(s.prestige)>0&&s.xp>=0?Math.min(1,s.xp/goal(s.prestige)):0;

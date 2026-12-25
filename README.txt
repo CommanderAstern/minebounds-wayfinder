@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.1
+WAYFINDER FOR MINEBOUNDS   /   1.8.2
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,20 +8,25 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.1.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.2.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.1
+TOOLS IN 1.8.2
 
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
 Disable stats clears the session and hides the tracker. Read XP sends /xpinfo once.
 Take a reading before and after mining, at least 15 seconds apart.
-The session rate uses the first and latest XP totals, including idle
+Session mode uses the first and latest XP totals, including idle
 time between them. Auto starts off each session. When enabled it takes a
 starting reading on menu close if needed, then checks after mining at
 most once a minute. Replies stay in chat.
+Click Prediction window to switch all hourly rates and XP ETA between
+Session (default), 5, 10, 15, 30 and 60 minutes. Gains stay session totals.
+XP uses readings within that window up to the latest /xpinfo. Rates
+need two readings at least 15 seconds apart. Waiting for HUD means the
+wallet is unavailable. Changing the window makes no extra server requests.
 XP ETA is time to fill the final rank at that rate. You also need gems.
 Costs and XP targets come from https://minebounds.com/wiki/ranks.
 Shard and gem gains count increases in the rounded Exiles HUD balances.
