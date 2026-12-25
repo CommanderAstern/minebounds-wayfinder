@@ -18,6 +18,8 @@ final class Menu extends Screen {
     static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
     int marketFilter,trendRange;
     int settingsPage;
+    EditBox profitBox;
+    boolean invalidProfit;
     double targetZoom,anchorX,anchorY;
     long zoomTick;
     int group(){return switch(tab){case 7,8->7;default->tab;};}
@@ -300,6 +302,18 @@ final class Menu extends Screen {
         }
 
         if(tab>=7){toolsInit();return;}
+        if(tab==5){
+            int half=(w-12)/2,r=auctionRow();
+            profitBox=new EditBox(font,x+5+half+8,body+5*r+(r-10)/2,half-90,11,
+                Component.literal("Minimum profit per listing in gems"));
+            profitBox.setBordered(false);profitBox.setMaxLength(16);
+            profitBox.setHint(Component.literal("Gems"));
+            profitBox.setValue(Long.toString(prefs.vendorProfit()));
+            profitBox.setVisible(settingsPage==1);
+            invalidProfit=false;
+            profitBox.setResponder(value->invalidProfit=false);
+            addRenderableWidget(profitBox);
+        }
         if(inMap()){
             EditBox field=new EditBox(font,x+11,top()+5,rail-(layer==0?32:12),12,Component.literal("Filter locations"));
             field.setBordered(false);field.setHint(Component.literal(rail<155?"Find...":"Mine, block, mob or skull..."));
@@ -514,6 +528,16 @@ final class Menu extends Screen {
         text(g,sync?"Mint = adjusted   /   Reset to wiki":"~ Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
     }
+    int auctionRow(){return Math.min(35,(bottom-body-15)/9);}
+    void saveProfit(String input){
+        try{
+            long amount=Prefs.parseProfit(input);
+            prefs.set("vendorProfit",amount);
+            journal().vendorProfit=amount;
+            profitBox.setValue(Long.toString(amount));
+            invalidProfit=false;
+        }catch(NumberFormatException ex){invalidProfit=true;}
+    }
     void auctionSettings(GuiGraphicsExtractor g,int a,int half,int r){
         Auctions scan=wf.auctions;
         int t=body+r,right=a+half+2;
@@ -538,10 +562,22 @@ final class Menu extends Screen {
         button(g,a+half-2*btn,t,btn-1,r-2,"+1",RAISED,TEXT,()->setMargin(margin+1));
         button(g,a+half-btn,t,btn,r-2,"+5",RAISED,FAINT,()->setMargin(margin+5));
         g.fill(right,t,right+half,t+r-2,PANEL);
-        int cap=margin==0?999:1000-10*margin;
-        text(g,(half>250?"Vendor pays 1,000   /   Max ask  ":"1,000 pays up to ")+Book.fmt(cap),right+6,t+(r-10)/2,GOLD,half-12);
+        long profit=journal().vendorProfit;
+        long payout=Math.max(1000,profit*2);
+        long cap=Resale.maxAsk(payout,margin,profit);
+        String example=half>250?"Vendor pays "+Book.fmt(payout)+"   /   Max ask  "+Book.fmt(cap):Book.fmt(payout)+"  /  Max "+Book.fmt(cap);
+        text(g,example,right+6,t+(r-10)/2,GOLD,half-12);
         if(g.mouseY()>=t&&g.mouseY()<t+r-2&&g.mouseX()>=a&&g.mouseX()<right+half)
             g.setTooltipForNextFrame(Component.literal("Gross profit as % of vendor payout. Applies to alerts and Below vendor. Click the percentage to reset."),g.mouseX(),g.mouseY());
+        t+=r;
+        g.fill(a,t,a+half,t+r-2,PANEL);
+        String label=(half>=210?"Min profit per listing   ":"Min profit  ")+Book.fmt(profit)+" gems";
+        text(g,invalidProfit?"Enter up to 12 whole digits":label,a+6,t+(r-10)/2,invalidProfit?GOLD:TEXT,half-12);
+        g.fill(right,t,right+half-80,t+r-2,RAISED);
+        button(g,right+half-78,t,40,r-2,"Set",MINT,BG,()->saveProfit(profitBox.getValue()));
+        button(g,right+half-36,t,36,r-2,"Off",PANEL,GOLD,()->saveProfit("0"));
+        if(g.mouseX()>=a&&g.mouseX()<a+half&&g.mouseY()>=t&&g.mouseY()<t+r-2)
+            g.setTooltipForNextFrame(Component.literal("Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit."),g.mouseX(),g.mouseY());
         t+=r;
         g.fill(a,t,a+w-10,t+2*r-2,PANEL);
         text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?GOLD:MINT,w-24);
@@ -564,7 +600,8 @@ final class Menu extends Screen {
         prefs.set("vendorMargin",journal().vendorMargin);
     }
     void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/(settingsPage==1?8:7));
+        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/7);
+        profitBox.setVisible(settingsPage==1);
         String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
@@ -769,7 +806,7 @@ final class Menu extends Screen {
             String msg="No matches";
             if(tab==9&&groups.isEmpty())msg=switch(marketFilter){
                 case 1->"Choose an item in Prices and set a watch limit.";
-                case 3->"No profitable offers meeting your "+journal().vendorMargin+"% minimum margin in the last 30 minutes. View gem sell values, then browse /ah. Adjust the margin in Scan settings.";
+                case 3->"No profitable offers in the last 30 minutes meet both minimums ("+journal().vendorMargin+"% and "+Book.fmt(journal().vendorProfit)+" gems per listing). Adjust them in Scan settings.";
                 case 2->"Open My Listings in /ah to sync your listings.";
                 default->"Refresh or browse /ah to collect prices.";
             };
@@ -1096,7 +1133,7 @@ final class Menu extends Screen {
         for(int i=first;i<offers.size()&&b<end;i++,b+=19){
             var o=offers.get(i);
             g.fill(a,b,a+W,b+17,(i-first)%2==0?PANEL:BG);
-            boolean below=Resale.meetsMargin(quote,o,journal().vendorMargin);
+            boolean below=Resale.meetsMinimums(quote,o,journal().vendorMargin,journal().vendorProfit);
             if(below)g.fill(a,b,a+2,b+17,MINT);
             String title=Book.price(o.unit())+" each   x"+o.quantity();
             if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();

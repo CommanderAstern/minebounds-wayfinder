@@ -52,6 +52,15 @@ final class Prefs {
         try{return Math.clamp(Integer.parseInt(values.getProperty("vendorMargin","0")),0,99);}
         catch(NumberFormatException ex){return 0;}
     }
+    static long parseProfit(String input){
+        String amount=input.strip();
+        if(!amount.matches("[0-9]{1,12}|[0-9]{1,3}(?:,[0-9]{3}){1,3}"))throw new NumberFormatException();
+        return Long.parseLong(amount.replace(",",""));
+    }
+    long vendorProfit(){
+        try{return Math.clamp(Long.parseLong(values.getProperty("vendorProfit","0")),0L,999_999_999_999L);}
+        catch(NumberFormatException ex){return 0;}
+    }
     void set(String k,Object v){
         if(v==null)values.remove(k);else values.setProperty(k,String.valueOf(v));
         try{

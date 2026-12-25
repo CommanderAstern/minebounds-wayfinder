@@ -61,6 +61,7 @@ final class Journal {
     boolean bargain;
     boolean resaleAlerts=true;
     int vendorMargin;
+    long vendorProfit;
     long dealUntil;
     String demo="";
     long demoUntil;

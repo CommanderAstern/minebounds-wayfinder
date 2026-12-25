@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.14
+WAYFINDER FOR MINEBOUNDS   /   1.6.15
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.14.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.15.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.14
+TOOLS IN 1.6.15
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -115,6 +115,11 @@ alerts and Below vendor. Use +/- 1 or 5 points, or click the percentage
 to reset. At 0%, any positive profit qualifies. At 10%, a stack worth
 6,000 gems qualifies at 5,400 or less. Margin is gross profit divided by
 the vendor payout for the full stack. Watchlist limits are separate.
+Min profit per listing adds a flat gem minimum. Enter a whole amount and
+click Set. Zero is the default. Off resets only the gem minimum. Both
+limits apply to the entire listing. For example, a 2,000-gem minimum
+on three cards worth 2,000 each allows an asking price up to 4,000
+when the margin is 0%. Break-even listings are always excluded.
 Conflicting quotes are skipped. Check the exact item, currency, quantity
 and sale conditions before buying. Gross difference excludes fees.
 Item and mob artwork uses the active server pack when available. Some

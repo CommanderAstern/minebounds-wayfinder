@@ -74,17 +74,19 @@ final class Resale {
         return qExpired(q,now)||q.ambiguous||q.unit<=0?null:q;
     }
     static boolean below(Journal j,Journal.Offer o,long now){
-        return meetsMargin(valid(j,o.name(),now),o,j.vendorMargin);
+        return meetsMinimums(valid(j,o.name(),now),o,j.vendorMargin,j.vendorProfit);
     }
-    static boolean meetsMargin(Quote q,Journal.Offer o,int percent){
+    static boolean meetsMinimums(Quote q,Journal.Offer o,int percent,long minProfit){
         if(q==null||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
-           q.unit>Long.MAX_VALUE/o.quantity()||percent<0||percent>99)return false;
-        long payout=q.unit*o.quantity();
+           q.unit>Long.MAX_VALUE/o.quantity()||percent<0||percent>99||minProfit<0)return false;
+        return o.total()<=maxAsk(q.unit*o.quantity(),percent,minProfit);
+    }
+    static long maxAsk(long payout,int percent,long minProfit){
         // Gross margin uses vendor revenue. Compare whole gems without rounding
         // a per-item price or overflowing on large stacks.
         int keep=100-percent;
-        long maxAsk=payout/100*keep+payout%100*keep/100;
-        return o.total()<payout&&o.total()<=maxAsk;
+        long byMargin=payout/100*keep+payout%100*keep/100;
+        return Math.max(0,Math.min(byMargin,payout-Math.max(1,minProfit)));
     }
     static String profitLabel(Quote q,Journal.Offer o){
         long payout=q.unit*o.quantity(),profit=payout-o.total();
