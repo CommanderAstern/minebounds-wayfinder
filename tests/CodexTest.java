@@ -10,6 +10,8 @@ import static wayfinder.Verify.check;
 
 final class CodexTest {
     static void run() throws Exception {
+        check(Menu.NAV.length==Menu.GROUPS.length&&Menu.ORDER.length==5&&Menu.ORDER.length==Menu.GROUPS.length,"aligned menu icons");
+        check(!Arrays.asList(Menu.GROUPS).contains("Codex")&&Arrays.stream(Menu.ORDER).noneMatch(i->i==10),"no Codex navigation tab");
         check(CodexView.widthStep(new KeyEvent(KEY_RIGHT,KEYCODE_RIGHT,0,false))==1,"widen with right");
         check(CodexView.widthStep(new KeyEvent(KEY_NUMPAD4,0,0,false))==-1,"narrow with keypad");
         check(CodexView.widthStep(new KeyEvent(KEY_NUMPAD6,0,0,false))==1,"widen with keypad");
@@ -73,11 +75,33 @@ final class CodexTest {
         Path path=Files.createTempDirectory("wf-codex-");
         try{
             var p=new Prefs(path);
+            check(Codex.enabled(p)&&Codex.initialTab(p,2)==2&&Codex.background(p)==0x99091420,"inventory defaults");
+            check(Codex.Option.ALL.length==2*Codex.Option.PER_GROUP,"all settings visible");
+            for(var opt:Codex.Option.ALL){
+                for(int i=0;i<opt.choices.length;i++){
+                    check(opt.index(p)==i,"setting cycle "+opt);
+                    opt.next(p);
+                }
+                check(opt.index(p)==0,"setting wraps "+opt);
+            }
+            Codex.Option.START.next(p);
+            Codex.Option.BACKGROUND.next(p);
+            check(Codex.initialTab(p,2)==0&&Codex.background(p)==0xcc091420,"custom display");
+            var pair=List.of(sawyer,chest);
+            check(Codex.sorted(pair,1,Set.of()).getFirst()==chest,"alphabetical");
+            check(Codex.sorted(pair,2,Set.of()).getFirst()==sawyer,"reverse");
+            check(Codex.sorted(pair,3,Set.of("Chest")).getFirst()==chest&&pair.getFirst()==sawyer,"saved first");
             check(p.num("codexColumns",CodexView.AUTO,24)==CodexView.AUTO,"automatic on first launch");
             p.set("codexColumns",13);
             check(new Prefs(path).num("codexColumns",CodexView.AUTO,24)==13,"saved width");
             check(c.saved(p).isEmpty(),"no example pins");
             p.set("codexPins","Chest|Sawyer|Lynx|obsolete");
+            p.toggle(Codex.ENABLED);
+            Prefs off=new Prefs(path);
+            check(!Codex.enabled(off)&&Codex.initialTab(off,2)==0&&off.num("codexColumns",1,24)==13,"disable preserves settings");
+            check(c.saved(off).contains("Sawyer"),"disable preserves pins");
+            off.toggle(Codex.ENABLED);
+            check(Codex.enabled(new Prefs(path)),"enable again");
             check(new ArrayList<>(c.saved(new Prefs(path))).equals(List.of("Chest","Sawyer","Lynx")),"bookmark reload");
         }finally{
             Files.deleteIfExists(path.resolve("settings.properties"));Files.deleteIfExists(path.resolve("timers.tsv"));Files.deleteIfExists(path);

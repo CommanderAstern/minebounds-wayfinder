@@ -11,9 +11,9 @@ import wayfinder.Atlas.*;
 final class Menu extends Screen {
     static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
         MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
-    static final int[] ORDER={2,10,7,9,4,5};
-    static final String[] GROUPS={"Map","Codex","Enchants","Market","Timers","Settings"};
-    static final String[] NAV={"filled_map","book","enchanted_book","gold_ingot","bell","comparator"};
+    static final int[] ORDER={2,7,9,4,5};
+    static final String[] GROUPS={"Map","Enchants","Market","Timers","Settings"};
+    static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
     static final String[] PLANNER={"Levels","Mutations","Build","Progress"};
     static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
     int marketFilter,trendRange;
@@ -44,7 +44,6 @@ final class Menu extends Screen {
             boolean showIcon=b-a>font.width(title)+26;
             button(g,a,t,b-a-2,19,showIcon?"":title,active?TEAL:PANEL,active?MINT:FAINT,()->{
                 if(group()==id)return;
-                if(id==10){minecraft.gui.setScreen(new CodexView.Library());return;}
                 tab(id);
             });
             if(showIcon){
@@ -600,14 +599,43 @@ final class Menu extends Screen {
         journal().vendorMargin=Math.clamp(percent,0,99);
         prefs.set("vendorMargin",journal().vendorMargin);
     }
+    void codexSettings(GuiGraphicsExtractor g,int a,int half,int y0){
+        int step=Math.min(35,(bottom-y0-13)/8);
+        boolean enabled=Codex.enabled(prefs);
+        button(g,a,y0,half,step-2,"Codex   "+(enabled?"ON":"OFF"),enabled?TEAL:RAISED,enabled?MINT:GOLD,
+            ()->prefs.toggle(Codex.ENABLED));
+        int right=a+half+2;
+        int columns=prefs.num("codexColumns",CodexView.AUTO,CodexView.MAX_COLUMNS);
+        int auto=(CodexView.inventoryDock(width,height,false,CodexView.AUTO).width()-10)/CodexView.PITCH;
+        int count=columns==CodexView.AUTO?auto:columns;
+        button(g,right,y0,19,step-2,"–",RAISED,TEXT,()->prefs.set("codexColumns",Math.max(CodexView.MIN_COLUMNS,count-1)));
+        button(g,right+21,y0,half-42,step-2,columns==CodexView.AUTO?"Width   Auto":count+" cols   /   Auto",PANEL,MINT,()->prefs.set("codexColumns",CodexView.AUTO));
+        button(g,right+half-19,y0,19,step-2,"+",RAISED,TEXT,()->prefs.set("codexColumns",Math.min(CodexView.MAX_COLUMNS,count+1)));
+        for(int col=0;col<2;col++){
+            int x0=a+col*(half+2);
+            text(g,col==0?"Display":"Controls",x0+5,y0+step+(step-8)/2,GOLD,half-10);
+            for(int i=0;i<Codex.Option.PER_GROUP;i++){
+                var opt=Codex.Option.ALL[col*Codex.Option.PER_GROUP+i];
+                int y1=y0+(i+2)*step;
+                button(g,x0,y1,half,step-2,"",PANEL,TEXT,()->opt.next(prefs));
+                String value=opt.value(prefs);
+                int len=font.width(value);
+                text(g,opt.label,x0+5,y1+(step-10)/2,TEXT,half-len-14);
+                text(g,value,x0+half-len-6,y1+(step-10)/2,MINT,len);
+            }
+        }
+        text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,FAINT,w-19);
+    }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/7);
         profitBox.setVisible(settingsPage==1);
-        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo"};
+        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
-            button(g,left,body,end-left-2,r-2,pages[i],settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
+            String name=font.width(pages[i])<=end-left-6?pages[i]:switch(i){case 0->"HUD";case 1->"AH";case 2->"Quests";default->pages[i];};
+            button(g,left,body,end-left-2,r-2,name,settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
         }
+        if(settingsPage==6){codexSettings(g,a,half,body+r);return;}
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
         if(settingsPage==5){
             int t=body+r,mode=prefs.num("echoMode",1,3),height=EchoMine.position(prefs);

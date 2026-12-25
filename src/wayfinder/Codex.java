@@ -9,6 +9,50 @@ import wayfinder.Atlas.*;
 
 /** Public, offline index. Stable display keys disambiguate card variants and mob/item names. */
 final class Codex {
+    static final String ENABLED="codexEnabled";
+    static boolean enabled(Prefs prefs){return prefs.on(ENABLED);}
+    enum Option {
+        BACKGROUND("Background","60%","80%","100%","Clear","35%"),
+        FRAMES("Icon frames","Hover","Always"),
+        NAMES("NPC & mob names","Show","Hide"),
+        PINS("Left bookmarks","Show","Hide"),
+        TIPS("Tooltips","Full","Name","Off"),
+        HINTS("Shortcut hint","Show","Hide"),
+        SORT("Sort order","Default","A to Z","Z to A","Saved first"),
+        START("Start tab","Last","Items","NPCs","Mobs"),
+        QUERY("Keep search","On","Off"),
+        WHEEL("Page scroll","Normal","Reverse","Off"),
+        RIGHT("Right click","Save","Uses","Off"),
+        KEYS("Hotkeys","On","Off");
+
+        final String label,key;
+        final String[] choices;
+        Option(String label,String... choices){
+            this.label=label;this.choices=choices;key="codex."+name();
+        }
+        int index(Prefs p){return p.num(key,1,choices.length)-1;}
+        String value(Prefs p){return choices[index(p)];}
+        void next(Prefs p){p.set(key,(index(p)+1)%choices.length+1);}
+        static final Option[] ALL=values();
+        static final int PER_GROUP=6;
+    }
+    static int background(Prefs p){
+        return switch(Option.BACKGROUND.index(p)){
+            case 1->0xcc091420;case 2->0xff091420;case 3->0;case 4->0x59091420;default->0x99091420;
+        };
+    }
+    static int initialTab(Prefs p,int last){
+        int start=Option.START.index(p);
+        return start==0?last:start-1;
+    }
+    static List<Entry> sorted(List<Entry> items,int sort,Set<String> pins){
+        if(sort==0)return items;
+        Comparator<Entry> byName=Comparator.comparing(Entry::name,String.CASE_INSENSITIVE_ORDER);
+        Comparator<Entry> order=switch(sort){
+            case 1->byName;case 2->byName.reversed();default->Comparator.comparing(e->!pins.contains(e.name()));
+        };
+        return items.stream().sorted(order).toList();
+    }
     record Row(String label,String info,String cost,String target,int amount) {
         boolean matches(String q){return q.isEmpty()||lower(label+" "+info+" "+cost).contains(q);}
     }

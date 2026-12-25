@@ -324,7 +324,10 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active){tell("Join MineBounds first.");return 0;}
         switch(kind){
             case "menu" -> pending=0;
-            case "codex" -> pending=10;
+            case "codex" -> {
+                if(!Codex.enabled(prefs)){tell("Enable Codex under Settings > Codex first.");return 0;}
+                pending=10;
+            }
             case "alerts" -> pending=4;
             case "calc" -> pending=7;
             case "track" -> pending=8;
@@ -379,7 +382,7 @@ public final class Wayfinder implements ClientModInitializer {
             dispatcher.register(root);
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
-            if(active&&(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen||screen instanceof CodexView.Library)){
+            if(active&&Codex.enabled(prefs)&&(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen||screen instanceof CodexView.Library)){
                 if(codex==null)codex=new CodexView(this);
                 codex.attach(screen);
             }
