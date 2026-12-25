@@ -48,6 +48,10 @@ final class Prefs {
         catch(NumberFormatException ex){return def;}
     }
     void toggle(String k){set(k,!on(k));}
+    int vendorMargin(){
+        try{return Math.clamp(Integer.parseInt(values.getProperty("vendorMargin","0")),0,99);}
+        catch(NumberFormatException ex){return 0;}
+    }
     void set(String k,Object v){
         if(v==null)values.remove(k);else values.setProperty(k,String.valueOf(v));
         try{

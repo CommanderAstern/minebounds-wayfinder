@@ -437,6 +437,7 @@ public final class Wayfinder implements ClientModInitializer {
         age++;
         if(journal==null)journal=new Journal(prefs.folder.resolve("journal-"+mc.player.getUUID()+".json"));
         journal.resaleAlerts=prefs.on("resaleAlerts");
+        journal.vendorMargin=prefs.vendorMargin();
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
         sampleMenu(mc);
         if(age%6==0)try{mutations.sample(mc,journal);}

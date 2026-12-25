@@ -529,6 +529,20 @@ final class Menu extends Screen {
         switcher(g,a,t,half,r-2,"Scan progress & summary","ahSummary");
         switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
         t+=r;
+        int margin=journal().vendorMargin;
+        int btn=Math.min(39,half/7);
+        int mid=half-4*btn;
+        button(g,a,t,btn-1,r-2,"-5",RAISED,FAINT,()->setMargin(margin-5));
+        button(g,a+btn,t,btn-1,r-2,"-1",RAISED,TEXT,()->setMargin(margin-1));
+        button(g,a+2*btn,t,mid-1,r-2,(mid>=117?"Min profit margin  ":"Margin  ")+margin+"%",TEAL,MINT,()->setMargin(0));
+        button(g,a+half-2*btn,t,btn-1,r-2,"+1",RAISED,TEXT,()->setMargin(margin+1));
+        button(g,a+half-btn,t,btn,r-2,"+5",RAISED,FAINT,()->setMargin(margin+5));
+        g.fill(right,t,right+half,t+r-2,PANEL);
+        int cap=margin==0?999:1000-10*margin;
+        text(g,(half>250?"Vendor pays 1,000   /   Max ask  ":"1,000 pays up to ")+Book.fmt(cap),right+6,t+(r-10)/2,GOLD,half-12);
+        if(g.mouseY()>=t&&g.mouseY()<t+r-2&&g.mouseX()>=a&&g.mouseX()<right+half)
+            g.setTooltipForNextFrame(Component.literal("Gross profit as % of vendor payout. Applies to alerts and Below vendor. Click the percentage to reset."),g.mouseX(),g.mouseY());
+        t+=r;
         g.fill(a,t,a+w-10,t+2*r-2,PANEL);
         text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?GOLD:MINT,w-24);
         String last=scan.finished==0?"No completed scan this session":"Last scan "+Journal.age(scan.finished);
@@ -545,8 +559,12 @@ final class Menu extends Screen {
         text(g,scan.hint(),a+4,t+3,GOLD,w-18);
         if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,FAINT,w-18);
     }
+    void setMargin(int percent){
+        journal().vendorMargin=Math.clamp(percent,0,99);
+        prefs.set("vendorMargin",journal().vendorMargin);
+    }
     void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/7);
+        int a=x+5,half=(w-12)/2,r=Math.min(35,(bottom-body-15)/(settingsPage==1?8:7));
         String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
@@ -751,7 +769,7 @@ final class Menu extends Screen {
             String msg="No matches";
             if(tab==9&&groups.isEmpty())msg=switch(marketFilter){
                 case 1->"Choose an item in Prices and set a watch limit.";
-                case 3->"No offers below a known vendor price in the last 30 minutes. View item tooltips, then browse /ah. Only offers in gems are compared.";
+                case 3->"No profitable offers meeting your "+journal().vendorMargin+"% minimum margin in the last 30 minutes. View gem sell values, then browse /ah. Adjust the margin in Scan settings.";
                 case 2->"Open My Listings in /ah to sync your listings.";
                 default->"Refresh or browse /ah to collect prices.";
             };
@@ -1078,11 +1096,11 @@ final class Menu extends Screen {
         for(int i=first;i<offers.size()&&b<end;i++,b+=19){
             var o=offers.get(i);
             g.fill(a,b,a+W,b+17,(i-first)%2==0?PANEL:BG);
-            boolean below=quote!=null&&!o.own()&&!o.absent()&&o.unit()<quote.unit();
+            boolean below=Resale.meetsMargin(quote,o,journal().vendorMargin);
             if(below)g.fill(a,b,a+2,b+17,MINT);
             String title=Book.price(o.unit())+" each   x"+o.quantity();
             if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();
-            if(below&&W>210)title+="  /  +"+Book.price(quote.unit()*((double)o.quantity())-o.total())+" gross";
+            if(below&&W>210)title+="  /  "+Resale.profitLabel(quote,o);
             if(W>320&&!below)title+="    /    "+Book.fmt(o.total())+" total";
             String tail=o.label()+"  "+Journal.age(o.seen());
             if(font.width(tail)+font.width(title)+18>W&&g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)){

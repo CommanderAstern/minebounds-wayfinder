@@ -60,6 +60,7 @@ final class Journal {
     String toast="",banner="";
     boolean bargain;
     boolean resaleAlerts=true;
+    int vendorMargin;
     long dealUntil;
     String demo="";
     long demoUntil;
@@ -102,6 +103,13 @@ final class Journal {
             }
             if(d.prices==null)d.prices=new TreeMap<>();
             validate(d);
+            for(String key:List.copyOf(d.quotes.keySet())){
+                String canonical=Resale.cardKey(key);
+                if(!canonical.equals(key)){
+                    d.quotes.putIfAbsent(canonical,d.quotes.remove(key));
+                    dirty=true;
+                }
+            }
             if(d.prices.isEmpty()&&!d.history.isEmpty()){
                 for(var o:d.history)PriceTrend.add(d,o);
                 dirty=true;
@@ -276,7 +284,7 @@ final class Journal {
         if(resale!=null){
             var hit=alert==null?resale:alert;
             var quote=Resale.valid(this,hit.name,now);
-            banner="AH • "+hit.name+"  "+price(hit.unit())+" each  <  "+quote.vendor()+" "+fmt(quote.unit())+"  /  x"+hit.quantity;
+            banner="AH • "+hit.name+" x"+hit.quantity+"   "+Resale.profitLabel(quote,hit)+"   /   "+quote.vendor()+" "+fmt(quote.unit())+" each";
             bargain=true;
             if(alert!=null){notify(banner);dealUntil=until;}
         }else if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");

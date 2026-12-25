@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.13
+WAYFINDER FOR MINEBOUNDS   /   1.6.14
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.13.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.6.14.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.13
+TOOLS IN 1.6.14
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or
@@ -106,10 +106,15 @@ nine seconds. Test alerts never send a command or add a price.
 Settings > Fun > ranka only mode hides new MEMBER chat messages locally.
 This optional filter is off by default and uses the current rank badge.
 Vendor alerts compare public asks per unit with gem sell values shown
-in Collector or Black Market item tooltips. Visit the vendor, view items
+in Collector, Black Market or Rogue Banker tooltips. Visit the vendor, view items
 in your inventory or browse /ah to learn values. Vendor alerts work only
 as listings are read. They do not start automatic scans. Below vendor
 lists matches seen in the last 30 minutes. Quotes expire after a day.
+Settings > AH scan > Min profit margin sets a 0–99% minimum for vendor
+alerts and Below vendor. Use +/- 1 or 5 points, or click the percentage
+to reset. At 0%, any positive profit qualifies. At 10%, a stack worth
+6,000 gems qualifies at 5,400 or less. Margin is gross profit divided by
+the vendor payout for the full stack. Watchlist limits are separate.
 Conflicting quotes are skipped. Check the exact item, currency, quantity
 and sale conditions before buying. Gross difference excludes fees.
 Item and mob artwork uses the active server pack when available. Some

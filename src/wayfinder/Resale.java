@@ -41,7 +41,17 @@ final class Resale {
     }
     static String name(String title){
         String text=clean(title);
-        var m=Journal.STACK.matcher(text);return m.matches()?m.group(1).strip():text;
+        var m=Journal.STACK.matcher(text);
+        return cardKey(m.matches()?m.group(1).strip():text);
+    }
+    // Small-cap card names decode to lower case. Browse uses title case.
+    // Preserve the complete name, including any variant or rarity prefix.
+    static String cardKey(String name){
+        if(name.length()<=5||!name.regionMatches(true,name.length()-5," Card",0,5))return name;
+        StringBuilder key=new StringBuilder(name.toLowerCase(Locale.ROOT));
+        for(int i=0;i<key.length();i++)if(i==0||key.charAt(i-1)==' ')
+            key.setCharAt(i,Character.toUpperCase(key.charAt(i)));
+        return key.toString();
     }
     static void learn(Journal j,String name,Quote q){
         if(q==null||name.isEmpty()||name.length()>96)return;
@@ -60,12 +70,25 @@ final class Resale {
     }
     static boolean qExpired(Quote quote,long now){return quote==null||quote.seen>now||now-quote.seen>=AGE;}
     static Quote valid(Journal j,String name,long now){
-        Quote q=j.data.quotes.get(name);
+        Quote q=j.data.quotes.get(cardKey(name));
         return qExpired(q,now)||q.ambiguous||q.unit<=0?null:q;
     }
     static boolean below(Journal j,Journal.Offer o,long now){
-        Quote q=valid(j,o.name(),now);
-        return q!=null&&!o.own()&&o.quantity()>0&&o.total()>0&&o.unit()<q.unit;
+        return meetsMargin(valid(j,o.name(),now),o,j.vendorMargin);
+    }
+    static boolean meetsMargin(Quote q,Journal.Offer o,int percent){
+        if(q==null||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
+           q.unit>Long.MAX_VALUE/o.quantity()||percent<0||percent>99)return false;
+        long payout=q.unit*o.quantity();
+        // Gross margin uses vendor revenue. Compare whole gems without rounding
+        // a per-item price or overflowing on large stacks.
+        int keep=100-percent;
+        long maxAsk=payout/100*keep+payout%100*keep/100;
+        return o.total()<payout&&o.total()<=maxAsk;
+    }
+    static String profitLabel(Quote q,Journal.Offer o){
+        long payout=q.unit*o.quantity(),profit=payout-o.total();
+        return "+"+Book.fmt(profit)+" gross ("+String.format(Locale.ROOT,"%.1f",100.0*profit/payout)+"%)";
     }
     static void stack(Wayfinder wf,ItemStack stack,long time,boolean auction){
         if(stack.isEmpty())return;
@@ -98,14 +121,19 @@ final class Resale {
     static void dialog(Wayfinder wf,Dialog dialog,String raw,long time){
         boolean auction=raw.contains("BROWSE")&&raw.contains("SELL");
         try{
-            var seen=Collections.newSetFromMap(new IdentityHashMap<HoverEvent,Boolean>());
+            // Decorative text spans can exhaust a shared budget before the
+            // last card. Bound item and text tooltips independently.
+            var items=Collections.newSetFromMap(new IdentityHashMap<HoverEvent,Boolean>());
+            var texts=Collections.newSetFromMap(new IdentityHashMap<HoverEvent,Boolean>());
             for(var body:dialog.common().body()){
                 if(body instanceof ItemBody b)stack(wf,b.item().create(),time,auction);
-                if(body instanceof PlainMessage b)b.contents().visitUnbounded((style,span)->{
+            }
+            for(var message:DialogText.messages(dialog.common().body())){
+                message.visitUnbounded((style,span)->{
                     var h=style.getHoverEvent();
-                    if(h==null||seen.size()>100||!seen.add(h))return Optional.empty();
-                    if(h instanceof HoverEvent.ShowItem item)stack(wf,item.item().create(),time,auction);
-                    if(h instanceof HoverEvent.ShowText text){
+                    if(h instanceof HoverEvent.ShowItem item&&items.size()<512&&items.add(h))
+                        stack(wf,item.item().create(),time,auction);
+                    if(h instanceof HoverEvent.ShowText text&&texts.size()<128&&texts.add(h)){
                         var rows=text.value().getString(4096).lines().toList();
                         if(rows.size()>1){
                             var q=quote(rows,"",time);

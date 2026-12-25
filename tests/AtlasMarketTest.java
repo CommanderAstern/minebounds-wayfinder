@@ -82,7 +82,10 @@ final class AtlasMarketTest {
             check(villager!=null&&villager.vendor().equals("Rogue Banker")&&villager.unit()==2000,"common card footer");
             check(Resale.quote(List.of("MB01 - 29/67  ROGUE BANKER: ꑛ5,000"),"",100).unit()==5000,"uncommon card footer");
             check(Resale.quote(List.of("Rogue Banker: 5,000 shards"),"",100)==null,"reject non-gem card values");
-            Resale.learn(j,"Villager Card",villager);
+            check(Resale.name("ᴡɪᴛʜᴇʀ ᴄᴀʀᴅ").equals("Wither Card"),"normalize card title");
+            check(Resale.name("ᴇɴᴅᴇʀ ᴅʀᴀɢᴏɴ ᴄᴀʀᴅ x3").equals("Ender Dragon Card"),"multiword card stack");
+            check(Resale.name("Rare Villager Card").equals("Rare Villager Card"),"keep rarity");
+            Resale.learn(j,Resale.name("ᴠɪʟʟᴀɢᴇʀ ᴄᴀʀᴅ"),villager);
             check(!Resale.below(j,new Journal.Offer("Villager Card",3,6000,1,1,false,"seen",101),101),"break-even stack");
             check(Resale.below(j,new Journal.Offer("Villager Card",3,5999,1,1,false,"seen",101),101),"profitable stack");
             for(String s:List.of("Collector: 10 shards","Collector: 20","Collector: ꑛ5k","4x sell value","Buy: ꑛ200","Black Market: ꑛ20,00","Collector: ꑛ30 per stack"))
@@ -95,9 +98,26 @@ final class AtlasMarketTest {
             j.observe(raw.replace("599","600"),122);check(!j.bargain,"equal");
             j.observe(raw.replace("599","601"),123);check(!j.bargain,"above");
             j.observe(raw.replace("Kibble","Kibble II"),124);check(!j.bargain,"variant");
+            var settings=new Prefs(dir);
+            check(settings.vendorMargin()==0,"default all profitable offers");
+            settings.set("vendorMargin",10);
+            j.vendorMargin=new Prefs(dir).vendorMargin();
+            check(j.vendorMargin==10,"saved margin");
+            j.observe(raw.replace("599","541"),125);check(!j.bargain&&j.toast.isEmpty(),"below margin by one gem");
+            j.observe(raw.replace("599","540"),125);
+            check(j.bargain&&j.toast.contains("+60 gross (10.0%)"),"exact collector margin and total profit");
+            check(Resale.below(j,new Journal.Offer("Villager Card",3,5400,1,1,false,"seen",125),125),"exact card margin");
+            check(!Resale.below(j,new Journal.Offer("Villager Card",3,5401,1,1,false,"seen",125),125),"card margin rounding");
+            check(!Resale.below(j,new Journal.Offer("Villager Card",3,5000,1,1,false,"missing",125),125),"ignore absent cards");
+            check(!Resale.meetsMargin(new Resale.Quote("Collector",Long.MAX_VALUE,125,"",false),
+                new Journal.Offer("Test",3,1,1,1,false,"seen",125),10),"reject overflowing payout");
+            settings.set("vendorMargin",120);check(settings.vendorMargin()==99,"margin upper bound");
+            settings.set("vendorMargin",-1);check(settings.vendorMargin()==0,"margin lower bound");
             j.resaleAlerts=false;j.observe(raw.replace("599","510"),126);check(!j.bargain,"opt out");
             check(!Resale.below(j,new Journal.Offer("Pet Kibble",6,510,0,1,true,"listed",130),130),"personal listing");
+            j.data.quotes.put("skeleton card",villager);
             j.flush(Runnable::run);var restored=new Journal(j.file);
+            check(Resale.valid(restored,"Skeleton Card",140).unit()==2000&&!restored.data.quotes.containsKey("skeleton card"),"reload legacy card quotes");
             check(Resale.valid(restored,"Pet Kibble",140).unit()==100,"persisted price");
             check(Resale.valid(restored,"Pet Kibble",90000)==null,"expired quote");
             Resale.learn(j,"Pet Kibble",new Resale.Quote("Collector",150,160,"kibble+",false));
