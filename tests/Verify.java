@@ -25,6 +25,13 @@ class Verify {
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(0,0,1),2,pin)),"obstruction");
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(1,0,0),5,pin)),"miss");
         var folder=Files.createTempDirectory("wf-check");
+        for(int old=1;old<=4;old++){
+            Files.writeString(folder.resolve("settings.properties"),"ahDelay="+old);
+            var migrated=new Prefs(folder);
+            int preset=migrated.num("ahPageDelay",1,5);
+            check(Auctions.DELAYS[preset-1]==new int[]{600,2500,3000,5000}[old-1],"AH timing migration");
+        }
+        Files.delete(folder.resolve("settings.properties"));
         Prefs cfg=new Prefs(folder);
         check(!cfg.on("ahAllPages")&&new Auctions(null).refresh(),"fresh install defaults to one response");
         check(!cfg.on("rankaOnly")&&cfg.on("ahSummary"),"mute opt-in and scan summary defaults");

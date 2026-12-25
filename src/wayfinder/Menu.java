@@ -538,7 +538,7 @@ final class Menu extends Screen {
         if(scan.refresh())button(g,a,t,half,r-2,"Market",TEAL,MINT,()->tab(9));
         else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",RAISED,TEXT,scan::cycleDelay);
         button(g,right,t,half,r-2,"Reset timing",RAISED,TEXT,()->{
-            prefs.set("ahDelay",1);prefs.set("ahInterval",1);
+            prefs.set("ahPageDelay",1);prefs.set("ahInterval",1);scan.timingChanged();
             if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
         });
         t+=r;

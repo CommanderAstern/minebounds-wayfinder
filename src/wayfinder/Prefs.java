@@ -16,6 +16,12 @@ final class Prefs {
             Path config=folder.resolve("settings.properties");
             if(Files.exists(config))try(var in=Files.newInputStream(config)){values.load(in);}
             values.remove("mutationReduction");
+            // The old fastest preset becomes 0.6 s. Keep slower choices unchanged.
+            if(values.containsKey("ahDelay")&&!values.containsKey("ahPageDelay")){
+                int old=num("ahDelay",1,4);
+                values.setProperty("ahPageDelay",Integer.toString(old==1?1:old+1));
+            }
+            values.remove("ahDelay");
             Path times=folder.resolve("timers.tsv");
             if(!Files.exists(times))try(var src=Prefs.class.getResourceAsStream("/wf-timers.tsv")){Files.copy(src,times);}
             mines=parse(Files.readAllLines(times));

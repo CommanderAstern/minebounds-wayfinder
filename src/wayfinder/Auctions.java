@@ -42,10 +42,13 @@ final class Auctions {
     Pass pass=new Pass();
     int failures;
     int seeking;
+    // -1 awaits a fresh Browse, positive values verify the walk back to the checkpoint.
+    int resumeNext,reopens;
+    boolean paused;
     long drainUntil;
     boolean listening(long now){return running&&waiting||now<drainUntil;}
     void drain(long now){if(waiting)drainUntil=now+5000;}
-    String progress(){return "AH  "+pass.page+" / "+pass.total+"   •   "+pass.summary();}
+    String progress(){return (resumeNext!=0?"AH resuming  ":"AH  ")+pass.page+" / "+pass.total+"   •   "+pass.summary();}
     long deadline, due, finished;
     boolean waiting, clearing, running, manual, sending, failed;
     ClickEvent.Custom next;
@@ -66,26 +69,29 @@ final class Auctions {
     static boolean snapshot(List<String> fields){
         return Journal.browse(fields)&&!Journal.personal(fields);
     }
-    static final int[] DELAYS={1800,2500,3000,5000};
+    static final int[] DELAYS={600,1800,2500,3000,5000};
     static final int[] INTERVALS={10,15,30,60};
     int option(String key,int[] values){
         return wf==null||wf.prefs==null?0:wf.prefs.num(key,1,values.length)-1;
     }
     int interval(){return INTERVALS[option("ahInterval",INTERVALS)];}
-    int delay(){return DELAYS[option("ahDelay",DELAYS)];}
+    int delay(){return DELAYS[option("ahPageDelay",DELAYS)];}
     void cycleInterval(){
         wf.prefs.set("ahInterval",(option("ahInterval",INTERVALS)+1)%INTERVALS.length+1);
         if(enabled()&&!manual&&!running&&status.equals("Complete"))due=finished*1000+interval()*60_000L;
     }
     void cycleDelay(){
-        wf.prefs.set("ahDelay",(option("ahDelay",DELAYS)+1)%DELAYS.length+1);
-        if(running&&!waiting)due=Math.max(due,System.currentTimeMillis()+delay());
+        wf.prefs.set("ahPageDelay",(option("ahPageDelay",DELAYS)+1)%DELAYS.length+1);
+        timingChanged();
+    }
+    void timingChanged(){
+        if(running&&!waiting&&next!=null)due=deadline-9000+delay();
     }
     void cancel(){drain(System.currentTimeMillis());automatic=false;halt("Stopped");}
 
     boolean enabled(){return automatic;}
     void halt(String reason){
-        waiting=running=clearing=manual=false;next=null;seeking=0;
+        waiting=running=clearing=manual=paused=false;next=null;seeking=resumeNext=reopens=0;
         status=reason;due=System.currentTimeMillis()+interval()*60_000L;
     }
     void interrupt(){
@@ -101,6 +107,8 @@ final class Auctions {
     String label(){
         if(manual)return status.equals("Waiting for /ah")?status:"Queued";
         if(running&&single)return "Refreshing one page in the background";
+        if(paused)return "Paused for menu • "+pass.page+"/"+pass.total;
+        if(resumeNext!=0)return "Resuming page "+pass.expected()+(resumeNext>0?" • returning via "+resumeNext:"");
         if(seeking>0)return "Returning to page 1  •  "+seeking;
         if(running)return (clearing?"Resetting search":pass.page==0?"Requesting listings":"Background scan "+pass.page+"/"+pass.total)+"  •  "+pass.summary();
         long remaining=Math.max(0,(due-System.currentTimeMillis()+999)/1000);
@@ -121,15 +129,41 @@ final class Auctions {
             status="Retry in "+minutes+"m • "+reason;
         }
         System.out.println("[Wayfinder] "+reason);
-        if(wf.journal!=null)wf.journal.notify("AH • "+reason);
+        if(wf!=null&&wf.journal!=null)wf.journal.notify("AH • "+reason);
+    }
+    void requestBrowse(net.minecraft.client.multiplayer.ClientPacketListener conn,long now){
+        deadline=now+9000;waiting=sending=true;
+        try{conn.sendCommand("ah");}finally{sending=false;}
+    }
+    boolean reopen(){
+        next=null;seeking=0;clearing=false;
+        if(++reopens>3){fail("Could not resume page "+pass.expected());return false;}
+        if(pass.page>0)resumeNext=-1;
+        System.out.println("[Wayfinder] AH reopening after pause at "+pass.page+"/"+pass.total);
+        return true;
+    }
+    boolean resume(Page p,List<Control> links){
+        if(p.filtered||p.pages<pass.expected()||p.index>pass.expected()||resumeNext>0&&p.index!=resumeNext){
+            fail("Could not verify resume at page "+pass.expected());return false;
+        }
+        if(p.index==pass.expected()){resumeNext=0;return true;}
+        // The server may remember the last page, or reset to page one. Only
+        // follow verified forward links. Never record the same page twice.
+        resumeNext=p.index+1;
+        next=navigation(links,"next page",resumeNext);
+        if(next==null)fail("Page control unavailable after page "+p.index);
+        else scheduleNext(System.currentTimeMillis());
+        return false;
+    }
+    void scheduleNext(long now){
+        due=now+delay();deadline=now+9000;
     }
     void tick(Minecraft mc){
         long now=System.currentTimeMillis();
         if(!running&&!manual&&!enabled())return;
         if(waiting){if(now>deadline){drain(now);fail("No response");}return;}
-        if(mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||(mc.gui.screen()!=null&&!(mc.gui.screen() instanceof Menu))||mc.gui.overlay()!=null){
-            return;
-        }
+        paused=mc.getConnection()==null||mc.player==null||!mc.player.isAlive()||(mc.gui.screen()!=null&&!(mc.gui.screen() instanceof Menu))||mc.gui.overlay()!=null;
+        if(paused)return;
         if(now<due)return;
         var conn=mc.getConnection();
         if(!running){
@@ -138,10 +172,12 @@ final class Auctions {
                 status="Waiting for /ah";due=now+15000;return;
             }
             pass=new Pass();seeking=0;drainUntil=0;single=refresh();running=true;manual=clearing=failed=false;next=null;
-            deadline=now+9000;waiting=sending=true;
-            try{conn.sendCommand("ah");}finally{sending=false;}
+            requestBrowse(conn,now);
         }else if(!single&&next!=null){
-            if(now>deadline){fail("Page control expired");return;}
+            if(now>deadline){
+                if(reopen())requestBrowse(conn,now);
+                return;
+            }
             var action=next;next=null;
             deadline=now+9000;waiting=true;
             conn.send(new ServerboundCustomClickActionPacket(action.id(),action.payload()));
@@ -249,6 +285,7 @@ final class Auctions {
             Page p=page(f);
             if(p==null)p=infer(links.stream().map(Control::title).toList());
             if(p==null){fail("Could not verify the auction page");return true;}
+            if(resumeNext!=0&&!resume(p,links))return true;
             if(p.filtered){
                 if(clearing||pass.page!=0){fail("Check /ah search");return true;}
                 clearing=true;
@@ -266,6 +303,7 @@ final class Auctions {
                 long sellers=f.stream().filter(v->Journal.SELLER.matcher(v).matches()).count();
                 if(sellers!=offers.size())pass.reliable=false;
                 pass.record(p,offers,wf.journal,now/1000);
+                reopens=0;
                 if(pass.page<=3||pass.page%25==0||pass.complete()||offers.isEmpty())
                     System.out.println("[Wayfinder] AH "+pass.page+"/"+pass.total+" • "+pass.summary());
                 wf.journal.banner="";
@@ -277,7 +315,7 @@ final class Auctions {
                 next=navigation(links,"next page",pass.expected());
             }
             if(next==null){fail("Page control unavailable after page "+p.index);return true;}
-            due=now+delay();deadline=due+9000;return true;
+            scheduleNext(now);return true;
         }catch(RuntimeException e){
             if(background)fail("Page format changed");
             return background;
