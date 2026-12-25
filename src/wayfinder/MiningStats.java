@@ -1,0 +1,163 @@
+package wayfinder;
+
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.BossHealthOverlay;
+import net.minecraft.world.BossEvent;
+
+/** Only aggregate counters for the current world. Never retain server messages. */
+final class MiningStats {
+    // XP before the NEXT prestige, including filling the last letter. minebounds.com/wiki/ranks
+    private static final int[] XP={69999,107037,148940,196211,249398,309099,375968,418522,447977,
+        479505,513246,549366,588026,629408,673699,721111,771858,826177,884320,946548,1013160,
+        1084458,1160772,1242465,1329897,1423490,1523666,1630889,1745657,1868505,1999999};
+    static int goal(int p){return p<0||p>=40?0:XP[Math.min(p,30)];}
+    static int cost(int p){return p<=0||p>=40?0:Math.min(120000,4000*p+(p<16?1000:0));}
+    private static final String NUMBER="([0-9]{1,9}(?:,[0-9]{3}){0,2}(?:\\.[0-9]{1,3})?)";
+    private static final Pattern TOTAL=Pattern.compile("^(?:•\\s*)?Total XP:\\s*"+NUMBER+"$");
+    private static final Pattern NEXT=Pattern.compile("^(?:•\\s*)?XP to next rank:\\s*"+NUMBER+"$");
+    // The Exiles HUD uses a custom font. Only accept the mining icon and the two adjacent wallet slots.
+    private static final Pattern RANK=Pattern.compile("^([0-9]{1,2})-([A-Z])$");
+    private static final String BAL="([0-9]{1,9}(?:\\.[0-9]{1,3})?[KMBT]?)";
+    private static final Pattern WALLET=Pattern.compile("^"+BAL+"\\ue011"+BAL+"\\ue011");
+    private static final java.lang.reflect.Field EVENTS=events();
+    private static java.lang.reflect.Field events(){
+        try{
+            var f=BossHealthOverlay.class.getDeclaredField("events");
+            return f.trySetAccessible()?f:null;
+        }catch(ReflectiveOperationException|RuntimeException unsupported){return null;}
+    }
+    static long now(){return System.nanoTime()/1_000_000L;}
+    static final class Wallet {
+        double balance=-1,gains;
+        long start;
+        void sample(double value,long t){
+            if(balance<0)start=t;
+            else if(value>balance)gains+=value-balance;
+            balance=value;
+        }
+        void clear(){balance=-1;gains=0;start=0;}
+        double hourly(long t){return t-start>=15000&&balance>=0?gains*3600000/(t-start):-1;}
+    }
+    final Wallet gems=new Wallet(),shards=new Wallet();
+    int prestige=-1;
+    String rank="?";
+    long seen,firstAt,sampled,infoUntil,requested,deadline;
+    double xp=-1,next=-1,first=-1;
+    boolean automatic,mined,pending;
+    String status="";
+    void clear(){
+        prestige=-1;rank="?";seen=0;automatic=pending=false;requested=0;
+        reset();
+    }
+    void reset(){
+        firstAt=sampled=infoUntil=0;xp=next=first=-1;
+        mined=false;gems.clear();shards.clear();status="";
+    }
+    static double balance(String value){
+        double mult=switch(value.charAt(value.length()-1)){
+            case 'K'->1e3;case 'M'->1e6;case 'B'->1e9;case 'T'->1e12;default->1;
+        };
+        return Double.parseDouble(mult==1?value:value.substring(0,value.length()-1))*mult;
+    }
+    boolean hud(String text,long t){
+        int a=text.indexOf('\uefcc'),b=text.indexOf('\uefcd',a+1);
+        if(a<0||b<=a||b-a>48)return false;
+        StringBuilder label=new StringBuilder();
+        for(int i=a+1;i<b;i++){
+            char c=text.charAt(i);
+            if(c<'\ue000'||c>'\uf8ff')label.append(c);
+        }
+        var r=RANK.matcher(label);
+        if(!r.matches())return false;
+        int p=Integer.parseInt(r.group(1));
+        if(p>40)return false;
+        if(prestige>=0&&p!=prestige){reset();pending=false;}
+        if(!rank.equals(r.group(2))&&prestige>=0)next=-1;
+        prestige=p;rank=r.group(2);seen=t;
+        int start=b+1;
+        while(start<text.length()&&text.charAt(start)>='\uf000'&&text.charAt(start)<='\uf8ff')start++;
+        var wallet=WALLET.matcher(text.substring(start));
+        if(wallet.find()){
+            gems.sample(balance(wallet.group(1)),t);
+            shards.sample(balance(wallet.group(2)),t);
+        }
+        return true;
+    }
+    void message(String message,long t){
+        if(message.length()>1024||infoUntil<t&&!message.contains("XP Info"))return;
+        for(String line:message.split("\\R",16)){
+            String s=line.strip();
+            if(s.equals("XP Info")){infoUntil=t+3500;continue;}
+            if(infoUntil==0||t>infoUntil)continue;
+            var total=TOTAL.matcher(s);
+            var remaining=NEXT.matcher(s);
+            if(total.matches()){
+                double amount=Double.parseDouble(total.group(1).replace(",",""));
+                if(amount>100000000)continue;
+                if(first<0||amount<xp){first=amount;firstAt=t;}
+                sampled=t;xp=amount;next=-1;pending=false;status="";
+            }else if(remaining.matches()&&xp>=0&&t-sampled<=3500){
+                next=Double.parseDouble(remaining.group(1).replace(",",""));infoUntil=0;
+            }
+        }
+    }
+    double gained(){return first<0?-1:Math.max(0,xp-first);}
+    double rate(){return sampled-firstAt<15000?-1:gained()*3600000/(sampled-firstAt);}
+    double remaining(){return goal(prestige)>0&&xp>=0?Math.max(0,goal(prestige)-xp):-1;}
+    String eta(){
+        if(prestige==40)return "Max prestige";
+        if(remaining()<0)return "--";
+        if(remaining()==0)return "XP ready";
+        if(rate()<=0)return "--";
+        double seconds=3600*remaining()/rate();
+        return seconds>=86400*365?"> 1 year":duration((long)Math.ceil(seconds));
+    }
+    static String duration(long seconds){
+        long m=seconds/60,h=m/60;
+        if(h>=24)return h/24+"d "+h%24+"h";
+        if(h>=1)return h+"h "+m%60+"m";
+        return m+"m "+seconds%60+"s";
+    }
+    static String fmt(double value){
+        if(value<0)return "--";
+        return String.format(Locale.US,"%,.2f",value).replaceFirst("\\.00$","");
+    }
+    static String small(double value){
+        if(value<0)return "--";
+        if(value<10000)return fmt(value);
+        double div=value<1e6?1e3:value<1e9?1e6:1e9;
+        return String.format(Locale.US,"%.2f",value/div)+(div==1e3?"K":div==1e6?"M":"B");
+    }
+    boolean due(long t){
+        return automatic&&!pending&&mined&&prestige>=0&&t-seen<2500&&prestige<40&&remaining()!=0
+            &&(requested==0||t-requested>=60000)&&(xp<0||t-sampled>=60000);
+    }
+    void request(Wayfinder wf,long t){
+        var mc=Minecraft.getInstance();
+        if(!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
+        if(pending||requested!=0&&t-requested<5000)return;
+        if(prestige<0||t-seen>3000){status="Waiting for the Exiles rank HUD";return;}
+        if(wf.auctions.running||wf.sync.busy()){status="Wait for the current check to finish";return;}
+        requested=t;deadline=t+8000;pending=true;mined=false;status="Reading /xpinfo...";
+        mc.getConnection().sendCommand("xpinfo");
+    }
+    void tick(Wayfinder wf,Minecraft mc){
+        long t=now();
+        if(EVENTS!=null)try{
+            if(EVENTS.get(mc.gui.hud.getBossOverlay()) instanceof Map<?,?> bars){
+                int n=0;
+                for(Object bar:bars.values()){
+                    if(++n>48)break;
+                    if(bar instanceof BossEvent b&&hud(b.getName().getString(2048),t))break;
+                }
+            }
+        }catch(IllegalAccessException|RuntimeException unsupported){status="HUD unavailable";}
+        if(pending&&t>=deadline){
+            pending=automatic=false;status="No XP reply. Try /xpinfo manually.";
+        }
+        if(due(t)&&mc.gui.screen()==null&&!wf.sync.busy()&&!wf.auctions.running)request(wf,t);
+    }
+}

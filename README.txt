@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.7.4
+WAYFINDER FOR MINEBOUNDS   /   1.8.0
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,27 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.7.4.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.7.4
+TOOLS IN 1.8.0
+
+STATS AND MOVABLE PANELS
+Open /wf stats or M > Settings > Stats. Read XP sends /xpinfo once.
+Take a reading before and after mining, at least 15 seconds apart.
+The session rate uses the first and latest XP totals, including idle
+time between them. Auto starts off each session. When enabled it sends
+/xpinfo after mining, at most once a minute. Replies stay in chat.
+XP ETA is time to fill the final rank at that rate. You also need gems.
+Costs and XP targets come from https://minebounds.com/wiki/ranks.
+Shard and gem gains count increases in the rounded Exiles HUD balances.
+These estimates include rewards and can miss gains spent between readings.
+Reset session for a fresh baseline. Changing worlds resets the tracker.
+
+Choose Arrange HUD under Map & HUD or Stats. Drag the stats card, mutation
+stack or notification bar. Right-click a panel to reset it. Press Esc to
+finish. The Codex inventory and its popups keep their standard positions.
 
 CODEX
 Open your inventory with E for a narrow, full-height column on the right. Bookmarks

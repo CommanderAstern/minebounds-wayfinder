@@ -22,10 +22,19 @@
 
 1. **Set up the instance.** In Prism Launcher, select Minecraft **26.4.1**. Under **Edit → Version**, install **Fabric Loader 0.20.1**. Set the instance to use **Java 25**.
 2. **Add Fabric API.** Under **Mods → Download mods**, install **Fabric API 0.170.0+26.4.1**.
-3. **Add Wayfinder.** Close the game. Download [Wayfinder-1.7.4.jar](https://github.com/CommanderAstern/minebounds-wayfinder/releases/download/v1.7.4/Wayfinder-1.7.4.jar) and add it under **Mods**. Remove any older Wayfinder JAR from that instance. You only need one copy.
+3. **Add Wayfinder.** Close the game. Download the Wayfinder JAR from the [latest release](https://github.com/CommanderAstern/minebounds-wayfinder/releases/latest) and add it under **Mods**. Remove any older Wayfinder JAR from that instance. You only need one copy.
 4. **Join `play.minebounds.com`.** Press <kbd>M</kbd> for the map and tools, or <kbd>E</kbd> for the inventory Codex. No companion app or extra account is required.
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
+
+## New on main · 1.8.0
+
+The following controls require the 1.8.0 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
+
+- **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
+- **Measure a mining session.** Open `/wf stats`. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
+- **Track earnings.** Shard and gem rates count increases in the rounded HUD balances. Rewards count too, and spending between samples can hide gains. Use **Reset session** for a new baseline.
+- **Optional refresh.** Auto starts off. When enabled, it sends `/xpinfo` after mining at most once a minute. Responses remain visible in chat. Changing worlds clears session stats.
 
 ## Inventory Codex
 

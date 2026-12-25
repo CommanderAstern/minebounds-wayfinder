@@ -189,6 +189,8 @@ public final class Wayfinder implements ClientModInitializer {
     final Plushies plushies=new Plushies();
     final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Wayfinder map");t.setDaemon(true);return t;});
     Prefs prefs;
+    final MiningStats stats=new MiningStats();
+    HudLayout layout;
     final Auctions auctions=new Auctions(this);
     final MutationReader mutations=new MutationReader();
     final QuestSync sync=new QuestSync(this);
@@ -240,7 +242,9 @@ public final class Wayfinder implements ClientModInitializer {
         int count=visible?journal.hudCount():0;
         if(count==0&&!toast)return;
         var box=UpgradeLayout.create(g.guiWidth(),g.guiHeight(),count,prefs.num("questOffset",3,4),second);
-        int a=6,b=box.top(),width=box.width(),i=0;
+        int len=toast?Math.min(g.guiWidth()-16,mc.font.width(message)+12):0;
+        layout.position(g.guiWidth(),g.guiHeight(),box,count,len);
+        int a=layout.quests.x,b=layout.quests.y,width=box.width(),i=0;
         for(var q:journal.data.quests.values()){
             if(!q.showBar())continue;
             if(i>=box.first()+box.rows())break;
@@ -268,7 +272,7 @@ public final class Wayfinder implements ClientModInitializer {
             b+=15;
         }
         if(toast){
-            int len=Math.min(g.guiWidth()-16,mc.font.width(message)+12);
+            a=layout.alerts.x;b=layout.alerts.y;
             g.fill(a,b,a+len,b+17,0xf016473f);g.text(mc.font,mc.font.plainSubstrByWidth(message,len-10),a+5,b+4,Menu.MINT);
         }
     }
@@ -331,6 +335,7 @@ public final class Wayfinder implements ClientModInitializer {
             case "alerts" -> pending=4;
             case "calc" -> pending=7;
             case "track" -> pending=8;
+            case "stats" -> pending=11;
             case "ah" -> pending=9;
             case "routes" -> pending=0;
             case "route" -> {
@@ -362,13 +367,18 @@ public final class Wayfinder implements ClientModInitializer {
     }
     @Override public void onInitializeClient(){
         prefs=new Prefs(FabricLoader.getInstance().getConfigDir().resolve("wayfinder"));
+        layout=new HudLayout(this);
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
-            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)))journal.mined();
+            if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){journal.mined();stats.mined=true;}
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message,signed,sender,params,time)->!muted(message));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
-            if(!overlay&&active)echo.message(message.getString(513),EchoMine.now());
+            if(!overlay&&active){
+                String text=message.getString(1025);
+                echo.message(message.getString(513),EchoMine.now());
+                stats.message(text,MiningStats.now());
+            }
             if(overlay&&active&&journal!=null&&!journal.data.quests.isEmpty())
                 journal.live(message.getString(513),System.currentTimeMillis()/1000);
         });
@@ -376,7 +386,7 @@ public final class Wayfinder implements ClientModInitializer {
         key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",com.mojang.blaze3d.platform.InputConstants.KEY_M,KeyMapping.Category.MISC));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
             var root=literal("wf").executes(c->command("menu",""));
-            for(String k:List.of("stop","codex","alerts","next","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
+            for(String k:List.of("stop","codex","alerts","next","routes","skip","calc","track","ah","stats"))root.then(literal(k).executes(c->command(k,"")));
             for(String k:List.of("route","skull","mine","find","block","mob","flight"))
                 root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
             dispatcher.register(root);
@@ -427,7 +437,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
-            auctions.reset();sync.reset();echo.reset();
+            auctions.reset();sync.reset();echo.reset();stats.clear();
             mutations.clear();art.clear();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;
@@ -451,6 +461,7 @@ public final class Wayfinder implements ClientModInitializer {
         journal.vendorMargin=prefs.vendorMargin();
         journal.vendorProfit=prefs.vendorProfit();
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
+        if(age%10==1)stats.tick(this,mc);
         sampleMenu(mc);
         if(age%6==0)try{mutations.sample(mc,journal);}
         catch(RuntimeException ex){prefs.issue="Unsupported mutation menu";}
@@ -548,6 +559,7 @@ public final class Wayfinder implements ClientModInitializer {
         var mc=Minecraft.getInstance();
         if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
         int w=g.guiWidth(),h=g.guiHeight();
+        layout.card(g,false);
         if(journal!=null)journalHud(g,mc);
         if(auctions.running&&!auctions.single&&auctions.pass.total>0&&prefs.on("ahSummary")){
             String progress=mc.font.plainSubstrByWidth(auctions.progress(),Math.min(190,w-20));

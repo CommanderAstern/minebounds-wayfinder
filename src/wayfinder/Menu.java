@@ -290,6 +290,7 @@ final class Menu extends Screen {
         this.wf=wf;prefs=wf.prefs;this.tab=tab;
         wf.survey.detail.refresh();
         if(tab==0){this.tab=2;selected=wf.dest;}
+        if(tab==11){this.tab=5;settingsPage=7;}
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
@@ -626,15 +627,67 @@ final class Menu extends Screen {
         }
         text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,FAINT,w-19);
     }
+    void statsSettings(GuiGraphicsExtractor g,int a,int half,int r){
+        var s=wf.stats;
+        long t=MiningStats.now();
+        int y0=body+r,span=half*2+2,bh=Math.min(24,r)-2;
+        String p=s.prestige<0?"Waiting for Exiles":"P"+s.prestige+"  /  Rank "+s.rank;
+        String badge=s.prestige==40?"Max prestige":s.prestige<0?"":"P"+(s.prestige+1)+" XP ETA   "+s.eta();
+        g.fill(a,y0,a+span,y0+bh,PANEL);
+        text(g,p,a+6,y0+(bh-8)/2,MINT,half-8);
+        text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,GOLD,half-6);
+        int rowHeight=Math.min(29,(bottom-y0-3*(bh+2)-16)/5);
+        int goal=MiningStats.goal(s.prestige);
+        String[] labels={"Total XP","Rank XP left","XP gained","Shards gained","Gems gained"};
+        String[] values={MiningStats.fmt(s.xp),MiningStats.fmt(s.next),MiningStats.fmt(s.gained()),
+            s.shards.balance<0?"--":"~"+MiningStats.small(s.shards.gains),s.gems.balance<0?"--":"~"+MiningStats.small(s.gems.gains)};
+        String[] right={"Target XP","XP left","XP / hr","Shards / hr","Gems / hr"};
+        String[] nums={goal>0?MiningStats.fmt(goal):"--",MiningStats.fmt(s.remaining()),MiningStats.small(s.rate()),
+            "~"+MiningStats.small(s.shards.hourly(t)),"~"+MiningStats.small(s.gems.hourly(t))};
+        int b=y0+bh+2;
+        for(int i=0;i<5;i++){
+            for(int j=0;j<2;j++){
+                int l=a+j*(half+2);
+                String value=j==0?values[i]:nums[i];
+                int tx=l+half-6-font.width(value);
+                g.fill(l,b,l+half,b+rowHeight-1,i%2==0?PANEL:BG);
+                text(g,j==0?labels[i]:right[i],l+5,b+(rowHeight-8)/2,FAINT,tx-l-7);
+                text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:TEXT,half-4);
+            }
+            b+=rowHeight;
+        }
+        double pct=s.xp>=0&&goal>0?Math.min(1,s.xp/goal):0;
+        g.fill(a,b,a+span,b+2,RAISED);g.fill(a,b,a+(int)(span*pct),b+2,MINT);
+        b+=4;
+        String note=!s.status.isEmpty()?s.status:s.xp<0?"Use /xpinfo to start. Read again after mining.":("XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago   /   "+(s.rate()<0?"Read again after 15s":String.format(Locale.ROOT,"%.1f%%",100*pct)+" to goal"));
+        text(g,note,a+3,b,FAINT,span-6);b+=11;
+        int third=span/3;
+        button(g,a,b,third-2,bh,"Read XP",TEAL,MINT,()->s.request(wf,MiningStats.now()));
+        button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?TEAL:RAISED,TEXT,()->s.automatic=!s.automatic);
+        button(g,a+2*third,b,span-2*third,bh,"Reset session",RAISED,TEXT,()->s.reset());
+        b+=bh+2;
+        button(g,a,b,half,bh,"Stats HUD   "+(prefs.on("statsHud")?"ON":"OFF"),RAISED,MINT,()->prefs.toggle("statsHud"));
+        button(g,a+half+2,b,half,bh,"Arrange HUD",RAISED,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        b+=bh+7;
+        if(b+10<bottom){
+            g.enableScissor(a,b,a+span,bottom);
+            String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
+            int n=wrapped(g,cost+"ETA covers XP only, based on the first and latest /xpinfo readings this session.",a+3,b,span-8,TEXT);
+            n=wrapped(g,"Auto sends /xpinfo at most once a minute after mining. Replies appear in chat. Auto starts off.",a+3,n+5,span-8,FAINT);
+            wrapped(g,"~ counts increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
+            g.disableScissor();
+        }
+    }
     void settings(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/7);
         profitBox.setVisible(settingsPage==1);
-        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex"};
+        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex","Stats"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
             String name=font.width(pages[i])<=end-left-6?pages[i]:switch(i){case 0->"HUD";case 1->"AH";case 2->"Quests";default->pages[i];};
             button(g,left,body,end-left-2,r-2,name,settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
         }
+        if(settingsPage==7){statsSettings(g,a,half,r);return;}
         if(settingsPage==6){codexSettings(g,a,half,body+r);return;}
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
         if(settingsPage==5){
@@ -656,7 +709,7 @@ final class Menu extends Screen {
             int t=body+r,W=w-10;
             switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
             int pos=prefs.num("questOffset",3,4);
-            button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
+            button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
             t+=r;
             button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?TEAL:RAISED,MINT,wf.sync::toggle);
             t+=r;
@@ -679,12 +732,15 @@ final class Menu extends Screen {
             wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,body+3*r+6,w-25,FAINT);
             return;
         }
+        r=Math.min(35,(bottom-body-15)/8);
         String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Top timers","Hide on use","Mutation overlay","Auto next skull"};
         String[] keys={"markers","mini","learn","coverage","motion","nearby","timers","click","mutationHud","advance"};
         for(int i=0;i<10;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
         int lead=prefs.num("minutes",5,30),cap=prefs.num("rows",2,6);
         button(g,a,body+r*6,half,r-2,"Warn "+lead+" min early",TEAL,MINT,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
         button(g,a+half+2,body+r*6,half,r-2,"Timer rows  "+cap,TEAL,MINT,()->prefs.set("rows",cap%6+1));
+        button(g,a,body+r*7,half,r-2,"Stats",RAISED,MINT,()->settingsPage=7);
+        button(g,a+half+2,body+r*7,half,r-2,"Arrange HUD",TEAL,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
         String note=prefs.issue+wf.survey.error+journal().issue;
         text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?FAINT:GOLD,w-14);
     }
@@ -1038,7 +1094,7 @@ final class Menu extends Screen {
         text(g,sync.status,a+4,t+1,MINT,W-8);
         t+=13;
         switcher(g,a,t,W-control-3,18,"Upgrade HUD","mutationHud");
-        button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->prefs.set("questOffset",pos%4+1));
+        button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
         t+=22;
         int space=bottom-t,step=space>=125?61:44;
         int per=Math.max(1,(space-20)/step);
