@@ -1,0 +1,60 @@
+package wayfinder;
+
+import java.util.*;
+import java.nio.file.*;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import static com.mojang.blaze3d.platform.InputConstants.*;
+import static wayfinder.Verify.check;
+
+final class CodexTest {
+    static void run() throws Exception {
+        for(int button:new int[]{MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE}){
+            var event=new MouseButtonEvent(10,10,new MouseButtonInfo(button,0));
+            check(CodexView.bookmarkClick(event)==(button==MOUSE_BUTTON_RIGHT),"right click only");
+        }
+        for(int w:new int[]{386,480,578,640,960,1280,1920}){
+            for(int h:new int[]{228,270,360,684,1080}){
+                for(boolean shifted:new boolean[]{true,false}){
+                    if(shifted&&w<578)continue;
+                    var dock=CodexView.inventoryDock(w,h,shifted);
+                    check(dock.width()<=186&&dock.height()<=322,"compact bounds");
+                    check(dock.top()>=5&&dock.top()+dock.height()<=h-5,"vertical margins");
+                    check(w-dock.width()>w/2+(shifted?165:90),"inventory clear");
+                    check(!dock.contains(w,w-2,1)&&!dock.contains(w,w/2,h/2),"no click interception outside");
+                    check(dock.contains(w,w-2,h/2),"dock hover");
+                }
+            }
+        }
+        var c=new Codex();
+        for(int i=0;i<3;i++)check(c.filter(i,0,"",null).size()==new int[]{1239,29,117}[i],"section "+i);
+        for(var e:c.entries.values()){
+            check(!e.name().contains("|")&&!e.name().isBlank(),"bookmark key");
+            check(e.icon()>=0?e.icon()<(e.tab()==0?1036:206):e.vanilla().matches("[a-z0-9_]+"),"art "+e.name());
+            for(var row:e.rows()){
+                if(row.target().startsWith("@"))check(Integer.parseInt(row.target().substring(1))<e.spots().size(),"spot");
+                else check(row.target().isEmpty()||c.entries.containsKey(row.target()),"link "+row.target());
+            }
+        }
+        var sawyer=c.entries.get("Sawyer");
+        check(sawyer.rows().size()==292&&c.filter(1,1,"Chest",null).contains(sawyer),"Sawyer");
+        var chest=c.entries.get("Chest");
+        check(chest.spots().getFirst().place("Chest").p().equals(new Atlas.Point(50,118,200)),"Sawyer coordinates");
+        check(chest.rows().stream().map(Codex.Row::cost).toList().equals(List.of("Shop stock","20,000 gems","1","2","48 h")),"Furnisher prices");
+        check(c.filter(2,0,"Lynx Pelt",null).contains(c.entries.get("Lynx")),"mob search");
+        check(c.details(c.entries.get("Lynx Pelt"),true,"").stream().anyMatch(r->r.target().equals("Lynx Claws")),"reverse recipe");
+        check(c.filter(0,0,"Warden Card",null).size()==4,"card variants");
+        check(c.entries.get("Jasper").rows().stream().filter(r->r.label().equals("Pet Kibble")).count()==2,"bundle sizes");
+        check(c.filter(0,0,"",Set.of("Chest")).equals(List.of(chest)),"saved only");
+        Path path=Files.createTempDirectory("wf-codex-");
+        try{
+            var p=new Prefs(path);
+            check(c.saved(p).isEmpty(),"no example pins");
+            p.set("codexPins","Chest|Sawyer|Lynx|obsolete");
+            check(new ArrayList<>(c.saved(new Prefs(path))).equals(List.of("Chest","Sawyer","Lynx")),"bookmark reload");
+        }finally{
+            Files.deleteIfExists(path.resolve("settings.properties"));Files.deleteIfExists(path.resolve("timers.tsv"));Files.deleteIfExists(path);
+        }
+        System.out.println("Codex passed: 1,385 entries, item links, 292 Furnisher rows, uses, variants, pins.");
+    }
+}

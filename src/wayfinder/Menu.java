@@ -11,9 +11,9 @@ import wayfinder.Atlas.*;
 final class Menu extends Screen {
     static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
         MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
-    static final int[] ORDER={2,7,9,4,5};
-    static final String[] GROUPS={"Map","Enchants","Market","Timers","Settings"};
-    static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
+    static final int[] ORDER={2,10,7,9,4,5};
+    static final String[] GROUPS={"Map","Codex","Enchants","Market","Timers","Settings"};
+    static final String[] NAV={"filled_map","book","enchanted_book","gold_ingot","bell","comparator"};
     static final String[] PLANNER={"Levels","Mutations","Build","Progress"};
     static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
     int marketFilter,trendRange;
@@ -44,6 +44,7 @@ final class Menu extends Screen {
             boolean showIcon=b-a>font.width(title)+26;
             button(g,a,t,b-a-2,19,showIcon?"":title,active?TEAL:PANEL,active?MINT:FAINT,()->{
                 if(group()==id)return;
+                if(id==10){minecraft.gui.setScreen(new CodexView.Library());return;}
                 tab(id);
             });
             if(showIcon){

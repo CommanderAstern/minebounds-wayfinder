@@ -8,6 +8,7 @@ import java.nio.file.*;
 class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
     public static void main(String[] args)throws Exception{
+        CodexTest.run();
         JournalTest.run();
         AtlasMarketTest.run();
         EchoMineTest.run();

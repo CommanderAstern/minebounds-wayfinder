@@ -289,6 +289,7 @@ public final class Wayfinder implements ClientModInitializer {
     boolean localComplete;
     String cue="";
     KeyMapping key;
+    CodexView codex;
     Future<?> task;
     static Point here(Minecraft mc){var p=mc.player;return new Point(p.getX(),p.getY(),p.getZ());}
     static void tell(String s){
@@ -323,6 +324,7 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active){tell("Join MineBounds first.");return 0;}
         switch(kind){
             case "menu" -> pending=0;
+            case "codex" -> pending=10;
             case "alerts" -> pending=4;
             case "calc" -> pending=7;
             case "track" -> pending=8;
@@ -371,12 +373,16 @@ public final class Wayfinder implements ClientModInitializer {
         key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mb_wayfinder.open",com.mojang.blaze3d.platform.InputConstants.KEY_M,KeyMapping.Category.MISC));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,ctx)->{
             var root=literal("wf").executes(c->command("menu",""));
-            for(String k:List.of("stop","alerts","next","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
+            for(String k:List.of("stop","codex","alerts","next","routes","skip","calc","track","ah"))root.then(literal(k).executes(c->command(k,"")));
             for(String k:List.of("route","skull","mine","find","block","mob","flight"))
                 root.then(literal(k).then(argument("name",StringArgumentType.greedyString()).executes(c->command(k,StringArgumentType.getString(c,"name")))));
             dispatcher.register(root);
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
+            if(active&&(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen||screen instanceof CodexView.Library)){
+                if(codex==null)codex=new CodexView(this);
+                codex.attach(screen);
+            }
             if(screen instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>)
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((s,g)->{
                     if(!active||journal==null||lastScreen!=s||journal.banner.isEmpty())return;
@@ -451,7 +457,7 @@ public final class Wayfinder implements ClientModInitializer {
         long now=System.currentTimeMillis()/1000;
         if(now!=second){if(second==0)second=now-1;refresh(now);}
         if(open)pending=0;
-        if(pending>=0&&mc.gui.screen()==null){mc.gui.setScreen(new Menu(this,pending));pending=-1;}
+        if(pending>=0&&mc.gui.screen()==null){mc.gui.setScreen(pending==10?new CodexView.Library():new Menu(this,pending));pending=-1;}
         boolean use=mc.options.keyUse.isDown();
         if(use&&!held&&mc.gui.screen()==null&&mc.hitResult!=null&&mc.hitResult.getType()==HitResult.Type.MISS)
             onPlushieUse(mc.player,world,InteractionHand.MAIN_HAND,null,mc.hitResult);

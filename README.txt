@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.6.17
+WAYFINDER FOR MINEBOUNDS   /   1.7.1
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,30 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.6.17.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.7.1.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.6.17
+TOOLS IN 1.7.1
+
+CODEX
+Open your inventory with E for a compact browser on the right. Bookmarks
+appear on the left after you save an entry. Use the minus button to collapse them and Codex + to restore.
+Use M > Codex or /wf codex for a dedicated screen, including at small sizes.
+Use / for search. Type a product under NPCs or a drop under Mobs.
+Click a result for details. Look up an inventory stack with R, see uses
+with U and bookmark with A or right-click on a Codex entry. Normal slot
+clicks still belong to Minecraft. Left arrow goes back. Escape leaves
+a search or closes the panel. Scroll to page or browse longer lists.
+
+Prices and stock are reference values, not a live query. Currency totals
+are costs. Inventory comparisons match visible item names, so custom names
+may be missed. Some sources, drops and locations are unknown. Routes use
+reference points and possible stops, not live NPC or mob tracking.
+Item and portrait sheets, stock and categories are from the MineBounds
+wiki (minebounds.com/wiki). Recipe and camp data also use the Cookout Wiki
+(cookoutwiki.netlify.app). Furnisher icons use the local game registry.
+
 
 Map has one searchable list for collectibles, mines, places and mobs.
 All groups destinations by category. Click a heading to collapse or

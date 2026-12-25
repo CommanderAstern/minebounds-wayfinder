@@ -1,0 +1,507 @@
+package wayfinder;
+
+import java.util.*;
+import net.fabricmc.fabric.api.client.screen.v1.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.RecipeBookType;
+import net.minecraft.world.item.*;
+import wayfinder.Codex.*;
+import static wayfinder.Menu.*;
+import static com.mojang.blaze3d.platform.InputConstants.*;
+
+/** One shared browser, hosted by the player's inventory or by the Wayfinder menu.
+ * It never clicks a slot, opens a server menu or synthesizes a key press. */
+final class CodexView {
+    static final class Library extends Screen {
+        Library(){super(Component.literal("Wayfinder Codex"));}
+        @Override public boolean isPauseScreen(){return false;}
+    }
+    private final Wayfinder wf;
+    private final Minecraft mc=Minecraft.getInstance();
+    private final Font font=mc.font;
+    private final Codex book;
+    private final Set<String> saved;
+    private final Map<String,ItemStack> models=new HashMap<>();
+    private static final Identifier SHEET=Chart.texture("codex_items"),FACES=Chart.texture("codex_faces");
+    private record Hit(int x,int y,int w,int h,String hint,Entry entry,Runnable run){
+        boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
+    }
+    private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query){}
+    private final List<Hit> targets=new ArrayList<>();
+    private final Deque<State> back=new ArrayDeque<>();
+    private final Map<String,Integer> held=new HashMap<>();
+    private Entry selected,hover;
+    private String search="",detail="",hint="";
+    private int tab,category,page,bookmarkPage,focus,scroll,spot,qty=1,capacity=1,pinCapacity=1,rowCount=1;
+    private int w,h,mx,my,rail,panelX,panelY,panelW,panelH;
+    // Bound the inventory browser independently of the full library. All coordinates are GUI pixels.
+    record Dock(int width,int top,int height){
+        boolean contains(int screenWidth,double x,double y){
+            return x>=screenWidth-width&&y>=top&&y<top+height;
+        }
+    }
+    static Dock inventoryDock(int w,int h,boolean shifted){
+        int room=(w-(shifted?336:176))/2-8;
+        int width=Math.min(room,Math.clamp(w/5,116,186));
+        int height=Math.min(h-10,Math.clamp(h*2/3,254,322));
+        return new Dock(width,(h-height)/2,height);
+    }
+    private Dock dock;
+    private int lastBag=-1,pressed=-1;
+    private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed,showList;
+    private List<Entry> results;
+    private List<Row> rows=List.of();
+    CodexView(Wayfinder wf){
+        this.wf=wf;
+        book=new Codex();
+        saved=book.saved(wf.prefs);
+        collapsed=!wf.prefs.on("codexInventory");
+        filter();
+    }
+    void attach(Screen screen){
+        library=screen instanceof Library;
+        pressed=-1;focus=0;hover=null;targets.clear();
+        closeDetails();
+        if(library&&!results.isEmpty())open(results.getFirst(),false);
+        ScreenEvents.afterExtract(screen).register((s,g)->{
+            if(live(s))draw(s,g);
+        });
+        ScreenMouseEvents.allowMouseClick(screen).register((s,e)->{
+            if(!live(s))return true;
+            boolean consume=click(e);
+            pressed=consume?e.button():-1;
+            return !consume;
+        });
+        ScreenMouseEvents.allowMouseDrag(screen).register((s,e,x,y)->pressed!=e.button());
+        ScreenMouseEvents.allowMouseRelease(screen).register((s,e)->{
+            if(pressed!=e.button())return true;
+            pressed=-1;return false;
+        });
+        ScreenMouseEvents.allowMouseScroll(screen).register((s,x,y,dx,dy)->!live(s)||!wheel(x,y,dy));
+        ScreenKeyboardEvents.allowKeyPress(screen).register((s,e)->!live(s)||!key(e));
+        ScreenKeyboardEvents.allowCharType(screen).register((s,e)->{
+            if(!live(s)||focus==0)return true;
+            String value=input();
+            if(e.isAllowedChatCharacter()&&value.length()<56&&!(value.isEmpty()&&e.codepoint()=='/'))
+                change(value+e.codepointAsString());
+            return false;
+        });
+    }
+    private boolean live(Screen s){
+        return wf.active&&mc.player!=null&&mc.gui.screen()==s;
+    }
+    private void filter(){results=book.filter(tab,category,search,savedOnly?saved:null);page=0;}
+    private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
+    private void closeDetails(){
+        selected=null;back.clear();map=uses=showList=false;focus=0;detail="";rows=List.of();
+    }
+    private void open(Entry e,boolean showUses){
+        if(e==null)return;
+        if(selected!=null){
+            if(back.size()>=48)back.removeLast();
+            back.push(new State(selected,spot,scroll,qty,uses,map,detail));
+        }
+        selected=e;uses=showUses;showList=false;focus=spot=0;map=false;qty=1;detail="";
+        if(e.tab()!=0&&!search.isBlank()&&e.rows().stream().anyMatch(r->Codex.lower(r.label()).contains(Codex.lower(search))))detail=search;
+        lastBag=-1;
+        refresh();
+    }
+    private void previous(){
+        if(map||showList){map=showList=false;return;}
+        if(back.isEmpty()){closeDetails();return;}
+        var v=back.pop();selected=v.entry;spot=v.spot;qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
+        focus=0;refresh();scroll=v.scroll;
+    }
+    private void mark(Entry e){
+        if(e==null)return;
+        if(!saved.remove(e.name()))saved.add(e.name());
+        wf.prefs.set("codexPins",String.join("|",saved));
+        if(savedOnly)filter();
+    }
+    private String input(){return focus==1?search:detail;}
+    private void change(String text){
+        if(focus==1){search=text;filter();}
+        else{detail=text;refresh();}
+    }
+    private boolean key(KeyEvent e){
+        int k=e.key();
+        if(focus!=0){
+            String value=input();
+            if(k==KEY_ESCAPE){focus=0;return true;}
+            if(k==KEY_RETURN||k==KEY_NUMPADENTER){
+                if(focus==1&&!results.isEmpty())open(results.getFirst(),false);
+                else if(focus==2&&!rows.isEmpty())follow(rows.getFirst());
+                focus=0;return true;
+            }
+            if(k==KEY_BACKSPACE&&!value.isEmpty())change(e.hasControlDown()?"":value.substring(0,value.offsetByCodePoints(value.length(),-1)));
+            if(k==KEY_DELETE||k==KEY_A&&e.hasControlDown())change("");
+            return true;
+        }
+        if(!library&&(collapsed||recipeBook||compact))return false;
+        if(k==KEY_ESCAPE||mc.options.keyInventory.matches(e)){
+            if(selected!=null&&!library){closeDetails();return true;}
+            if(library){mc.gui.screen().onClose();return true;}
+            return false;
+        }
+        if(k==KEY_SLASH){focus=1;return true;}
+        if(k==KEY_LEFT&&selected!=null){previous();return true;}
+        if(k==KEY_PAGEDOWN||k==KEY_PAGEUP){turn(k==KEY_PAGEUP?-1:1);return true;}
+        Entry target=hover!=null?hover:selected;
+        if(target!=null){
+            if(k==KEY_A){mark(target);return true;}
+            if(k==KEY_R||k==KEY_U){open(target,k==KEY_U&&target.tab()==0);return true;}
+        }
+        return selected!=null||library;
+    }
+    private int pages(){return Math.max(1,(results.size()+capacity-1)/capacity);}
+    private void turn(int delta){page=Math.clamp(page+delta,0,pages()-1);}
+    private void shift(int delta){scroll=Math.clamp(scroll+delta,0,Math.max(0,rows.size()-rowCount));}
+    private boolean inside(double x,double y){return selected!=null&&x>=panelX&&x<panelX+panelW&&y>=panelY&&y<panelY+panelH;}
+    private boolean wheel(double x,double y,double delta){
+        int n=delta>0?-1:1;
+        if(inside(x,y)){shift(n*(rows.size()>25?3:1));return true;}
+        if(!library&&(collapsed||recipeBook||compact))return false;
+        if(dock!=null&&dock.contains(w,x,y)){turn(n);return true;}
+        if(x<rail&&saved.size()>pinCapacity){
+            bookmarkPage=Math.clamp(bookmarkPage+n,0,(saved.size()-1)/pinCapacity);return true;
+        }
+        return selected!=null||library;
+    }
+    static boolean bookmarkClick(MouseButtonEvent event){
+        return event.buttonInfo().isRightMouse();
+    }
+    private boolean click(MouseButtonEvent e){
+        focus=0;
+        for(int i=targets.size()-1;i>=0;i--){
+            Hit hit=targets.get(i);
+            if(!hit.contains(e.x(),e.y()))continue;
+            if(bookmarkClick(e)&&hit.entry!=null)mark(hit.entry);
+            else if(e.isLeftMouse())hit.run.run();
+            return true;
+        }
+        if(selected!=null){
+            if(!inside(e.x(),e.y())&&!library&&(dock==null||!dock.contains(w,e.x(),e.y())))closeDetails();
+            return true;
+        }
+        return library||dock!=null&&dock.contains(w,e.x(),e.y());
+    }
+    private void follow(Row row){
+        if(row.target().startsWith("@")){
+            spot=Integer.parseInt(row.target().substring(1));map=true;focus=0;
+        }else open(book.entries.get(row.target()),false);
+    }
+    private String title(ItemStack stack){
+        if(stack.isEmpty())return null;
+        return book.byTitle.get(Codex.lower(Resale.name(stack.getHoverName().getString(128))));
+    }
+    private void inventory(){
+        if(lastBag>=0&&wf.age-lastBag<8)return;
+        lastBag=wf.age;held.clear();
+        var bag=mc.player.getInventory();
+        for(int i=0;i<bag.getContainerSize();i++){
+            var stack=bag.getItem(i);
+            String name=title(stack);
+            if(name!=null)held.merge(name,stack.getCount(),Integer::sum);
+        }
+    }
+    private void draw(Screen screen,GuiGraphicsExtractor g){
+        targets.clear();hover=null;hint="";dock=null;
+        w=g.guiWidth();h=g.guiHeight();mx=g.mouseX();my=g.mouseY();
+        boolean shifted=!library&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
+        recipeBook=shifted&&w<578;
+        compact=w<386||h<228;
+        g.nextStratum();
+        if(!library&&(collapsed||recipeBook||compact)){
+            if(selected!=null)closeDetails();
+            button(g,w-60,4,56,16,collapsed?"Codex +":"Codex >",TEAL,MINT,()->{
+                if(collapsed){collapsed=false;wf.prefs.set("codexInventory",true);}
+                if(recipeBook||compact)mc.gui.setScreen(new Library());
+            });
+            return;
+        }
+        int center=Math.clamp(w/3,224,366);
+        dock=library?new Dock(Math.clamp(w/3,108,Math.max(108,w-174)),0,h):inventoryDock(w,h,shifted);
+        rail=dock.width();
+        if(library)g.fill(0,0,w,h,0xed060f19);
+        else if(selected!=null)g.fill(0,0,w,h,0x9a040911);
+        panelW=library?Math.min(w-rail-14,Math.max(250,center)):Math.min(center,w-2*rail-8);
+        panelH=Math.min(390,h-16);panelY=(h-panelH)/2;
+        panelX=library?Math.max(4,(w-rail-panelW)/2):(w-panelW)/2;
+        if(library&&w-rail-panelW>110)panelX=Math.min(w-rail-panelW-7,panelX+46);
+        drawIndex(g);
+        drawPins(g);
+        if(selected!=null){g.nextStratum();drawEntry(g);}
+        else if(library)g.centeredText(font,"Choose an entry",w/2,h/2,FAINT);
+        else{
+            // 26.4 groups inventory slots by section instead of exposing each as a direct child.
+            for(var widget:screen.children()){
+                SlotWidget slot=widget instanceof SlotGroup group?group.getHoveredSlot():
+                    widget instanceof SlotWidget single?single:null;
+                if(slot!=null&&slot.isMouseOver(mx,my)){
+                    String n=title(slot.slot().getItem());
+                    if(n!=null)hover=book.entries.get(n);
+                    break;
+                }
+            }
+            if(!shifted&&h>224&&w-2*rail>206)
+                g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,FAINT);
+        }
+        if(!hint.isEmpty()){
+            g.nextStratum();
+            int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
+            box(g,x,y,tw,16,0xff425d6d,0xff0a1624);
+            text(g,hint,x+5,y+4,TEXT,tw-8);
+        }
+    }
+    private static void box(GuiGraphicsExtractor g,int x,int y,int w,int h,int border,int fill){
+        g.fill(x,y,x+w,y+h,border);g.fill(x+1,y+1,x+w-1,y+h-1,fill);
+    }
+    private void text(GuiGraphicsExtractor g,String s,int x,int y,int c,int limit){
+        if(limit<=0||s.isEmpty())return;
+        String line=font.width(s)>limit?font.plainSubstrByWidth(s,Math.max(1,limit-6))+"…":s;
+        g.text(font,line,x,y,c);
+    }
+    private boolean hit(int x,int y,int width,int height,String title,Entry e,Runnable action){
+        var target=new Hit(x,y,width,height,title,e,action);
+        targets.add(target);
+        boolean over=target.contains(mx,my);
+        if(over){hint=title;hover=e;}
+        return over;
+    }
+    private void button(GuiGraphicsExtractor g,int x,int y,int width,int height,String label,int bg,int fg,Runnable run){
+        boolean over=hit(x,y,width,height,font.width(label)>width-4?label:"",null,run);
+        g.fill(x,y,x+width,y+height,over?OVER:bg);
+        String value=font.plainSubstrByWidth(label,Math.max(1,width-2));
+        g.centeredText(font,value,x+width/2,y+(height-8)/2,fg);
+    }
+    private void field(GuiGraphicsExtractor g,int x,int y,int width,int id,String placeholder){
+        String value=id==1?search:detail;
+        boolean chosen=focus==id;
+        hit(x,y,width,17,"",null,()->focus=id);
+        box(g,x,y,width,17,chosen?MINT:OVER,0xff081320);
+        if(value.isEmpty()&&!chosen)text(g,placeholder,x+5,y+5,FAINT,width-8);
+        else{
+            while(!value.isEmpty()&&font.width(value)>width-29)value=value.substring(value.offsetByCodePoints(0,1));
+            text(g,value+(chosen?"_":""),x+5,y+5,TEXT,width-20);
+            button(g,x+width-15,y+1,14,15,"×",PANEL,FAINT,()->{focus=id;change("");});
+        }
+    }
+    private void art(GuiGraphicsExtractor g,Entry e,int x,int y,int size){
+        if(e.icon()<0){
+            var stack=models.computeIfAbsent(e.vanilla(),k->
+                BuiltInRegistries.ITEM.getOptional(Identifier.withDefaultNamespace(k)).orElse(Items.BRICKS).getDefaultInstance());
+            g.item(stack,x+(size-16)/2,y+(size-16)/2);
+            return;
+        }
+        int c=e.tab()==0?32:20,r=e.tab()==0?33:11;
+        float u=(e.icon()%c)/(float)c,v=(e.icon()/c)/(float)r;
+        g.blit(e.tab()==0?SHEET:FACES,x,y,x+size,y+size,u,u+1f/c,v,v+1f/r);
+    }
+    private void tile(GuiGraphicsExtractor g,Entry e,int x,int y,int width,int height,boolean label,boolean pin){
+        boolean hot=hit(x,y,width,height,e.name()+"  ·  "+e.sub(),e,()->open(e,false));
+        boolean active=e==selected;
+        if(library||hot||active)
+            box(g,x,y,width,height,active||hot?MINT:0xff314859,active?TEAL:hot?OVER:0xff1d3042);
+        else if(pin)g.fill(x,y,x+width,y+height,0x990b1621);
+        int size=Math.min(52,Math.min(width-4,height-(label?15:4)));
+        art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
+        if(label)text(g,e.name(),x+4,y+height-11,active?MINT:TEXT,width-7);
+        if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,GOLD);
+    }
+    private void drawPins(GuiGraphicsExtractor g){
+        int width=Math.min(rail-8,(selected!=null||library)?panelX-9:rail-8);
+        if(width<46)return;
+        if(!library&&saved.isEmpty())return;
+        int top=dock.top();
+        width=Math.min(width,library?197:120);
+        text(g,"★ Bookmarks",7,top+8,GOLD,width);
+        int cols=Math.max(1,width/23),size=width/cols;
+        pinCapacity=cols*Math.max(1,(dock.height()-56)/size);
+        bookmarkPage=Math.min(bookmarkPage,Math.max(0,(saved.size()-1)/pinCapacity));
+        int i=0;
+        for(String name:saved){
+            int idx=i++-bookmarkPage*pinCapacity;
+            if(idx<0)continue;
+            if(idx>=pinCapacity)break;
+            tile(g,book.entries.get(name),6+(idx%cols)*size,top+23+(idx/cols)*size,size-2,size-2,false,true);
+        }
+        if(saved.size()>pinCapacity){
+            button(g,6,top+dock.height()-32,19,14,"<",PANEL,MINT,()->bookmarkPage=Math.max(0,bookmarkPage-1));
+            button(g,27,top+dock.height()-32,19,14,">",PANEL,MINT,()->bookmarkPage++);
+        }
+        if(library&&width>86)text(g,"A or right-click to save",6,h-13,FAINT,width);
+    }
+    private void drawIndex(GuiGraphicsExtractor g){
+        int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
+        g.fill(left,base,w,end,library?0xf50e1b29:0x99091420);
+        g.fill(left,base,w,base+1,MINT);
+        text(g,"CODEX",x+2,base+7,MINT,46);
+        if(width>115)text(g,results.size()+" "+Codex.TABS[tab],x+45,base+7,FAINT,width-89);
+        button(g,w-44,base+4,18,14,"★",savedOnly?TEAL:RAISED,savedOnly?GOLD:FAINT,()->{savedOnly=!savedOnly;filter();});
+        button(g,w-23,base+4,18,14,library?"×":"–",RAISED,TEXT,()->{
+            if(library)mc.gui.screen().onClose();
+            else{collapsed=true;wf.prefs.set("codexInventory",false);closeDetails();}
+        });
+        for(int i=0;i<3;i++){
+            int k=i,a=x+i*width/3,b=x+(i+1)*width/3;
+            button(g,a,base+21,b-a-1,16,Codex.TABS[i],tab==i?TEAL:PANEL,tab==i?MINT:TEXT,()->{
+                tab=k;category=0;search="";savedOnly=false;filter();closeDetails();
+                if(library&&!results.isEmpty())open(results.getFirst(),false);
+            });
+            if(tab==i)g.fill(a,base+36,b-1,base+37,MINT);
+        }
+        String[] categories=Codex.FILTER[tab];
+        int perLine=width<156?3:categories.length;
+        for(int i=0;i<categories.length;i++){
+            int k=i,a=x+i%perLine*width/perLine,b=x+(i%perLine+1)*width/perLine;
+            String label=categories[i];
+            if(font.width(label)>b-a-4)label=switch(label){
+                case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
+            button(g,a,base+40+i/perLine*15,b-a-1,14,label,category==i?RAISED:BG,category==i?GOLD:FAINT,()->{category=k;filter();});
+        }
+        int top=base+57+15*((categories.length-1)/perLine),bottom=end-45;
+        int high=library?(tab==0?Math.clamp(h/18,22,33):Math.clamp(h/10,46,66)):(tab==0?22:42);
+        int cols=Math.max(1,width/(tab==0?high:Math.max(55,high+14)));
+        int lines=Math.max(1,(bottom-top)/high);
+        capacity=cols*lines;turn(0);
+        int start=page*capacity;
+        for(int i=0;i<capacity&&start+i<results.size();i++){
+            int a=x+i%cols*width/cols,b=x+(i%cols+1)*width/cols;
+            int y=top+i/cols*(bottom-top)/lines,t=top+(i/cols+1)*(bottom-top)/lines;
+            tile(g,results.get(start+i),a,y,b-a-1,t-y-1,tab!=0,false);
+        }
+        if(results.isEmpty()){
+            text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,FAINT,width-6);
+            button(g,x,top+23,width,16,"Reset",TEAL,MINT,()->{savedOnly=false;category=0;search="";filter();});
+        }
+        button(g,x,end-41,20,15,"<",RAISED,TEXT,()->turn(-1));
+        button(g,w-25,end-41,20,15,">",RAISED,TEXT,()->turn(1));
+        g.centeredText(font,(page+1)+" / "+pages(),x+width/2,end-37,FAINT);
+        field(g,x,end-21,width,1,tab==0?"/  Search items…":tab==1?"NPC or stock…":"Mob or drop…");
+    }
+    private void drawEntry(GuiGraphicsExtractor g){
+        int x=panelX+8,y=panelY,width=panelW-16,right=x+width,bottom=y+panelH-8;
+        var e=selected;
+        int accent=e.tab()==1||e.category().startsWith("Shop")?GOLD:e.tab()==2||e.category().equals("Drops")?0xffc6a7ff:MINT;
+        // Shield the inventory and any covered tiles even between mouse moves.
+        hit(panelX,panelY,panelW,panelH,"",null,()->{});
+        g.fill(panelX-2,y-2,panelX+panelW+2,y+panelH+2,0x92020a10);
+        box(g,panelX,y,panelW,panelH,0xff426276,BG);
+        g.fill(panelX,y,panelX+panelW,y+2,accent);
+        button(g,x,y+5,17,14,"<",PANEL,FAINT,this::previous);
+        text(g,map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
+        boolean pinned=saved.contains(e.name());
+        button(g,right-84,y+5,63,14,pinned?"★ Saved":"☆ Save",PANEL,pinned?GOLD:FAINT,()->mark(e));
+        button(g,right-17,y+5,17,14,"×",RAISED,TEXT,this::closeDetails);
+        box(g,x,y+24,36,36,accent,RAISED);
+        art(g,e,x+3,y+27,30);
+        text(g,e.name(),x+44,y+30,TEXT,width-44);
+        text(g,e.sub(),x+44,y+45,FAINT,width-44);
+        if(hit(x,y+24,width,36,e.name()+" · "+e.sub(),e,()->mark(e)))hint+=" · A to save";
+        int top=y+66;
+        boolean has=!uses&&!e.spots().isEmpty();
+        if(has){
+            int count=e.spots().size();
+            spot=Math.clamp(spot,0,count-1);
+            var p=e.spots().get(spot);
+            var dest=p.place(e.name());
+            var pt=dest.p();
+            int a=bottom-49;
+            g.fill(x,a,right,a+29,PANEL);
+            int len=width-(count>1?75:6);
+            text(g,p.label(),x+5,a+4,TEXT,len-4);
+            text(g,pt.coords(),x+5,a+16,FAINT,len-4);
+            hit(x,a,len,29,p.label(),null,()->map=!map);
+            if(count>1){
+                button(g,right-73,a+6,15,16,"<",RAISED,MINT,()->spot=Math.floorMod(spot-1,count));
+                g.centeredText(font,(spot+1)+"/"+count,right-36,a+10,FAINT);
+                button(g,right-15,a+6,15,16,">",RAISED,MINT,()->spot=(spot+1)%count);
+            }
+            button(g,x,bottom-17,width/2-2,17,map?"Details":"Show on map",RAISED,TEXT,()->{map=!map;showList=false;});
+            button(g,x+width/2+1,bottom-17,width-width/2-1,17,"Navigate",TEAL,MINT,()->{
+                wf.start(dest);mc.gui.screen().onClose();
+            });
+            bottom=a-5;
+            if(map){
+                Relief view=Relief.view(true);
+                new Chart(x,top,width,Math.max(25,bottom-top),view.u(pt),view.v(pt),1.85,view,null)
+                    .paint(g,wf,dest,List.of(),false,null);
+                return;
+            }
+        }
+        if(!uses&&!e.note().isEmpty()){
+            int n=0;
+            for(var line:font.split(Component.literal(e.note()),width)){
+                if(++n>2)break;
+                g.text(font,line,x,top,FAINT);top+=10;
+            }
+            top+=3;
+        }
+        boolean amounts=!uses&&e.rows().stream().anyMatch(r->r.amount()>0);
+        if(amounts){
+            inventory();
+            button(g,x,top,15,15,"–",RAISED,TEXT,()->qty=Math.max(1,qty-1));
+            g.centeredText(font,"×"+qty,x+31,top+4,TEXT);
+            button(g,x+48,top,15,15,"+",RAISED,TEXT,()->qty=Math.min(99,qty+1));
+            button(g,right-76,top,76,15,showList?"All materials":"Need list",showList?TEAL:RAISED,MINT,()->{showList=!showList;scroll=0;});
+            if(width>216)text(g,showList?"Missing":"Have / Need",x+74,top+4,FAINT,width-153);
+            top+=18;
+        }
+        if(e.tab()!=0&&(e.rows().size()>6||!detail.isEmpty())){
+            field(g,x,top,width,2,e.tab()==1?"Search stock…":"Find a drop…");top+=21;
+        }
+        int rowH=h<300?21:26;
+        rowCount=Math.max(1,(bottom-top-17)/rowH);
+        shift(0);
+        String heading=e.tab()==1?(e.rows().isEmpty()?"Services":"Shop stock"):e.tab()==2?"Drops":uses?"Used in":e.category().equals("Recipe")?"Ingredients":"Details";
+        text(g,heading+"  ·  "+rows.size(),x,top+3,accent,width-60);
+        if(rows.size()>rowCount){
+            button(g,right-41,top,19,13,"▲",PANEL,TEXT,()->shift(-rowCount));
+            button(g,right-19,top,19,13,"▼",PANEL,TEXT,()->shift(rowCount));
+        }
+        top+=16;
+        if(rows.isEmpty())text(g,uses?"No linked recipes":detail.isEmpty()?"No entries recorded":"No matches",x,top+5,FAINT,width);
+        for(int i=0;i<rowCount&&i+scroll<rows.size();i++){
+            var row=rows.get(i+scroll);
+            Entry target=book.entries.get(row.target());
+            int at=top+i*rowH;
+            String cost=row.cost();
+            int tone=GOLD;
+            if(row.amount()>0){
+                long want=(long)row.amount()*qty;
+                int count=held.getOrDefault(row.target(),0);
+                boolean gems=row.label().equals("Gems");
+                cost=gems?String.format(Locale.ROOT,"%,d",want):showList?(count>=want?"Ready":"Need "+(want-count)):count+" / "+want;
+                if(!gems&&count>=want)tone=MINT;
+            }
+            String tip=row.label()+"  "+row.info()+"  "+cost;
+            boolean hot=hit(x,at,width-3,rowH-1,tip,target,()->follow(row));
+            g.fill(x,at,right-3,at+rowH-1,hot?OVER:RAISED);
+            int label=x+5;
+            if(target!=null){
+                art(g,target,label,at+(rowH-17)/2,17);
+                label+=22;
+            }
+            int cw=Math.min(width/2,font.width(cost));
+            text(g,cost,right-8-cw,at+(rowH-8)/2,tone,cw);
+            int limit=right-14-cw-label;
+            text(g,row.label(),label,at+(row.info().isEmpty()?(rowH-8)/2:rowH/2-9),TEXT,limit);
+            if(!row.info().isEmpty())text(g,row.info(),label,at+rowH/2+1,FAINT,limit);
+        }
+        if(rows.size()>rowCount){
+            int a=rowCount*rowH;
+            g.fill(right-2,top+a*scroll/rows.size(),right,top+a*(scroll+rowCount)/rows.size(),accent);
+        }
+    }
+}
