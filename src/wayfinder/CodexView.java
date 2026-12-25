@@ -54,8 +54,14 @@ final class CodexView {
     static Dock inventoryDock(int w,int h,boolean shifted){
         int room=(w-(shifted?336:176))/2-8;
         int width=Math.min(room,Math.clamp(w/5,116,186));
-        int height=Math.min(h-10,Math.clamp(h*2/3,254,322));
-        return new Dock(width,(h-height)/2,height);
+        return new Dock(width,2,h-4);
+    }
+    record Grid(int top,int bottom,int cols,int lines){}
+    static Grid inventoryGrid(Dock dock,int filterRows,boolean items){
+        int top=dock.top()+76+15*(filterRows-1),bottom=dock.top()+dock.height()-24;
+        int cols=Math.max(1,(dock.width()-10)/(items?19:56));
+        int lines=Math.max(1,(bottom-top)/(items?19:42));
+        return new Grid(top,bottom,cols,lines);
     }
     private Dock dock;
     private int lastBag=-1,pressed=-1;
@@ -314,7 +320,7 @@ final class CodexView {
         if(library||hot||active)
             box(g,x,y,width,height,active||hot?MINT:0xff314859,active?TEAL:hot?OVER:0xff1d3042);
         else if(pin)g.fill(x,y,x+width,y+height,0x990b1621);
-        int size=Math.min(52,Math.min(width-4,height-(label?15:4)));
+        int size=!library&&!label&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
         art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
         if(label)text(g,e.name(),x+4,y+height-11,active?MINT:TEXT,width-7);
         if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,GOLD);
@@ -370,10 +376,14 @@ final class CodexView {
                 case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
             button(g,a,base+40+i/perLine*15,b-a-1,14,label,category==i?RAISED:BG,category==i?GOLD:FAINT,()->{category=k;filter();});
         }
-        int top=base+57+15*((categories.length-1)/perLine),bottom=end-45;
-        int high=library?(tab==0?Math.clamp(h/18,22,33):Math.clamp(h/10,46,66)):(tab==0?22:42);
-        int cols=Math.max(1,width/(tab==0?high:Math.max(55,high+14)));
-        int lines=Math.max(1,(bottom-top)/high);
+        int filterRows=1+(categories.length-1)/perLine;
+        Grid grid;
+        if(library){
+            int top=base+57+15*(filterRows-1),bottom=end-45;
+            int high=tab==0?Math.clamp(h/18,22,33):Math.clamp(h/10,46,66);
+            grid=new Grid(top,bottom,Math.max(1,width/(tab==0?high:Math.max(55,high+14))),Math.max(1,(bottom-top)/high));
+        }else grid=inventoryGrid(dock,filterRows,tab==0);
+        int top=grid.top(),bottom=grid.bottom(),cols=grid.cols(),lines=grid.lines();
         capacity=cols*lines;turn(0);
         int start=page*capacity;
         for(int i=0;i<capacity&&start+i<results.size();i++){
@@ -385,9 +395,10 @@ final class CodexView {
             text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,FAINT,width-6);
             button(g,x,top+23,width,16,"Reset",TEAL,MINT,()->{savedOnly=false;category=0;search="";filter();});
         }
-        button(g,x,end-41,20,15,"<",RAISED,TEXT,()->turn(-1));
-        button(g,w-25,end-41,20,15,">",RAISED,TEXT,()->turn(1));
-        g.centeredText(font,(page+1)+" / "+pages(),x+width/2,end-37,FAINT);
+        int pager=library?end-41:top-19;
+        button(g,x,pager,20,15,"<",RAISED,TEXT,()->turn(-1));
+        button(g,w-25,pager,20,15,">",RAISED,TEXT,()->turn(1));
+        g.centeredText(font,(page+1)+" / "+pages(),x+width/2,pager+4,FAINT);
         field(g,x,end-21,width,1,tab==0?"/  Search items…":tab==1?"NPC or stock…":"Mob or drop…");
     }
     private void drawEntry(GuiGraphicsExtractor g){

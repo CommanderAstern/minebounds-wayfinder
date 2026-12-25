@@ -18,8 +18,17 @@ final class CodexTest {
                 for(boolean shifted:new boolean[]{true,false}){
                     if(shifted&&w<578)continue;
                     var dock=CodexView.inventoryDock(w,h,shifted);
-                    check(dock.width()<=186&&dock.height()<=322,"compact bounds");
-                    check(dock.top()>=5&&dock.top()+dock.height()<=h-5,"vertical margins");
+                    check(dock.width()<=186&&dock.width()>=97,"narrow column");
+                    check(dock.top()==2&&dock.top()+dock.height()==h-2,"full height");
+                    for(int filters:new int[]{1,2})for(boolean items:new boolean[]{true,false}){
+                        var grid=CodexView.inventoryGrid(dock,filters,items);
+                        check(grid.top()-19==dock.top()+57+15*(filters-1),"pager clears filters");
+                        check(grid.bottom()==h-26,"search anchored below grid");
+                        check((grid.bottom()-grid.top())/grid.lines()>=(items?19:42),"no overlapping rows");
+                        check((dock.width()-10)/grid.cols()>=(items?19:56),"tile width");
+                        if(w==1280&&h==684&&items&&filters==1)
+                            check(grid.cols()==9&&grid.lines()==30,"full-height 270 item grid");
+                    }
                     check(w-dock.width()>w/2+(shifted?165:90),"inventory clear");
                     check(!dock.contains(w,w-2,1)&&!dock.contains(w,w/2,h/2),"no click interception outside");
                     check(dock.contains(w,w-2,h/2),"dock hover");

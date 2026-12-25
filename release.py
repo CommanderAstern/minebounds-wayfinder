@@ -7,7 +7,7 @@ parser=argparse.ArgumentParser(description="Package and validate the Wayfinder r
 parser.add_argument('--out', type=P, default=P('dist'))
 out=parser.parse_args().out
 out.mkdir(parents=True, exist_ok=True)
-jar=P('Wayfinder-1.7.1.jar')
+jar=P('Wayfinder-1.7.2.jar')
 notes=P('README.txt')
 csvfile=P('MineBounds-Skulls.csv')
 # Package only reviewed paths. Never pick up scratch files from a developer checkout.
@@ -60,7 +60,7 @@ with zipfile.ZipFile(jar) as z:
  for n in allowed:assert n+'.class' in names,n
  for n in resources:assert z.read(n)==(P('res')/n).read_bytes(),n
  meta=json.loads(z.read('fabric.mod.json'))
- assert meta['version']=='1.7.1'
+ assert meta['version']=='1.7.2'
  assert 'wayfinder/mixin/AuctionMixin.class' in names and 'wf-mixins.json' in names
  assert 'wayfinder/mixin/QuestSoundMixin.class' in names and 'QuestSoundMixin' in json.loads(z.read('wf-mixins.json'))['client']
  assert not any('surface-v2' in k or 'journal-' in k for k in names)
@@ -80,8 +80,8 @@ with zipfile.ZipFile(jar) as z:
   assert [float(n) for n in places[r['Pin']][3:6]]==[float(r['X'])+.5,float(r['Y']),float(r['Z'])+.5]
  print('Validated',len(names),'JAR entries and',len(places),'destinations')
 shutil.copy2(jar,out/jar.name)
-release=out/'Wayfinder-1.7.1-Community.zip'
-source=out/'Wayfinder-1.7.1-Source.zip'
+release=out/'Wayfinder-1.7.2-Community.zip'
+source=out/'Wayfinder-1.7.2-Source.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:
  for f in (jar,notes,csvfile):z.write(f,f.name)
  z.writestr('SHA256.txt',hashlib.sha256(jar.read_bytes()).hexdigest()+'  '+jar.name+'\n')
@@ -100,7 +100,7 @@ The map assets are ready to use. Optional offline rebuild commands from the sour
 java -Xmx1100m tools/Bake.java path/to/ground.BbN-uhSk.bin
 java tools/Glyphs.java
 The first command requires the original MineBounds public ground binary including the color plane.
-The final Wayfinder-1.7.1.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
+The final Wayfinder-1.7.2.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
 """)
 for f in [release,source]:
  with zipfile.ZipFile(f) as z:
