@@ -78,6 +78,13 @@ final class AtlasMarketTest {
             check(collector!=null&&collector.unit()==100,"observed Collector format");
             check(Resale.quote(List.of("ʀᴇǫ. Ꜹ ʟᴠ 20ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ2,000"),"hatchet",100).unit()==2000,"equipment format");
             check(Resale.quote(List.of("Black Market: 1,200 gems"),"",100).unit()==1200,"Black Market explicit gem price");
+            var villager=Resale.quote(List.of("ʀᴀʀɪᴛʏ: Common","MB01 - 07/67\ue119ʀᴏɢᴜᴇ ʙᴀɴᴋᴇʀ: ꑛ2,000"),"",100);
+            check(villager!=null&&villager.vendor().equals("Rogue Banker")&&villager.unit()==2000,"common card footer");
+            check(Resale.quote(List.of("MB01 - 29/67  ROGUE BANKER: ꑛ5,000"),"",100).unit()==5000,"uncommon card footer");
+            check(Resale.quote(List.of("Rogue Banker: 5,000 shards"),"",100)==null,"reject non-gem card values");
+            Resale.learn(j,"Villager Card",villager);
+            check(!Resale.below(j,new Journal.Offer("Villager Card",3,6000,1,1,false,"seen",101),101),"break-even stack");
+            check(Resale.below(j,new Journal.Offer("Villager Card",3,5999,1,1,false,"seen",101),101),"profitable stack");
             for(String s:List.of("Collector: 10 shards","Collector: 20","Collector: ꑛ5k","4x sell value","Buy: ꑛ200","Black Market: ꑛ20,00","Collector: ꑛ30 per stack"))
                 check(Resale.quote(List.of(s),"",100)==null,"skip "+s);
             check(Resale.quote(List.of("Unsellable","Collector: ꑛ500"),"",100)==null,"unsellable");

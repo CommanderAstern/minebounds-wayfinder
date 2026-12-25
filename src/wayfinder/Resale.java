@@ -14,9 +14,9 @@ import net.minecraft.world.item.ItemStack;
 // Ignore perks, buy prices and currencies that cannot be compared in gems.
 final class Resale {
     record Quote(String vendor,long unit,long seen,String model,boolean ambiguous){}
-    static final Pattern CANDIDATE=Pattern.compile("sell|collector|black ?market|gems|ᴄᴏʟʟᴇᴄᴛᴏʀ|ʙʟᴀᴄᴋ",Pattern.CASE_INSENSITIVE);
+    static final Pattern CANDIDATE=Pattern.compile("sell|collector|black ?market|rogue|gems|ᴄᴏʟʟᴇᴄᴛᴏʀ|ʙʟᴀᴄᴋ|ʀᴏɢᴜᴇ",Pattern.CASE_INSENSITIVE);
     static final long AGE=86400;
-    static final Pattern PRICE=Pattern.compile("(?i)\\b(collector|black\\s*market)(?:\\s+sell(?: value| price)?)?\\s*:\\s*(?:ꑛ\\s*([0-9][0-9,]{0,12})(?:\\s*gems?)?|([0-9][0-9,]{0,12})\\s*gems?)(?:\\s*(?:each|per item))?\\s*$");
+    static final Pattern PRICE=Pattern.compile("(?i)\\b(collector|black\\s*market|rogue\\s*banker)(?:\\s+sell(?: value| price)?)?\\s*:\\s*(?:ꑛ\\s*([0-9][0-9,]{0,12})(?:\\s*gems?)?|([0-9][0-9,]{0,12})\\s*gems?)(?:\\s*(?:each|per item))?\\s*$");
     static String clean(String s){
         return String.join(" ",Journal.fields(s.replace("ꑛ","GEMTOKEN"))).replace("GEMTOKEN","ꑛ").strip();
     }
@@ -29,7 +29,13 @@ final class Resale {
             String amount=m.group(2)!=null?m.group(2):m.group(3);
             if(!amount.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))continue;
             long unit=Journal.number(amount);
-            if(unit>0&&(best==null||unit>best.unit))best=new Quote(m.group(1).equalsIgnoreCase("collector")?"Collector":"Black Market",unit,time,model,false);
+            String vendor=switch(m.group(1).toLowerCase(Locale.ROOT).replaceAll("\\s","")){
+                case "collector" -> "Collector";
+                case "blackmarket" -> "Black Market";
+                case "roguebanker" -> "Rogue Banker";
+                default -> throw new IllegalArgumentException("Unknown vendor");
+            };
+            if(unit>0&&(best==null||unit>best.unit))best=new Quote(vendor,unit,time,model,false);
         }
         return best;
     }
