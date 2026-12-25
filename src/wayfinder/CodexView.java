@@ -39,9 +39,6 @@ final class CodexView {
     }
     private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query){}
     private final List<Hit> targets=new ArrayList<>();
-    private final PanelPosition detailsPos,gearPos;
-    private PanelPosition moving;
-    private Hit handle;
     private final Deque<State> back=new ArrayDeque<>();
     private final Map<String,Integer> held=new HashMap<>();
     private Entry selected,hover;
@@ -84,8 +81,6 @@ final class CodexView {
     private List<Row> rows=List.of();
     CodexView(Wayfinder wf){
         this.wf=wf;
-        detailsPos=new PanelPosition(wf.prefs,"codex");
-        gearPos=new PanelPosition(wf.prefs,"gear");
         book=new Codex();
         saved=book.saved(wf.prefs);
     }
@@ -108,9 +103,7 @@ final class CodexView {
         }
         filter();page=lastPage;
         if(library&&!results.isEmpty())open(results.getFirst(),false);
-        ScreenEvents.remove(screen).register(s->{
-            focus(0);pressed=-1;moving=null;detailsPos.dragging=gearPos.dragging=false;
-        });
+        ScreenEvents.remove(screen).register(s->focus(0));
         ScreenEvents.afterExtract(screen).register((s,g)->{
             if(live(s))draw(s,g);else focus(0);
         });
@@ -120,14 +113,9 @@ final class CodexView {
             pressed=consume?e.button():-1;
             return !consume;
         });
-        ScreenMouseEvents.allowMouseDrag(screen).register((s,e,x,y)->{
-            if(pressed!=e.button())return true;
-            if(moving!=null)moving.move(e.x(),e.y());
-            return false;
-        });
+        ScreenMouseEvents.allowMouseDrag(screen).register((s,e,x,y)->pressed!=e.button());
         ScreenMouseEvents.allowMouseRelease(screen).register((s,e)->{
             if(pressed!=e.button())return true;
-            if(moving!=null){moving.drop(wf.prefs,e.x(),e.y());moving=null;}
             pressed=-1;return false;
         });
         ScreenMouseEvents.allowMouseScroll(screen).register((s,x,y,dx,dy)->!live(s)||!wheel(x,y,dy));
@@ -255,12 +243,6 @@ final class CodexView {
         for(int i=targets.size()-1;i>=0;i--){
             Hit hit=targets.get(i);
             if(!hit.contains(e.x(),e.y()))continue;
-            if(hit==handle){
-                PanelPosition pos=settings?gearPos:detailsPos;
-                if(e.isRightMouse())pos.reset(wf.prefs);
-                else if(e.isLeftMouse()){moving=pos;pos.start(e.x(),e.y());}
-                return true;
-            }
             if(bookmarkClick(e)&&hit.entry!=null){
                 int action=option(Option.RIGHT);
                 if(action==0)mark(hit.entry);
@@ -295,7 +277,6 @@ final class CodexView {
         }
     }
     private void draw(Screen screen,GuiGraphicsExtractor g){
-        handle=null;
         targets.clear();hover=null;hint="";dock=null;
         w=g.guiWidth();h=g.guiHeight();mx=g.mouseX();my=g.mouseY();
         boolean shifted=!library&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
@@ -321,8 +302,6 @@ final class CodexView {
         panelH=Math.min(390,h-16);panelY=(h-panelH)/2;
         panelX=library?Math.max(4,(w-rail-panelW)/2):(w-panelW)/2;
         if(library&&w-rail-panelW>110)panelX=Math.min(w-rail-panelW-7,panelX+46);
-        detailsPos.layout(w,h,panelW,panelH,panelX,panelY);
-        panelX=detailsPos.x;panelY=detailsPos.y;
         drawIndex(g);
         if(option(Option.PINS)==0)drawPins(g);
         if(selected!=null){g.nextStratum();drawEntry(g);}
@@ -342,7 +321,7 @@ final class CodexView {
                 g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,FAINT);
         }
         if(settings){g.nextStratum();drawSettings(g);}
-        if(moving==null&&!hint.isEmpty()){
+        if(!hint.isEmpty()){
             g.nextStratum();
             int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
             box(g,x,y,tw,16,0xff425d6d,0xff0a1624);
@@ -446,23 +425,14 @@ final class CodexView {
             if((GEAR[i]&(1<<j))!=0)g.fill(x+5+j,y+2+i,x+6+j,y+3+i,ink);
     }
     private static final int[] GEAR={56,186,254,455,455,455,254,186,56};
-    private void grip(GuiGraphicsExtractor g,int x,int y,int width){
-        boolean over=hit(x,y,width,18,"Drag to move  /  Right-click to reset",null,()->{});
-        handle=targets.getLast();
-        for(int i=0;i<3;i++)for(int j=0;j<2;j++)
-            g.fill(x+2+j*3,y+5+i*3,x+4+j*3,y+7+i*3,over?MINT:FAINT);
-    }
     private void drawSettings(GuiGraphicsExtractor g){
-        int width=166;
-        gearPos.layout(w,h,width,198,w-width-3,dock.top()+20);
-        int x=gearPos.x,y=gearPos.y;
+        int width=166,x=w-width-3,y=dock.top()+20;
         // Let the first outside click dismiss the popover without picking up a stack.
         hit(0,0,w,h,"",null,()->settings=false);
         box(g,x,y,width,198,TEAL,BG);
         hit(x,y,width,198,"",null,()->{});
         int n=(rail-10)/PITCH;
-        grip(g,x+4,y+1,width-8);
-        text(g,"Grid width",x+16,y+7,MINT,68);
+        text(g,"Grid width",x+7,y+7,MINT,72);
         text(g,columns==AUTO?"Automatic":n<columns?"Screen limit":"Custom",x+86,y+7,FAINT,75);
         button(g,x+6,y+20,18,16,"–",RAISED,n>MIN_COLUMNS?TEXT:FAINT,()->resize(-1));
         g.centeredText(font,n+" cols",x+55,y+24,TEXT);
@@ -555,8 +525,7 @@ final class CodexView {
         box(g,panelX,y,panelW,panelH,0xff426276,BG);
         g.fill(panelX,y,panelX+panelW,y+2,accent);
         button(g,x,y+5,17,14,"<",PANEL,FAINT,this::previous);
-        grip(g,x+19,y+3,width-105);
-        text(g,map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+30,y+8,accent,width-117);
+        text(g,map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
         boolean pinned=saved.contains(e.name());
         button(g,right-84,y+5,63,14,pinned?"★ Saved":"☆ Save",PANEL,pinned?GOLD:FAINT,()->mark(e));
         button(g,right-17,y+5,17,14,"×",RAISED,TEXT,this::closeDetails);

@@ -16,6 +16,8 @@ final class Prefs {
             Path config=folder.resolve("settings.properties");
             if(Files.exists(config))try(var in=Files.newInputStream(config)){values.load(in);}
             values.remove("mutationReduction");
+            values.remove("panel.codex");
+            values.remove("panel.gear");
             // The old fastest preset becomes 0.6 s. Keep slower choices unchanged.
             if(values.containsKey("ahDelay")&&!values.containsKey("ahPageDelay")){
                 int old=num("ahDelay",1,4);
