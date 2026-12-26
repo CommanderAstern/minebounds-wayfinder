@@ -72,8 +72,10 @@ final class Codex {
     final Map<String,Entry> portraits=new HashMap<>();
     final Map<String,List<Row>> uses=new HashMap<>();
     final Map<String,String> byTitle=new HashMap<>();
-    private final Map<String,String> search=new HashMap<>();
-    private final List<Entry> order=new ArrayList<>();
+    private record SearchEntry(Entry entry,String title,String terms){
+        int rank(String q){return title.equals(q)?0:title.startsWith(q)?1:title.contains(q)?2:3;}
+    }
+    private final List<List<SearchEntry>> tabs=List.of(new ArrayList<>(),new ArrayList<>(),new ArrayList<>());
     static String lower(String s){return s.toLowerCase(Locale.ROOT);}
     // Preserve the combat type and currency while removing resource-pack spacing and icons.
     static String loreLine(String raw){
@@ -87,7 +89,8 @@ final class Codex {
             Codex.class.getResourceAsStream("/wf-codex.gz"))),StandardCharsets.UTF_8)){
             for(Entry e:new Gson().fromJson(in,Entry[].class)){
                 if(entries.put(e.name,e)!=null)throw new IOException("Duplicate key");
-                if(e.tab==0)byTitle.put(lower(e.name),e.name);
+                String title=lower(e.name);
+                if(e.tab==0)byTitle.put(title,e.name);
                 if(e.tab==2&&e.icon>=0){
                     String key=e.name.endsWith(" · Mob")?e.name.substring(0,e.name.length()-6):e.name;
                     portraits.put(key,e);
@@ -100,14 +103,14 @@ final class Codex {
                         uses.computeIfAbsent(r.target,k->new ArrayList<>()).add(new Row(e.name,e.category,"×"+r.amount,e.name,0));
                 }
                 for(var p:e.spots)words.append(' ').append(p.label);
-                search.put(e.name,lower(words.toString()));
+                tabs.get(e.tab).add(new SearchEntry(e,title,lower(words.toString())));
             }
         }catch(IOException ex){throw new UncheckedIOException(ex);}
         // Keep frequently used examples at the start while leaving the rest in wiki order.
         var preferred=List.of("Lynx Claws","Snap Trap","Chest","Diamond Ore","Lynx Pelt","Feral Claw",
             "Card Pack","Basic Thread","Compound Bow","Diamond Sword","Sawyer","Lynx","Crystal Elk");
-        order.addAll(entries.values());
-        order.sort(Comparator.comparingInt(e->{
+        for(var tab:tabs)tab.sort(Comparator.comparingInt(indexed->{
+            var e=indexed.entry;
             int i=preferred.indexOf(e.name);
             return i>=0?i:e.tab==1?1000-e.rows.size():1000;
         }));
@@ -117,14 +120,13 @@ final class Codex {
     }
     List<Entry> filter(int tab,int filter,String text,Set<String> saved,Set<String> tracked){
         String q=lower(text.strip()),group=FILTER[tab][filter];
-        var matches=order.stream().filter(e->e.tab==tab&&(filter==0||group.equals(e.category)||
-            group.equals("Pinned")&&tracked.contains(e.name))&&
-            (saved==null||saved.contains(e.name))&&search.get(e.name).contains(q));
-        if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->{
-            String title=lower(e.name);
-            return title.equals(q)?0:title.startsWith(q)?1:title.contains(q)?2:3;
-        }));
-        return matches.toList();
+        var matches=tabs.get(tab).stream().filter(indexed->{
+            var e=indexed.entry;
+            return (filter==0||group.equals(e.category)||group.equals("Pinned")&&tracked.contains(e.name))&&
+                (saved==null||saved.contains(e.name))&&indexed.terms.contains(q);
+        });
+        if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->e.rank(q)));
+        return matches.map(SearchEntry::entry).toList();
     }
     List<Row> details(Entry e,boolean onlyUses,String text){
         String q=lower(text.strip());

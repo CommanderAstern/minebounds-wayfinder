@@ -68,6 +68,22 @@ final class Performance {
             for(int i=0;i<30000;i++)hash=31*hash+Book.fmt(i*30303L).hashCode();
             return hash;
         });
+        var index=new MapIndex(atlas,new Routes(atlas));
+        var names=List.of("","m","mi","min","mine","mine a","cr","crys","crystal elk","skull","W25","iron");
+        measure("120 map searches",()->{
+            long hash=1;
+            for(int i=0;i<10;i++)for(var q:names)
+                for(var place:index.search(MapIndex.ALL,q,spawn))hash=31*hash+place.id().hashCode();
+            return hash;
+        });
+        var book=new Codex();
+        var terms=List.of("","c","ca","car","card","card pack","l","lynx","chest","diamond");
+        measure("300 Codex searches",()->{
+            long hash=1;
+            for(int i=0;i<10;i++)for(var q:terms)for(int tab=0;tab<3;tab++)
+                for(var item:book.filter(tab,0,q,null))hash=31*hash+item.name().hashCode();
+            return hash;
+        });
         var ground=new Atlas.Ground();
         measure(targets.size()+" surface routes",()->{
             long hash=1;

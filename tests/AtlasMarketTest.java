@@ -42,6 +42,14 @@ final class AtlasMarketTest {
             check(index.search(0,"A",here).getFirst().type().equals("Mine A"),"letter search");
             check(index.search(0,"Crystal Elk",here).stream().anyMatch(Routes::mob),"mob search");
             check(index.search(0,"Skull W25",here).getFirst().id().equals("W25"),"skull search");
+            var far=new Point(here.x()+100,here.y(),here.z());
+            var empty=List.<String>of();
+            var exact=new Place("a","npc","Test-Vendor",far,"","",empty,empty,empty,empty);
+            var near=new Place("b","npc","Test Vendor Two",here,"","",empty,empty,empty,empty);
+            index.add(near);index.add(exact);
+            check(index.search(MapIndex.ALL," TEST vendor ",here).equals(List.of(exact,near)),"normalized exact name before distance");
+            check(index.search(MapIndex.PLACES,"testvend",here).equals(List.of(near,exact)),"nearby partial name first");
+            check(index.search(MapIndex.PLACES,"testvend",far).equals(List.of(exact,near)),"distance follows the player");
             for(String[] pair:new String[][]{
                 {"Card Pack","set_one_pack"},{"Rare Card Pack","set_one_rare_pack"},
                 {"Card Pack (Ultra Rare)","set_one_ultra_rare_pack"},{"Zombie Horse Card","setone_common_zombie_horse"},

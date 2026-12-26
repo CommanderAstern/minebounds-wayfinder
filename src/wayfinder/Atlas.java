@@ -25,7 +25,8 @@ final class Atlas {
             }
         }catch(IOException e){throw new UncheckedIOException(e);}
     }
-    static String norm(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");}
+    private static final java.util.regex.Pattern NON_KEY=java.util.regex.Pattern.compile("[^a-z0-9]");
+    static String norm(String s){return NON_KEY.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("");}
     static int score(Place m,String kind,String q){
         List<String> terms=switch(kind){
             case "mine" -> m.layer.equals("mines")?List.of(m.name,m.type,m.type.substring(5)):m.layer.equals("special")?List.of(m.name):List.of();

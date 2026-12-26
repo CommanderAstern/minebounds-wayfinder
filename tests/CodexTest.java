@@ -93,6 +93,17 @@ final class CodexTest {
         check(c.filter(2,0,"Lynx Pelt",null).contains(c.entries.get("Lynx")),"mob search");
         check(c.details(c.entries.get("Lynx Pelt"),true,"").stream().anyMatch(r->r.target().equals("Lynx Claws")),"reverse recipe");
         check(c.filter(0,0,"Warden Card",null).size()==4,"card variants");
+        var cards=c.filter(0,0,"  CaRd  ",null);
+        var order=c.filter(0,0,"",null);
+        int previousRank=-1,previousPosition=-1;
+        for(var item:cards){
+            String title=Codex.lower(item.name());
+            int rank=title.startsWith("card")?0:title.contains("card")?1:2;
+            int position=order.indexOf(item);
+            check(rank>previousRank||rank==previousRank&&position>previousPosition,"stable Codex search relevance");
+            previousRank=rank;previousPosition=position;
+        }
+        check(cards.size()>4&&cards.equals(c.filter(0,0,"card",null)),"case and whitespace in item searches");
         check(c.entries.get("Jasper").rows().stream().filter(r->r.label().equals("Pet Kibble")).count()==2,"bundle sizes");
         check(c.filter(0,0,"",Set.of("Chest")).equals(List.of(chest)),"saved only");
         Path path=Files.createTempDirectory("wf-codex-");
