@@ -604,25 +604,6 @@ public final class Wayfinder implements ClientModInitializer {
             marker.guidance(mc,g,localLine,skulls,this,p);
             if(dest!=null)marker.draw(mc,g,p,dest,layout);
         }
-        if(dest!=null){
-            int size=Math.min(98,Math.min(w/4,h/3));
-            if(topEcho)size=Math.min(size,(w-EchoMine.WIDTH)/2-11);
-            if(prefs.on("mini")){
-                int x=w-size-6,y=6;
-                Obsidian.hud(g,x-2,y-2,size+4,size+4,layout.back(palette.color(0xe3091721,palette.bg)),0);
-                Chart.mini(g,this,x,y,size,p,dest);
-            }
-            int space=Math.min(w-12,255);
-            String title=Routes.destination(dest);
-            String distance=(long)Math.ceil(Routes.distance(p,dest.p()))+"m";
-            int tw=mc.font.width(distance);
-            String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());
-            int top=Math.max(32,h-184);
-            Obsidian.hud(g,5,top,space,26,layout.back(palette.color(0xe20d1924,palette.bg)),palette.color(0xff6fe9c3,palette.primary));
-            g.text(mc.font,mc.font.plainSubstrByWidth(title,space-tw-14),10,top+4,palette.color(0xffedfafb,palette.text));
-            g.text(mc.font,distance,space-tw,top+4,palette.color(0xff71f1c5,palette.accent));
-            g.text(mc.font,mc.font.plainSubstrByWidth(detail,space-10),10,top+15,palette.color(0xffa3b9c8,palette.muted));
-        }
         int y=4;
         boolean warning=second<until&&prefs.on("warnings");
         if(prefs.on("timers"))y=timerStrip.draw(g,mc.font,this,topEcho,warning);
@@ -631,6 +612,27 @@ public final class Wayfinder implements ClientModInitializer {
             Obsidian.hud(g,w/2-half,y,half*2,14,layout.back(palette.selected),0);
             g.centeredText(mc.font,notice,w/2,y+3,palette.accent);
             y+=15;
+        }
+        if(dest!=null){
+            int size=Math.min(98,Math.min(w/4,h/3));
+            if(topEcho)size=Math.min(size,(w-EchoMine.WIDTH)/2-11);
+            if(prefs.on("mini")){
+                int x=w-size-6,miniTop=6;
+                Obsidian.hud(g,x-2,miniTop-2,size+4,size+4,layout.back(palette.color(0xe3091721,palette.bg)),0);
+                Chart.mini(g,this,x,miniTop,size,p,dest);
+            }
+            int occupied=topEcho?EchoMine.panelY(EchoMine.TOP,h,y)+EchoMine.HEIGHT:y;
+            int top=TimerStrip.navigationTop(h,occupied);
+            int space=Math.min(w-12,255);
+            if(prefs.on("mini")&&top<size+10)space=Math.min(space,w-size-16);
+            String title=Routes.destination(dest);
+            String distance=(long)Math.ceil(Routes.distance(p,dest.p()))+"m";
+            int tw=mc.font.width(distance);
+            String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());
+            Obsidian.hud(g,5,top,space,26,layout.back(palette.color(0xe20d1924,palette.bg)),palette.color(0xff6fe9c3,palette.primary));
+            g.text(mc.font,mc.font.plainSubstrByWidth(title,space-tw-14),10,top+4,palette.color(0xffedfafb,palette.text));
+            g.text(mc.font,distance,space-tw,top+4,palette.color(0xff71f1c5,palette.accent));
+            g.text(mc.font,mc.font.plainSubstrByWidth(detail,space-10),10,top+15,palette.color(0xffa3b9c8,palette.muted));
         }
         if(echoPosition!=0)echo.draw(g,mc,p,echoTime,echoPosition,y,layout);
     }

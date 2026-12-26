@@ -37,6 +37,12 @@ final class TimerStrip {
         String duration=h>0?h+"h "+two(m)+"m":two(m)+"m "+two(s%60)+"s";
         return (c.open()?"Open ":compact?"":"In ")+duration;
     }
+    static int navigationTop(int height,int occupied){
+        int preferred=Math.max(32,height-184);
+        if(preferred>=occupied+3)return preferred;
+        int below=occupied+3;
+        return below+26<=height/2-10?below:height/2+14;
+    }
     static int room(int w,int h,boolean mini){
         int side=mini?Math.min(98,Math.min(w/4,h/3))+12:Math.min(112,w/12);
         return Math.max(1,w-side*2);

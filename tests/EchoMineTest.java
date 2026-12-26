@@ -15,7 +15,7 @@ final class EchoMineTest {
         check(TimerStrip.time(clocks.getFirst(),true).equals("Open 29m 15s"),"open time");
         check(TimerStrip.time(new Prefs.Mine("Grotto",0,18000,0).read(0),true).equals("Started"),"start-only clock");
         check(TimerStrip.time(clocks.getFirst().mine().read(3599),false).equals("In 4h 00m"),"opening time");
-        for(int w:new int[]{320,386,480,640,854,1280,1920})for(int h:new int[]{240,270,360,480,720})
+        for(int w:new int[]{320,386,427,480,640,854,1280,1920})for(int h:new int[]{240,270,360,480,720})
         for(boolean warning:new boolean[]{false,true})for(boolean mini:new boolean[]{false,true})
         for(boolean echo:new boolean[]{false,true})for(int n=0;n<=6;n++){
             int room=TimerStrip.room(w,h,mini);
@@ -30,6 +30,9 @@ final class EchoMineTest {
             int end=plan.after()+(warning?15:0);
             if(echo)end=EchoMine.panelY(EchoMine.TOP,h,end)+EchoMine.HEIGHT;
             check(end<=h/2-12,"timers and Echo clear crosshair");
+            int top=TimerStrip.navigationTop(h,end);
+            check(top>=end+3&&top+26<=h-52,"navigation clears timers, Echo and hotbar");
+            if(h>=480)check(top==h-184,"preserve desktop navigation position");
         }
         check(EchoMine.panelY(1,480,45)==381,"existing Turbo preset");
         long t=1_000_000;
