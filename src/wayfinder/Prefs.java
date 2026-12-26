@@ -38,12 +38,16 @@ final class Prefs {
         var list=new ArrayList<Mine>();
         for(String line:lines){
             if(line.isBlank()||line.startsWith("#"))continue;
-            // Existing profiles keep a local copy. Only fix the old bundled
-            // start-only row, leaving edited schedules and sync anchors alone.
             String[] v=line.split("\t");
-            int duration=line.equals("Lakeside Grotto\t2026-12-21T20:00:00+00:00\t18000\t0")
-                ?1800:Integer.parseInt(v[3]);
-            list.add(new Mine(v[0],Instant.parse(v[1]).getEpochSecond(),Integer.parseInt(v[2]),duration));
+            int cycle=Integer.parseInt(v[2]),duration=Integer.parseInt(v[3]);
+            // Existing profiles keep a local copy. Match only old bundled rows
+            // so edited schedules and separately saved sync times still apply.
+            switch(line){
+                case "Lakeside Grotto\t2026-12-21T20:00:00+00:00\t18000\t0" -> duration=1800;
+                case "Depths of Despair\t2026-12-22T02:00:00+00:00\t18000\t1800",
+                     "Warden's Sanctum\t2026-12-22T06:30:00+00:00\t18000\t1800" -> cycle=32400;
+            }
+            list.add(new Mine(v[0],Instant.parse(v[1]).getEpochSecond(),cycle,duration));
         }
         if(list.isEmpty())throw new IllegalArgumentException();
         return List.copyOf(list);

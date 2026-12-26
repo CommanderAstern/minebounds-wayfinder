@@ -128,6 +128,25 @@ class Verify {
         check(TimerStrip.time(grotto.read(opening+1020)).compact().equals("Open 13m 00s"),"Grotto past first minute");
         check(grotto.read(opening+1799).seconds()==1&&grotto.read(opening+1799).open(),"last open second");
         check(!grotto.read(opening+1800).open()&&grotto.read(opening+1800).seconds()==16200,"Grotto closes on time");
+        for(var m:cfg.mines){
+            boolean nineHours=m.name().equals("Depths of Despair")||m.name().equals("Warden's Sanctum");
+            check(m.duration()==1800&&m.cycle()==(nineHours?32400:18000),"opening schedule "+m.name());
+        }
+        for(String legacy:List.of("Depths of Despair\t2026-12-22T02:00:00+00:00\t18000\t1800",
+                                  "Warden's Sanctum\t2026-12-22T06:30:00+00:00\t18000\t1800")){
+            var mine=Prefs.parse(List.of(legacy)).getFirst();
+            check(cfg.mines.contains(mine),"upgrade copied schedule "+mine.name());
+            var custom=Prefs.parse(List.of(legacy.replace("2026-12-22","2026-12-23"))).getFirst();
+            check(custom.cycle()==18000,"keep custom schedule "+mine.name());
+            long sync=mine.epoch()+300;
+            cfg.align(mine,sync);
+            var synced=new Prefs(folder);
+            var afterFive=synced.reading(mine,sync+18000);
+            check(!afterFive.open()&&afterFive.seconds()==14400,"no false five-hour opening "+mine.name());
+            var next=synced.reading(mine,sync+32400);
+            check(next.open()&&next.seconds()==1800&&!synced.reading(mine,sync+34200).open(),"synced nine-hour cycle "+mine.name());
+            cfg.restore(mine);
+        }
         var clock=cfg.mines.getFirst();
         long observed=clock.epoch()+9000;
         cfg.align(clock,observed);

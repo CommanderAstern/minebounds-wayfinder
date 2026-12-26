@@ -341,8 +341,10 @@ Go starts a route.
 
 Schedules are estimates. In counts down to opening. Open counts
 down to closing. All six Elder Mines have 30-minute opening windows,
-including Lakeside Grotto. The opening estimates use the Cookout Wiki
-schedule saved 22 Dec 2026. No server event feed is connected.
+including Lakeside Grotto. Warden's Sanctum and Depths of Despair
+open every nine hours. The other four open every five hours each.
+Reference times come from the Cookout Wiki schedule saved 22 Dec 2026.
+No server event feed is connected.
 If a schedule shifts, select Timers > Sync > Opened now when you see
 the mine open. This saves the observed opening locally. Reset restores
 the original estimate for that mine. Choose Done to return to timers.
