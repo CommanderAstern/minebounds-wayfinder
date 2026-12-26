@@ -6,6 +6,33 @@ import wayfinder.Atlas.*;
 import static wayfinder.Verify.check;
 
 final class AtlasMarketTest {
+    static void tileScheduling(Path dir,Ground ground){
+        var map=new DetailMap(dir);
+        map.base=ground;map.busy=true;map.refresh(true);
+        int size=DetailMap.LIGHT_PX;
+        int[] pixels=new int[size*size];
+        var c=new Chart(17,21,384,384,-48,48,4,Relief.FLAT,map,900_000_000L);
+        // Queue painted results after the camera has moved away. Nothing
+        // outside the viewport may require an actual texture manager.
+        for(int i=0;i<43;i++){
+            var key=new DetailMap.Key(i,0,false);
+            map.ready=new DetailMap.Result(key,pixels,0,size);
+            map.draw(c,null);
+            check(map.cache.get(key).pending()!=null&&map.cache.get(key).fade(c.now())==0,"pending terrain has no projection weight");
+        }
+        check(map.cache.size()==40&&map.cache.firstEntry().getKey().x()==3,"pending tile eviction");
+        map.trim(c.now()+4_000_000_000L);
+        check(map.cache.size()==38,"idle trim skips GPU release for pending tiles");
+        map.refresh(false);
+        check(map.cache.isEmpty(),"preset change clears pending tiles");
+        // At exactly one tile across, the adjacent edges fall on the clip
+        // boundary. The same checks also cover a negative tile coordinate.
+        check(map.drawLayer(c,null,false).equals(new DetailMap.Key(-1,0,false)),"clipped near tile");
+        check(map.drawLayer(c,null,true).equals(new DetailMap.Key(-1,0,false,true)),"clipped medium tile");
+        map.ready=new DetailMap.Result(new DetailMap.Key(-1,0,false),pixels,0,size);
+        map.draw(c,null);
+        check(map.cache.isEmpty(),"late tile with obsolete size ignored");
+    }
     static void run()throws Exception{
         Path dir=Files.createTempDirectory("wf-checks");
         try{
@@ -67,6 +94,7 @@ final class AtlasMarketTest {
             prefs.toggle("skullsVisible");check(!MapIndex.visible(prefs,p)&&MapIndex.visible(prefs,mines.getFirst()),"global eye");
             MapIndex.check(prefs,p);prefs.toggle("skullsVisible");check(MapIndex.visible(prefs,p)&&!MapIndex.found(prefs,p),"restore");
             var detail=new DetailMap(dir);var ground=new Ground();detail.load(ground);
+            tileScheduling(dir,ground);
             int[] samples=new int[256];
             samples[4]=DetailMap.pack(108,0x765432);samples[5]=DetailMap.pack(110,0x20c26a);
             detail.chunks.put(114+71*203,samples);

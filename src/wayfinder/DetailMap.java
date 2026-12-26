@@ -18,9 +18,16 @@ final class DetailMap {
     static final int SIDE=96,MID=SIDE*4,S=8,PX=SIDE*S;
     final Path file;
     final Map<Integer,int[]> chunks=new ConcurrentHashMap<>();
-    record Cached(Identifier image,long readyAt){
-        double fade(long now){return Chart.smooth(0,240_000_000L,now-readyAt);}
+    // A pan can move a finished tile offscreen. Keep its pixels within the
+    // same cache budget, but register the texture only if it becomes visible.
+    record Cached(Identifier image,long readyAt,Tile pending){
+        Cached(Identifier image,long readyAt){this(image,readyAt,null);}
+        double fade(long now){return pending==null?Chart.smooth(0,240_000_000L,now-readyAt):0;}
+        void release(){
+            if(pending==null)Minecraft.getInstance().getTextureManager().release(image);
+        }
     }
+    private boolean uploaded;
     // Only drawing a tile should keep it resident. Projecting a long route
     // also samples tiles well beyond the edges of the current viewport.
     final LinkedHashMap<Key,Cached> cache=new LinkedHashMap<>();
@@ -43,15 +50,14 @@ final class DetailMap {
         if(now-lastDraw<3_000_000_000L)return;
         ready=null;
         for(int i=0;i<2&&!cache.isEmpty();i++)
-            Minecraft.getInstance().getTextureManager().release(cache.pollFirstEntry().getValue().image());
+            cache.pollFirstEntry().getValue().release();
     }
     void refresh(boolean lightweight){
         int size=lightweight?LIGHT_PX:PX;
         if(revision==paintedRevision&&tilePixels==size)return;
         tilePixels=size;
         paintedRevision=revision;
-        var manager=Minecraft.getInstance().getTextureManager();
-        for(var id:cache.values())manager.release(id.image());
+        for(var tile:cache.values())tile.release();
         cache.clear();ready=null;
     }
     record Key(int x,int z,boolean tilted,boolean medium){
@@ -366,15 +372,15 @@ final class DetailMap {
         if(base==null||c.zoom()<c.detailStart())return;
 
         lastDraw=c.now();
-        var manager=Minecraft.getInstance().getTextureManager();
         Result result=ready;
         if(result!=null)ready=null;
+        uploaded=false;
         // An older worker can finish after switching presets or refreshing terrain.
         if(result!=null&&result.revision==paintedRevision&&result.size==tilePixels){
             var k=result.key;
             Identifier id=Identifier.fromNamespaceAndPath("mb_wayfinder","surface/"+(k.medium?"medium/":"near/")+k.x+"_"+k.z+"_"+(k.tilted?1:0));
-            if(cache.size()>=40){var old=cache.pollFirstEntry();manager.release(old.getValue().image());}
-            manager.registerProvider(id,new Tile(result.abgr,result.size));cache.put(k,new Cached(id,c.now()));
+            if(cache.size()>=40)cache.pollFirstEntry().getValue().release();
+            cache.put(k,new Cached(id,0,new Tile(result.abgr,result.size)));
         }
         Key mid=drawLayer(c,graphics,true);
         Key near=c.close()?drawLayer(c,graphics,false):null;
@@ -394,12 +400,27 @@ final class DetailMap {
         int centerX=(int)Math.floor(c.cx()/SIDE),centerZ=(int)Math.floor(c.cz()/SIDE);
         Key missing=null;
         double best=Double.POSITIVE_INFINITY;
-        for(int z=centerZ-3;z<=centerZ+3;z++)for(int x=centerX-3;x<=centerX+3;x++){
+        // Both zoom thresholds keep visible tiles within three of centre.
+        // Clip each axis once, using the same rounded edges as the blit.
+        int firstX=centerX-3,lastX=centerX+3,firstZ=centerZ-3,lastZ=centerZ+3;
+        while(firstX<=lastX&&c.x((firstX+1)*SIDE)<=c.left())firstX++;
+        while(lastX>=firstX&&c.x(lastX*SIDE)>=c.left()+c.w())lastX--;
+        while(firstZ<=lastZ&&c.y((firstZ+1)*SIDE)<=c.top())firstZ++;
+        while(lastZ>=firstZ&&c.y(lastZ*SIDE)>=c.top()+c.h())lastZ--;
+        for(int z=firstZ;z<=lastZ;z++)for(int x=firstX;x<=lastX;x++){
             int a=x*SIDE,b=z*SIDE;
-            if(c.x(a+SIDE)<=c.left()||c.x(a)>=c.left()+c.w()||c.y(b+SIDE)<=c.top()||c.y(b)>=c.top()+c.h())continue;
             Key k=new Key(x,z,c.view().tilted(),medium);var id=visibleTile(k);
-            if(id!=null)c.layer(graphics,id.image(),a,b,SIDE,SIDE,opacity*id.fade(c.now()));
-            else{
+            if(id!=null){
+                if(id.pending()!=null){
+                    // Keep the one-upload-per-frame limit even on a fast return pan.
+                    if(uploaded)continue;
+                    Minecraft.getInstance().getTextureManager().registerProvider(id.image(),id.pending());
+                    uploaded=true;
+                    id=new Cached(id.image(),c.now());
+                    cache.put(k,id);
+                }
+                c.layer(graphics,id.image(),a,b,SIDE,SIDE,opacity*id.fade(c.now()));
+            }else{
                 double d=Math.hypot(a+SIDE*.5-c.cx(),b+SIDE*.5-c.cz());
                 if(d<best){best=d;missing=k;}
             }
