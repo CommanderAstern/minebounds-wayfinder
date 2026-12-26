@@ -190,6 +190,8 @@ final class DetailMap {
             stops[a-left]=tilt?Math.max(start+1,(int)Math.round((q<.2?.75+.45*q:1-.8*q)*S)):S;
             southFace[a-left]=q<.2;
         }
+        int band=Math.max(1,S/2),shift=Integer.numberOfTrailingZeros(band);
+        int clusterShift=Math.max(0,shift-1);
         int[][] colors=new int[2][nx],rows=new int[5][nx];
         for(int row=0;row<nz;row++){
             int rz=z0+row;
@@ -212,7 +214,9 @@ final class DetailMap {
             if(row<2)continue;
             int j=row-1,z=z0+j;
             int[] src=colors[j%2],heights=rows[j%5],above=rows[(j-1)%5];
-            for(int i=1;i<nx-1;i++){
+            // The preceding row differs by less than one projected column.
+            // Exclude the empty ends of each tilted scanline.
+            for(int i=Math.max(1,first-1),last=Math.min(nx-1,end+1);i<last;i++){
                 int x=x0+i;
                 if(src[i]==0)continue;
                 int y=heights[i],south=y-below[i],east=y-heights[i+1];
@@ -222,13 +226,19 @@ final class DetailMap {
                 int flag=base.flags((x-Ground.X)/2+(z-Ground.Z)/2*Ground.W);
                 boolean wet=(flag&4)!=0,lava=(flag&32)!=0,green=g>r*.96&&g>b*1.13;
                 int noise=hash(x,z);
-                if(wet)c=blend(0x11638c,0x40d9c7,(int)(60+32*Math.sin(z*.4+x*.34)+noise*.15));
+                if(wet){
+                    int shore=Math.clamp(Math.max(Math.max(heights[i-1],heights[i+1]),Math.max(above[i],below[i]))-y,0,3);
+                    c=blend(0x15517d,0x54dfd1,(int)(68+24*Math.sin(z*.4+x*.34)+noise*.10)+shore*27);
+                }
                 else if(lava)c=blend(0xcb3c22,0xffc13d,noise*2/3);
                 else {
                     int lum=(26*r+62*g+12*b)/100;
                     if(green){
                         c=blend(c,blend(0x145746,0xa6d976,Math.clamp((lum-35)*256/120,0,256)),179);
-                        c=blend(c,0x075055,34);
+                        // Small, world-anchored patches, with cooler shadows and
+                        // warm tips on exposed foliage at either tile resolution.
+                        int patch=hash(x>>2,z>>2);
+                        c=blend(c,patch<118?0x116062:0xb5ce65,18+Math.abs(patch-128)/7);
                     }else if(r>g*1.14&&r>b*1.32)c=blend(c,blend(0x663d32,0xffbd68,Math.min(256,lum*256/175)),123);
                     else if(Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))<28)
                         c=blend(c,blend(0x263044,0xc9daea,Math.clamp((lum-35)*256/165,0,256)),133);
@@ -237,31 +247,57 @@ final class DetailMap {
                 int occlusion=Math.max(0,west)+Math.max(0,north)+Math.max(0,-south)+Math.max(0,-east);
                 int shade=0;
                 if(i>6&&j>6)for(int t=1;t<=6;t++)shade=Math.max(shade,rows[(j-(t+1)/2)%5][i-t]-y-t);
-                int brightness=Math.clamp(261+(noise-128)/(green?6:13)-Math.min(44,occlusion*7)-Math.min(55,shade*12)+Math.clamp(east+south,-2,3)*7,145,326);
+                int shadow=Math.min(42,occlusion*7)+Math.min(52,shade*12);
+                int brightness=Math.clamp(260+(noise-128)/(green?8:12)-shadow+Math.clamp(east+south,-2,3)*7,150,320);
                 c=light(c,brightness);
+                if(shadow>12&&!lava)c=blend(c,green?0x103548:0x283657,shadow/2);
                 int dx=(int)Math.round((ax-u)*S),dy=(int)Math.round((az-v)*S);
                 int southDepth=tilt&&south>0?(int)Math.round(.52*S*south):0;
                 int eastDepth=tilt&&east>0?(int)Math.round(.52*S*east):0;
-                int wall=green&&(southDepth>0||eastDepth>0)?blend(c,0x0b3250,83):c;
+                boolean leaves=green&&!wet&&!lava;
+                int wall=leaves?blend(c,0x133855,60):c;
                 for(int a=Math.max(left,-dx);a<Math.min(right,PX-dx);a++){
                     int xx=dx+a,start=starts[a-left],stop=stops[a-left];
                     boolean facingSouth=southFace[a-left];
                     int depth=facingSouth?southDepth:eastDepth;
-                    for(int t=Math.max(-dy,start);t<Math.min(PX-dy,stop+depth);t++){
-                        int grain=hash(x*41+a,z*71+t);
-                        int tone;
-                        if(t<stop){
-                            tone=245+grain/(green?6:12);
-                            if(wet)tone=grain>238&&t==stop-2?338:254;
-                            else if(t==start&&west<0)tone+=36;
-                            else if(t==stop-1&&depth>0)tone+=24;
-                            if(green&&grain>215)tone+=35;
-                        }else{
-                            int gy=t-stop;
-                            tone=(facingSouth?195:146)-Math.min(52,gy/2)+grain/10;
-                            if((gy&3)==3)tone-=19;
+                    // A one-pixel overlap seals rounding gaps where an older
+                    // cliff face can peek through adjoining top diamonds.
+                    if(tilt&&S>=4&&dy+start>0&&dy+start<=PX)
+                        image[(dy+start-1)*PX+xx]=0xff000000|c;
+                    int column=x*41+a,seed=z*71;
+                    for(int t=Math.max(-dy,start);t<Math.min(PX-dy,stop);t++){
+                        int grain=hash(column,seed+t);
+                        int tone=247+(grain>>4);
+                        if(wet)tone=grain>222&&t==stop-2?336:254;
+                        else{
+                            if(t==start&&west<0)tone+=29;
+                            if(t==stop-1&&depth>0)tone+=19;
+                            if(leaves&&S>=4){
+                                int cluster=hash(column>>1,(seed+t)>>1);
+                                tone+=cluster>206?37:cluster<52?-24:0;
+                            }
                         }
-                        image[(dy+t)*PX+xx]=0xff000000|light(t>=stop?wall:c,tone);
+                        image[(dy+t)*PX+xx]=0xff000000|light(c,tone);
+                    }
+                    // Position wall bands in world height, not screen pixels.
+                    // Keep the top edge bright and shade the foot of a ledge.
+                    for(int gy=Math.max(-dy-stop,0),lastY=Math.min(depth,PX-dy-stop);gy<lastY;gy++){
+                        int level=y-(gy>>shift);
+                        int grain=hash(column,seed+gy);
+                        int tone=(facingSouth?207:159)-Math.min(53,(gy*4)>>shift)+(grain>>4);
+                        int seam=gy&(band-1);
+                        if(leaves){
+                            int cluster=hash((column+level*3)>>clusterShift,seed+level);
+                            tone+=cluster>196?29:cluster<58?-22:0;
+                            if(gy<band*2)tone+=12;
+                        }else{
+                            int rock=hash(x*31+z,level);
+                            tone+=(rock>>3)-16;
+                            if(band>=4&&seam==band-1)tone-=17;
+                            if(band>=4&&seam==0)tone+=8;
+                        }
+                        if(gy>=depth-band)tone-=16;
+                        image[(dy+stop+gy)*PX+xx]=0xff000000|light(wall,tone);
                     }
                 }
             }

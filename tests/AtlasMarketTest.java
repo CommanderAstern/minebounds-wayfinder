@@ -73,6 +73,17 @@ final class AtlasMarketTest {
                 int[] image=detail.render(new DetailMap.Key(0,0,mode,true));
                 check(Arrays.stream(image).anyMatch(pixel->pixel!=0xff101f30),"medium layer");
             }
+            // Texture changes must preserve the recorded surface and give
+            // identical output after evicting and repainting a close tile.
+            var closeKey=new DetailMap.Key(-3,3,true);
+            int recorded=detail.source(5,0);
+            for(int size:new int[]{DetailMap.PX,DetailMap.LIGHT_PX}){
+                var pixels=detail.render(closeKey,size);
+                check(pixels.length==size*size&&Arrays.stream(pixels).allMatch(v->v>>>24==255),"opaque terrain");
+                check(Arrays.stream(pixels).distinct().limit(256).count()==256,"close terrain detail");
+                check(Arrays.equals(pixels,detail.render(closeKey,size)),"stable terrain texture");
+            }
+            check(detail.source(5,0)==recorded,"cosmetic rendering preserves terrain");
             var j=new Journal(dir.resolve("journal.json"));
             var collector=Resale.quote(List.of("ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ100"),"kibble",100);
             check(collector!=null&&collector.unit()==100,"observed Collector format");
