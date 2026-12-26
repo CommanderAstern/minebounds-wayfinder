@@ -14,8 +14,15 @@ final class PackArt {
     final Map<String,ItemStack> models=new HashMap<>();
     final Map<String,ItemStack> items=new HashMap<>();
     final Map<String,ItemStack> resolved=new HashMap<>();
+    private final Map<String,ItemStack> heads=new HashMap<>();
     private Object resources;
-    void clear(){models.clear();items.clear();resolved.clear();resources=null;}
+    void clear(){models.clear();items.clear();resolved.clear();heads.clear();resources=null;}
+    private void checkPack(){
+        var manager=Minecraft.getInstance().getResourceManager();
+        if(resources!=manager){
+            models.clear();resolved.clear();heads.clear();resources=manager;
+        }
+    }
     static String slug(String name){
         return name.toLowerCase(Locale.ROOT).replace("'","").replaceAll("[^a-z0-9]+","_").replaceAll("^_|_$","");
     }
@@ -105,10 +112,7 @@ final class PackArt {
         return icon;
     }
     boolean item(GuiGraphicsExtractor g,String name,int x,int y,int size){
-        var manager=Minecraft.getInstance().getResourceManager();
-        if(resources!=manager){
-            models.clear();resolved.clear();resources=manager;
-        }
+        checkPack();
         var icon=items.get(name);
         if(icon==null){
             if(resolved.size()>=4096){models.clear();resolved.clear();}
@@ -116,13 +120,12 @@ final class PackArt {
         }
         return render(g,icon,x,y,size);
     }
-    boolean mob(GuiGraphicsExtractor g,Atlas.Place place,int x,int y,int size){
-        if(!Routes.mob(place)&&!place.layer().equals("boss"))return false;
-        var key=head(place.name());
-        var icon=model("modelengine",key+"/head");
-        if(icon.isEmpty())icon=model("minecraft",slug(place.name())+"_spawn_egg");
-        if(icon.isEmpty()&&key.startsWith("skeletal_"))icon=model("minecraft","skeleton_skull");
-        return render(g,icon,x,y,size);
+    ItemStack mobHead(String name){
+        checkPack();
+        return heads.computeIfAbsent(name,this::resolveHead);
+    }
+    private ItemStack resolveHead(String name){
+        return model("modelengine",head(name)+"/head");
     }
     static boolean render(GuiGraphicsExtractor g,ItemStack stack,int x,int y,int size){
         if(stack==null||stack.isEmpty())return false;

@@ -140,7 +140,7 @@ final class Menu extends Screen {
             destinationDock(g);
         }
         if(!drag&&!covered(g.mouseX(),g.mouseY())){
-            var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf);
+            var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf,selected);
             if(hover!=null)tip=hover.label()+"   /   Right-click for route";
         }
     }
@@ -169,7 +169,7 @@ final class Menu extends Screen {
         Obsidian.frame(g,a,b,d,42,palette.bg);
         Obsidian.panel(g,a+5,b+5,32,32,palette.selected,0xffa471bf);
         boolean mine=Routes.mine(p);
-        if(!wf.art.mob(g,p,a+8,b+8,26)){
+        if(!wf.mobArt(g,p,a+8,b+8,26)){
             if(mine&&!p.blocks().isEmpty()){
                 g.pose().pushMatrix();g.pose().translate(a+9,b+9);g.pose().scale(1.5f,1.5f);
                 g.item(mineIcon(p),0,0);g.pose().popMatrix();
@@ -448,7 +448,7 @@ final class Menu extends Screen {
             text(g,hint,l+11,b-16,palette.text,tw);
         }
         if(!drag&&chart.inside(g.mouseX(),g.mouseY())&&g.mouseY()>t+24&&g.mouseY()<b-22){
-            var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf);
+            var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf,selected);
             if(hover!=null&&hover!=selected){
                 String s=font.plainSubstrByWidth(hover.label(),wide-20);
                 int tw=font.width(s),a=Math.clamp(g.mouseX()-tw/2,l+6,r-tw-6),v=g.mouseY()-17;
@@ -687,7 +687,7 @@ final class Menu extends Screen {
                 if(Routes.mine(p)&&rail<173&&p.layer().equals("mines"))label=p.type().substring(5)+"  "+p.name();
                 if(row>=25&&rail>=143){
                     if(wideStyle()&&Routes.mine(p)&&!p.blocks().isEmpty())g.item(mineIcon(p),l,mid-8);
-                    else if(!wf.art.mob(g,p,l,mid-8,16))Chart.icon(g,Routes.mine(p)?29:Routes.mob(p)?30:p.layer().equals("flight")?28:21,l+8,mid,13);
+                    else if(!wf.mobArt(g,p,l,mid-8,16))Chart.icon(g,Routes.mine(p)?29:Routes.mob(p)?30:p.layer().equals("flight")?28:21,l+8,mid,13);
                     l+=20;
                 }
             }
@@ -718,7 +718,7 @@ final class Menu extends Screen {
         String coords=p.p().coords();
         if(MapIndex.skull(p))coords=(int)Math.floor(p.p().x())+"  "+(int)p.p().y()+"  "+(int)Math.floor(p.p().z());
         int tw=font.width(coords);
-        int labelPad=wide>245&&wf.art.mob(g,p,l+2,bottom-39,14)?19:1;
+        int labelPad=wide>245&&wf.mobArt(g,p,l+2,bottom-39,14)?19:1;
         text(g,MapIndex.skull(p)?"Skull "+p.name():p.label(),l+labelPad,bottom-39,palette.text,wide-tw-8-labelPad);
         text(g,coords,l+wide-tw-1,bottom-39,palette.accent,tw);
         String sub=MapIndex.skull(p)?"Wardenfall  /  Fossil Dragon    •    More collectibles coming soon":
@@ -1179,7 +1179,7 @@ final class Menu extends Screen {
             if(chart!=null&&chart.inside(e.x(),e.y())){
                 if(floatingMap()&&covered(e.x(),e.y()))return true;
                 for(var h:buttons)if(h.at(e.x(),e.y()))return true;
-                Place p=chart.hit(e.x(),e.y(),list,wf);
+                Place p=chart.hit(e.x(),e.y(),list,wf,selected);
                 if(selected!=null&&!wf.hidden(selected)&&Math.abs(e.x()-chart.px(selected.p()))<9&&Math.abs(e.y()-chart.py(selected.p())+7)<12)p=selected;
                 if(p==null)p=chart.terrainPin(e.x(),e.y());
                 if(p!=null)route(p);
@@ -1222,7 +1222,7 @@ final class Menu extends Screen {
         pan(e.x(),e.y());
         drag=false;
         if(!moved&&chart!=null){
-            var p=chart.hit(e.x(),e.y(),list,wf);
+            var p=chart.hit(e.x(),e.y(),list,wf,selected);
             if(p!=null){cancelPlan();selected=p;blockPage=0;reveal(p);}
         }
         return true;

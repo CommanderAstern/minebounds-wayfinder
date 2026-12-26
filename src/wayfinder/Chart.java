@@ -31,15 +31,57 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     int px(Point p){return x(view.u(p));}
     int py(Point p){return y(projectedY(p.x(),p.z()));}
     boolean inside(double x,double y){return x>=left&&y>=top&&x<left+w&&y<top+h;}
-    Place hit(double mx,double my,List<Place> pins,Wayfinder wf){
-        Place best=null;double d=7;
+    // Keep the tip at the projected camp coordinate. The portrait is raised
+    // above the trail, so picking must also cover the face and its stem.
+    static int mobRadius(double zoom,boolean selected){
+        return selected?13:zoom>=3.15?11:zoom>=1.9?9:0;
+    }
+    static boolean onBadge(double dx,double dy,int radius){
+        if(radius==0)return false;
+        double x=Math.abs(dx),y=Math.abs(dy+radius+5);
+        return x<=radius&&y<=radius&&x+y<=2*radius-3||dy>=-5&&dy<=1&&x<=2-dy;
+    }
+    Place hit(double mx,double my,List<Place> pins,Wayfinder wf){return hit(mx,my,pins,wf,null);}
+    Place hit(double mx,double my,List<Place> pins,Wayfinder wf,Place focus){
+        if(!inside(mx,my))return null;
+        if(focus!=null&&Routes.mob(focus)&&!wf.hidden(focus)&&
+            onBadge(mx-px(focus.p()),my-py(focus.p()),mobRadius(zoom,true)))return focus;
+        Place best=null,badge=null;double d=7;
+        boolean light=wf.prefs.on("lowPower");
         for(Place p:pins){
-            double dx=mx-px(p.p());
-            if(Math.abs(dx)>=d||wf.hidden(p))continue;
-            double r=Math.hypot(dx,my-py(p.p()));
+            int a=px(p.p());
+            double dx=mx-a;
+            int radius=!light&&Routes.mob(p)?mobRadius(zoom,false):0;
+            if((Math.abs(dx)>=d&&Math.abs(dx)>radius)||wf.hidden(p))continue;
+            int b=py(p.p());
+            if(!inside(a,b))continue;
+            double dy=my-b;
+            if(onBadge(dx,dy,radius))badge=p;
+            double r=Math.hypot(dx,dy);
             if(r<d){best=p;d=r;}
         }
-        return best;
+        return best==null?badge:best;
+    }
+    private static void plate(GuiGraphicsExtractor g,int x,int y,int r,int color){
+        g.fill(x-r,y-r+3,x+r,y+r-3,color);
+        g.fill(x-r+2,y-r+1,x+r-2,y+r-1,color);
+        g.fill(x-r+4,y-r,x+r-4,y+r,color);
+    }
+    private void mobPin(GuiGraphicsExtractor g,Wayfinder wf,Place p,int a,int b,boolean selected,boolean light){
+        int r=mobRadius(zoom,selected),mid=b-r-5;
+        int dark=0xff100e1a,accent=selected?palette.gold:palette.accent;
+        g.fill(a-5,b-1,a+5,b+2,0x66070913);
+        plate(g,a,mid+1,r+1,dark);
+        plate(g,a,mid,r,accent);
+        plate(g,a,mid,r-1,palette.bg);
+        g.fill(a-5,b-6,a+5,b-3,dark);
+        g.fill(a-3,b-3,a+3,b,dark);
+        g.fill(a-4,b-6,a+4,b-4,accent);
+        g.fill(a-3,b-4,a+3,b-3,accent);
+        g.fill(a-2,b-3,a+2,b-1,accent);
+        g.fill(a-1,b-1,a+1,b+1,accent);
+        int pad=r-3;
+        if(light||!wf.mobArt(g,p,a-pad,mid-pad,pad*2))icon(g,30,a,mid,2*pad);
     }
     // Inverse orthographic pick. Starting high selects the frontmost visible
     // surface where a cliff and the ground behind it share a screen pixel.
@@ -164,13 +206,16 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             case "hostile","boss"->25;default->21;
         };
     }
-    void pin(GuiGraphicsExtractor g,Place p,int a,int b,boolean mini,boolean done){
+    void pin(GuiGraphicsExtractor g,Wayfinder wf,Place p,int a,int b,boolean mini,boolean done,boolean light){
         if(mini){
             double scale=Math.max(1,Math.max(Math.abs(a-left-w/2.)/(w*.5-7),Math.abs(b-top-h/2.)/(h*.5-8)));
             a=left+w/2+(int)((a-left-w/2.)/scale);b=top+h/2+(int)((b-top-h/2.)/scale);
         }else if(!inside(a,b))return;
         int size=mini?14:h>135?24:18;
-        icon(g,done?18:16,a,b-size*10/32,size);
+        if(!mini&&Routes.mob(p)){
+            mobPin(g,wf,p,a,b,true,light);
+            size=2*mobRadius(zoom,true)+5;
+        }else icon(g,done?18:16,a,b-size*10/32,size);
         if(mini||h<76)return;
         var font=Minecraft.getInstance().font;
         String label=font.plainSubstrByWidth(p.name(),Math.min(154,w-36));
@@ -225,7 +270,10 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             if(place==focus)continue;
             int a=px(place.p());if(a<left||a>=left+w)continue;
             int b=py(place.p());if(b<top||b>=top+h||wf.hidden(place))continue;
-            if(!mini&&!light&&zoom>=1.9&&Routes.mob(place)&&wf.art.mob(g,place,a-7,b-7,14))continue;
+            if(!mini&&!light&&Routes.mob(place)&&mobRadius(zoom,false)>0){
+                mobPin(g,wf,place,a,b,false,false);
+                continue;
+            }
             int glyph=symbol(place);
             boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
             if(!light&&Obsidian.active()&&full&&(glyph==29||glyph==28)){
@@ -235,7 +283,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             icon(g,full?glyph:glyph==26||glyph==29?21:glyph==30?22:glyph,a,b,full?12:6);
         }
         if(plan!=null&&plan.from().dist(here)>=.5)icon(g,27,px(plan.from()),py(plan.from()),14);
-        if(focus!=null&&!wf.hidden(focus))pin(g,focus,px(focus.p()),py(focus.p()),mini,wf.found(focus));
+        if(focus!=null&&!wf.hidden(focus))pin(g,wf,focus,px(focus.p()),py(focus.p()),mini,wf.found(focus),light);
         double angle=view.yaw(Math.toRadians(mc.player.getYRot()));
         icon(g,Math.floorMod((int)Math.round(angle*8/Math.PI),16),px(here),y(view.floorV(here)),mini?14:19);
         for(int i=0;i<(mini?3:8);i++){

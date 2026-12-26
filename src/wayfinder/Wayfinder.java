@@ -299,8 +299,29 @@ public final class Wayfinder implements ClientModInitializer {
     KeyMapping key;
     CodexView codex;
     private Crafting crafts;
+    // Loading the item catalogue on the render thread can stall a map pan.
+    // Use the compact marker until the shared Codex artwork is available.
+    private CompletableFuture<Codex> mapBook;
+    Codex.Entry portrait(String name){
+        if(crafts!=null)return crafts.book.portraits.get(name);
+        if(mapBook==null)mapBook=CompletableFuture.supplyAsync(Codex::new,worker);
+        Codex book=mapBook.isCompletedExceptionally()?null:mapBook.getNow(null);
+        return book==null?null:book.portraits.get(name);
+    }
+    boolean mobArt(GuiGraphicsExtractor g,Place p,int x,int y,int size){
+        if(!Routes.mob(p)&&!p.layer().equals("boss"))return false;
+        if(PackArt.render(g,art.mobHead(p.name()),x,y,size))return true;
+        var entry=portrait(p.name());
+        if(entry==null)return false;
+        CodexView.sheetIcon(g,entry,x,y,size);
+        return true;
+    }
     Crafting crafting(){
-        if(crafts==null)crafts=new Crafting(new Codex(),prefs);
+        if(crafts==null){
+            Codex book=mapBook==null||mapBook.isCompletedExceptionally()?null:mapBook.getNow(null);
+            crafts=new Crafting(book==null?new Codex():book,prefs);
+            mapBook=null;
+        }
         return crafts;
     }
     Future<?> task;

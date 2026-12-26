@@ -53,6 +53,10 @@ final class CodexTest {
             }
         }
         var c=new Codex();
+        for(var camp:new Routes(new Atlas()).camps){
+            var image=c.portraits.get(camp.name());
+            check(image!=null&&image.tab()==2&&image.icon()>=0&&image.icon()<220,"missing map portrait "+camp.name());
+        }
         for(int i=0;i<3;i++)check(c.filter(i,0,"",null).size()==new int[]{1241,29,117}[i],"section "+i);
         for(var e:c.entries.values()){
             if(e.tab()==0){

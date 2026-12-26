@@ -69,6 +69,7 @@ final class Codex {
     static final String[][] FILTER={{"All","Recipe","Shop","Mines","Drops","Pinned"},
         {"All","Shops","Services"},{"All","Aggressive","Reactive","Passive","Wildlife"}};
     final Map<String,Entry> entries=new LinkedHashMap<>();
+    final Map<String,Entry> portraits=new HashMap<>();
     final Map<String,List<Row>> uses=new HashMap<>();
     final Map<String,String> byTitle=new HashMap<>();
     private final Map<String,String> search=new HashMap<>();
@@ -87,6 +88,10 @@ final class Codex {
             for(Entry e:new Gson().fromJson(in,Entry[].class)){
                 if(entries.put(e.name,e)!=null)throw new IOException("Duplicate key");
                 if(e.tab==0)byTitle.put(lower(e.name),e.name);
+                if(e.tab==2&&e.icon>=0){
+                    String key=e.name.endsWith(" · Mob")?e.name.substring(0,e.name.length()-6):e.name;
+                    portraits.put(key,e);
+                }
                 var words=new StringBuilder(e.name+" "+e.category+" "+e.sub+" "+e.tags);
                 if(e.tab==0)words.append(' ').append(e.note).append(' ').append(String.join(" ",e.facts));
                 for(var r:e.rows){

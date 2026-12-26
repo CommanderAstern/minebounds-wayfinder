@@ -126,6 +126,11 @@ class GuidanceTest {
         }
     }
     static void run()throws Exception{
+        check(Chart.mobRadius(1,false)==0&&!Chart.onBadge(0,0,0),"compact mob dots");
+        for(int r:new int[]{9,11,13}){
+            check(Chart.onBadge(0,0,r)&&Chart.onBadge(0,-r-5,r)&&Chart.onBadge(r-1,-r-5,r),"portrait and tip clickable");
+            check(!Chart.onBadge(0,3,r)&&!Chart.onBadge(r+2,-r-5,r),"outside mob pin");
+        }
         searchPages();
         liveTrail();
         var live=new Walk.LiveCells();
