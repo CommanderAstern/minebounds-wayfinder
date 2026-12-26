@@ -384,6 +384,26 @@ final class CodexView {
         String value=font.plainSubstrByWidth(label,Math.max(1,width-2));
         g.centeredText(font,value,x+width/2,y+(height-8)/2,fg);
     }
+    // Draw a seven-pixel pushpin independently of the active server font.
+    private static void pushpin(GuiGraphicsExtractor g,int x,int y,int ink){
+        g.fill(x+3,y+5,x+4,y+9,TEXT);
+        g.fill(x+1,y,x+6,y+1,ink);
+        g.fill(x+2,y+1,x+5,y+4,ink);
+        g.fill(x+1,y+4,x+6,y+5,ink);
+        g.fill(x,y+5,x+7,y+6,ink);
+        g.fill(x+2,y+1,x+3,y+3,TEXT);
+    }
+    private void pinButton(GuiGraphicsExtractor g,int x,int y,int width,int height,String label,int bg,int fg,Runnable run){
+        if(width<font.width(label)+14){
+            button(g,x,y,width,height,label,bg,fg,run);
+            return;
+        }
+        boolean over=hit(x,y,width,height,"",null,run);
+        g.fill(x,y,x+width,y+height,over?OVER:bg);
+        int left=x+(width-font.width(label)-11)/2;
+        pushpin(g,left,y+(height-9)/2,fg);
+        g.text(font,label,left+11,y+(height-8)/2,fg);
+    }
     private void field(GuiGraphicsExtractor g,int x,int y,int width,int id,String placeholder){
         String value=id==1?search:detail;
         boolean chosen=focus==id;
@@ -404,6 +424,9 @@ final class CodexView {
             g.item(stack,x+(size-16)/2,y+(size-16)/2);
             return;
         }
+        sheetIcon(g,e,x,y,size);
+    }
+    static void sheetIcon(GuiGraphicsExtractor g,Entry e,int x,int y,int size){
         int c=e.tab()==0?32:20,r=e.tab()==0?33:11;
         float u=(e.icon()%c)/(float)c,v=(e.icon()/c)/(float)r;
         g.blit(e.tab()==0?SHEET:FACES,x,y,x+size,y+size,u,u+1f/c,v,v+1f/r);
@@ -419,7 +442,10 @@ final class CodexView {
         int size=!library&&e.tab()==0&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
         art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
         if(label)text(g,e.name(),x+4,y+height-11,active?MINT:TEXT,width-7);
-        if(wf.crafting().quantity(e.name())>0)g.fill(x+2,y+height-3,x+width-2,y+height-1,MINT);
+        if(wf.crafting().quantity(e.name())>0){
+            g.fill(x,y,x+9,y+11,0xf00b1621);
+            pushpin(g,x+1,y+1,MINT);
+        }
         if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,GOLD);
     }
     private void drawPins(GuiGraphicsExtractor g){
@@ -527,7 +553,10 @@ final class CodexView {
             String label=categories[i];
             if(font.width(label)>b-a-4)label=switch(label){
                 case "Pinned"->"Pins";case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
-            button(g,a,base+40+i/perLine*15,b-a-1,14,label,category==i?RAISED:BG,category==i?GOLD:FAINT,()->{category=k;if(pinnedFilter()){savedOnly=false;search="";}filter();});
+            int y=base+40+i/perLine*15,bg=category==i?RAISED:BG,fg=category==i?GOLD:FAINT;
+            Runnable choose=()->{category=k;if(pinnedFilter()){savedOnly=false;search="";}filter();};
+            if(categories[i].equals("Pinned"))pinButton(g,a,y,b-a-1,14,label,bg,fg,choose);
+            else button(g,a,y,b-a-1,14,label,bg,fg,choose);
         }
         int filterRows=1+(categories.length-1)/perLine;
         Grid grid;
@@ -676,7 +705,7 @@ final class CodexView {
             if(recipe){
                 var craft=wf.crafting();
                 boolean tracked=craft.quantity(e.name())>0;
-                button(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?TEAL:RAISED,MINT,()->{
+                pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?TEAL:RAISED,MINT,()->{
                     craft.set(e.name(),tracked?0:qty);
                     if(pinnedFilter())filter();
                 });

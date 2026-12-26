@@ -114,14 +114,19 @@ final class CodexTest {
             p.set("codexColumns",13);
             check(new Prefs(path).num("codexColumns",CodexView.AUTO,24)==13,"saved width");
             check(c.saved(p).isEmpty(),"no example pins");
+            check(Crafting.panelWidth(1280,110)==177&&Crafting.panelWidth(1280,193)==193
+                &&Crafting.panelWidth(1280,300)==238&&Crafting.panelWidth(220,230)==212,"icon and count space on narrow and wide HUDs");
             check(Crafting.defaultTop(684,96,false)>40&&Crafting.defaultTop(684,96,true)>112+79
                 &&Crafting.defaultTop(228,96,true)+96<228,"crafting clears badge and fits short windows");
             var craft=new Crafting(c,p);
             check(craft.pins().isEmpty()&&craft.progress(Map.of())==0,"tracker initially off");
             craft.set("Chest",1);craft.set("Lynx Claws",100);
             check(craft.pins().isEmpty(),"recipes only and quantity bounds");
+            check(craft.current(0).item()==claws,"craft preview icon");
             craft.set("Lynx Claws",2);
             craft.set("Lynxhide Weave",1);
+            check(craft.current(0).item()==claws&&craft.current(0).label().contains("×2")
+                &&craft.current(4).item()==c.entries.get("Lynxhide Weave")&&craft.current(8).item()==claws,"rotating pins keep names and art paired");
             check(c.filter(0,5,"",null,craft.pins()).size()==2&&c.filter(0,5,"claws",null,craft.pins()).equals(List.of(claws)),"pinned filter and query");
             check(craft.need("Lynx Pelt")==3&&craft.need("Feral Claw")==8,"combine shared materials");
             check(craft.progress(Map.of("Lynx Pelt",8,"Feral Claw",5))==50,"cap excess per ingredient");
@@ -137,7 +142,11 @@ final class CodexTest {
             check(new Crafting(c,p).pins().equals(Set.of("Lynx Claws")),"ignore invalid or removed recipes");
             check(c.entries.values().stream().filter(Crafting::recipe).count()==188,"all recipes pinnable");
             for(var e:c.entries.values())if(Crafting.recipe(e)){
-                check(e.rows().stream().anyMatch(r->r.amount()>0&&!r.target().isEmpty()),"recipe materials "+e.name());
+                check(e.icon()>=0&&e.rows().stream().anyMatch(r->r.amount()>0&&!r.target().isEmpty()),"recipe art and materials "+e.name());
+                for(var row:e.rows())if(row.amount()>0&&!row.target().isEmpty()){
+                    var item=c.entries.get(row.target());
+                    check(item.tab()==0&&item.icon()>=0,"HUD ingredient art "+row.label());
+                }
                 for(var row:e.rows())if(row.amount()>0)
                     check(row.label().equals("Gems")||row.label().equals(row.target()),"ingredient key "+row.label());
             }

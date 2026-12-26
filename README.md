@@ -27,8 +27,9 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New in 1.8.4
+## New in 1.8.5
 
+- **Recognize pins.** A mint pushpin marks tracked recipes. The HUD shows the recipe and ingredient icons from the Codex. When you pin several recipes, the title and its icon rotate together.
 - **Track crafting materials.** Press **E**, open a recipe, set the number of batches and select **Pin recipe**. Use **Items → Pinned** to change quantities or unpin. Shared ingredients add up across recipes. The HUD counts items in your inventory and shows gem fees separately. Bookmarks stay independent.
 - **Adjust HUD opacity.** Open **Settings → Map & HUD → Arrange HUD**. Drag the slider to change panel backgrounds from 0% to 100%. Text and icons keep their contrast. Right-click the slider to restore 50%. Drag the crafting preview to choose where it appears.
 

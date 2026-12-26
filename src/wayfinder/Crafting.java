@@ -13,11 +13,16 @@ final class Crafting {
     private final Map<String,Integer> batches=new LinkedHashMap<>();
     private final Map<String,Integer> required=new LinkedHashMap<>();
     private final Map<String,Integer> have=new HashMap<>();
-    private final List<String> titles=new ArrayList<>();
+    private final List<Title> titles=new ArrayList<>();
+    record Title(Codex.Entry item,String label){}
     private List<Line> materials=List.of();
     private int fee,lastTick=-1;
-    private int percent;
-    record Line(String name,String counts,boolean ready){}
+    private int percent,preferredWidth=177;
+    static int panelWidth(int screen,int requested){
+        return Math.min(screen-8,Math.clamp(requested,177,238));
+    }
+    record Line(Codex.Entry item,String counts,boolean ready){}
+    private static final int ROW=16;
 
     Crafting(Codex book,Prefs prefs){
         this.book=book;this.prefs=prefs;
@@ -48,8 +53,9 @@ final class Crafting {
         titles.clear();required.clear();fee=0;lastTick=-1;
         for(var entry:batches.entrySet()){
             int qty=entry.getValue();
-            titles.add("×"+qty+"  "+entry.getKey());
-            for(var row:book.entries.get(entry.getKey()).rows()){
+            var recipe=book.entries.get(entry.getKey());
+            titles.add(new Title(recipe,"×"+qty+"  "+recipe.name()));
+            for(var row:recipe.rows()){
                 if(row.amount()<=0)continue;
                 int amount=row.amount()*qty;
                 if(row.label().equals("Gems"))fee+=amount;
@@ -83,29 +89,46 @@ final class Crafting {
         var lines=new ArrayList<Line>();
         required.forEach((name,n)->{
             int count=have.getOrDefault(name,0);
-            lines.add(new Line(name,count+" / "+n,count>=n));
+            lines.add(new Line(book.entries.get(name),count+" / "+n,count>=n));
         });
         // Keep shortages together, preserving pin order inside either group.
         lines.sort(Comparator.comparing(Line::ready));
         materials=lines;
+        // Measure the entire list together so the card stays still as pages rotate.
+        preferredWidth=177;
+        for(var row:lines)
+            preferredWidth=Math.max(preferredWidth,36+mc.font.width(row.item.name())+mc.font.width(row.counts));
+        for(var title:titles)
+            preferredWidth=Math.max(preferredWidth,36+mc.font.width(title.label)+mc.font.width("100%"));
     }
     // The server draws its Exiles badge over the first 40 GUI pixels at the right.
     static int defaultTop(int screenHeight,int panelHeight,boolean stats){
         return stats&&screenHeight>=200+panelHeight+48?200:46;
+    }
+    Title current(long seconds){
+        if(titles.isEmpty())return new Title(book.entries.get("Lynx Claws"),"Crafting preview");
+        return titles.get((int)(seconds/4%titles.size()));
+    }
+    private static void gem(GuiGraphicsExtractor g,int x,int y){
+        for(int i=0;i<5;i++){
+            g.fill(x+4-i,y+i,x+5+i,y+i+1,0xfff599fa);
+            g.fill(x+4-i,y+8-i,x+5+i,y+9-i,0xffbb64df);
+        }
+        g.fill(x+3,y+2,x+5,y+4,TEXT);
     }
     void draw(GuiGraphicsExtractor g,Wayfinder wf,boolean preview){
         if(!preview&&titles.isEmpty())return;
         var mc=Minecraft.getInstance();
         boolean demo=titles.isEmpty();
         if(!demo)sample(mc,wf.age);
-        var lines=demo?List.of(new Line("Ingredients","2 / 4",false)):materials;
+        var lines=demo?List.of(new Line(book.entries.get("Feral Claw"),"2 / 4",false)):materials;
         int done=demo?50:percent;
-        int w=g.guiWidth(),h=g.guiHeight(),width=Math.min(w-8,177);
-        int overhead=36+(fee>0?13:0);
-        int rows=Math.min(lines.size(),Math.max(1,(Math.min(h/2,101)-overhead)/12));
+        int w=g.guiWidth(),h=g.guiHeight(),width=panelWidth(w,demo?177:preferredWidth);
+        int overhead=40+(fee>0?14:0);
+        int rows=Math.min(lines.size(),Math.max(1,(Math.min(h/2,120)-overhead)/ROW));
         int pages=Math.max(1,(lines.size()+rows-1)/Math.max(1,rows));
         int page=(int)(wf.second/6%pages);
-        int height=overhead+rows*12;
+        int height=overhead+rows*ROW;
         var box=wf.layout.craft;
         int inset=wf.dest!=null&&wf.prefs.on("mini")?Math.min(98,Math.min(w/4,h/3))+7:0;
         boolean stats=wf.prefs.on("statsEnabled")&&(preview||wf.prefs.on("statsHud"));
@@ -117,24 +140,29 @@ final class Crafting {
         int ink=done==100?MINT:GOLD;
         g.fill(x,y,x+width,y+height,wf.layout.back(BG));
         g.fill(x,y,x+2,y+height,ink);
-        String heading=demo?"Crafting":titles.size()==1?titles.getFirst():"Crafting  /  "+titles.size()+" pins";
-        String result=done==100?"Collected":done+"%";
-        g.text(f,f.plainSubstrByWidth(heading,width-f.width(result)-17),x+7,y+5,ink);
-        g.text(f,result,end-f.width(result),y+5,ink);
-        g.fill(x+7,y+17,end,y+20,RAISED);
-        g.fill(x+7,y+17,x+7+(width-13)*done/100,y+20,ink);
-        String sub=titles.size()>1?titles.get((int)(wf.second/4%titles.size())):"Materials";
+        var title=current(wf.second);
+        CodexView.sheetIcon(g,title.item,x+5,y+2,16);
+        String result=done==100&&f.width(title.label)+f.width("Collected")+36<=width?"Collected":done+"%";
+        g.text(f,f.plainSubstrByWidth(title.label,width-f.width(result)-33),x+24,y+6,ink);
+        g.text(f,result,end-f.width(result),y+6,ink);
+        g.fill(x+7,y+20,end,y+23,RAISED);
+        g.fill(x+7,y+20,x+7+(width-13)*done/100,y+23,ink);
+        String sub=titles.size()>1?"Materials  /  "+titles.size()+" pins":"Materials";
         String index=pages>1?(page+1)+"/"+pages:"";
-        g.text(f,f.plainSubstrByWidth(sub,width-f.width(index)-17),x+7,y+23,FAINT);
-        g.text(f,index,end-f.width(index),y+23,FAINT);
-        int at=y+35;
+        g.text(f,f.plainSubstrByWidth(sub,width-f.width(index)-17),x+7,y+27,FAINT);
+        g.text(f,index,end-f.width(index),y+27,FAINT);
+        int at=y+42;
         for(int i=page*rows;i<Math.min(lines.size(),(page+1)*rows);i++){
             var row=lines.get(i);
             int right=end-f.width(row.counts);
-            g.text(f,f.plainSubstrByWidth(row.name,right-x-11),x+7,at,row.ready?MINT:TEXT);
+            CodexView.sheetIcon(g,row.item,x+6,at-3,14);
+            g.text(f,f.plainSubstrByWidth(row.item.name(),right-x-27),x+24,at,row.ready?MINT:TEXT);
             g.text(f,row.counts,right,at,row.ready?MINT:GOLD);
-            at+=12;
+            at+=ROW;
         }
-        if(fee>0)g.text(f,"Fee  "+Book.fmt(fee)+" gems",x+7,at,GOLD);
+        if(fee>0){
+            gem(g,x+8,at);
+            g.text(f,"Fee  "+Book.fmt(fee)+" gems",x+24,at,GOLD);
+        }
     }
 }

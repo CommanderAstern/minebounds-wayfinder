@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.4
+WAYFINDER FOR MINEBOUNDS   /   1.8.5
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.4.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.5.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.4
+TOOLS IN 1.8.5
 
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
@@ -42,7 +42,7 @@ finish. The Codex inventory and its popups keep their standard positions.
 CODEX
 Open a recipe, choose a batch count and select Pin recipe. Under Items >
 Pinned, change the count or unpin. Your HUD combines shared materials and
-counts the stacks in your inventory. Fees appear separately. Pinning does
+shows recipe and ingredient icons with the stack counts in your inventory. Fees appear separately. Pinning does
 not craft or spend anything. Pins persist until you remove them.
 Full tooltips preview item descriptions. Select an item and click Info >
 to see its effects, stats, requirements and available prices. Scroll or
