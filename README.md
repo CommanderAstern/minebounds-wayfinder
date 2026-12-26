@@ -33,9 +33,9 @@ Open **M → Settings → Map & HUD → Low power**. This optional setting halve
 
 Both modes release zoom textures after the map has been idle for three seconds. Reopening a zoomed map can briefly show the overview while the detail returns.
 
-## Obsidian in 1.9.0
+## Obsidian
 
-Choose **M → Settings → Map & HUD → Obsidian**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
+Obsidian is the default when you have no saved style. Change it under **M → Settings → Map & HUD**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
 
 - **Explore.** Click the map search box or a category to open the location list. Close it with the minus button. Right-click a result or the terrain to preview a route. The bottom panel shows the destination, distance and **Navigate**. Select **Blocks** for mine contents. Routes start at your position. Select **Set origin** in the mine list for a different starting point, then click the **From** label to clear it.
 - **Plan.** Review slot costs under **Enchants → Mutations**. The checkboxes change your local plan. Review asking prices and their history under **Auction House → Prices**.

@@ -95,7 +95,7 @@ final class CodexTest {
         try{
             var p=new Prefs(path);
             Theme.load(p);
-            check(Theme.palette==Theme.CLASSIC&&Theme.palette.accent==0xff71f1c5,"original style by default");
+            check(Theme.palette==Theme.OBSIDIAN&&Theme.palette.accent==0xffe4b5ff,"Obsidian by default");
             p.set("hudOpacity",37);
             p.set("craftBatches","1:Charred Ballista");
             Theme.AMETHYST.select(p);
@@ -138,8 +138,11 @@ final class CodexTest {
             }
             p.set("theme","unknown");
             Theme.load(p);
-            check(Theme.palette==Theme.CLASSIC,"unknown style fallback");
+            check(Theme.palette==Theme.OBSIDIAN,"unknown style fallback");
             Theme.CLASSIC.select(p);
+            Theme.palette=Theme.OBSIDIAN;
+            Theme.load(new Prefs(path));
+            check(Theme.palette==Theme.CLASSIC,"explicit Classic survives default change");
             p.set("hudOpacity",null);
             p.set("craftBatches",null);
             check(Codex.enabled(p)&&Codex.initialTab(p,2)==2&&Codex.background(p)==0x99091420,"inventory defaults");

@@ -9,7 +9,7 @@ enum Theme {
     OBSIDIAN("Obsidian",0x13111e,0x211e2d,0x302b40,0x423650,0x482458,
         0x9020d4,0xb231f3,0xe4b5ff,0xffd05a,0xfffaff,0xc4bdd6);
 
-    static Theme palette=CLASSIC;
+    static Theme palette=OBSIDIAN;
     final String label;
     final int bg,panel,raised,hover,selected,primary,primaryHover,accent,gold,text,muted;
     Theme(String label,int bg,int panel,int raised,int hover,int selected,int primary,
@@ -32,7 +32,7 @@ enum Theme {
     int roughRoute(){return color(0xffeda5ff,0xffff98d4);}
     static void load(Prefs prefs){
         String saved=prefs.values.getProperty("theme");
-        palette=CLASSIC;
+        palette=OBSIDIAN;
         for(var style:values())if(style.name().equals(saved))palette=style;
     }
     void select(Prefs prefs){
