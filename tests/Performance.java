@@ -38,6 +38,31 @@ final class Performance {
             }
             return hash;
         });
+        var wf=new Wayfinder();
+        try{
+            long[] reads={0};
+            Walk.World flat=(x,y,z)->{
+                reads[0]++;
+                return y<1?Walk.Cell.FLOOR:Walk.Cell.AIR;
+            };
+            var origin=new Atlas.Point(.5,1,.5);
+            var goal=new Atlas.Point(21.5,1,21.5);
+            wf.origin=origin;wf.localAge=-200;
+            wf.dest=new Atlas.Place("test","pin","Goal",goal,"","",List.of(),List.of(),List.of(),List.of());
+            for(int i=0;i<100&&!wf.localComplete;i++){wf.age++;wf.guide(origin,flat,true);}
+            Verify.check(wf.localComplete,"benchmark setup");
+            measure("6000 guidance ticks",()->{
+                reads[0]=0;
+                long hash=1;
+                for(int i=0;i<6000;i++){
+                    var p=i%4==0?new Atlas.Point(.6,1,.5):origin;
+                    wf.age++;wf.guide(p,flat,true);
+                    hash=31*hash+wf.localLine.hashCode();
+                }
+                return hash;
+            });
+            System.out.println("Guidance collision reads per tick "+reads[0]/6000);
+        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
         measure("30000 counters",()->{
             long hash=1;
             for(int i=0;i<30000;i++)hash=31*hash+Book.fmt(i*30303L).hashCode();

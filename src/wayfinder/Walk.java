@@ -11,9 +11,33 @@ final class Walk {
         double inset(){return this==HALF?.5:this==COVER?.9375:0;}
     }
     interface World { Cell at(int x,int y,int z); }
+    // Checking both shoulders, drawing heights and giving hints often touch
+    // the same blocks. Never carry these live observations into the next tick.
+    static final class LiveCells implements World {
+        private static final int SIZE=256;
+        private final Cell[] values=new Cell[SIZE];
+        private final int[] xs=new int[SIZE],ys=new int[SIZE],zs=new int[SIZE];
+        private World source;
+        World begin(World world){
+            source=world;
+            Arrays.fill(values,null);
+            return this;
+        }
+        public Cell at(int x,int y,int z){
+            int i=(x+31*y+73*z)&(SIZE-1);
+            if(values[i]!=null&&xs[i]==x&&ys[i]==y&&zs[i]==z)return values[i];
+            xs[i]=x;ys[i]=y;zs[i]=z;
+            return values[i]=source.at(x,y,z);
+        }
+    }
     record Pos(int x,int y,int z){
         static Pos of(Point p){return new Pos((int)Math.floor(p.x()),(int)Math.floor(p.y()+0.01),(int)Math.floor(p.z()));}
-        Point surface(World w){return new Point(x+.5,y-w.at(x,y-1,z).inset(),z+.5);}
+        Point surface(World w){return surface(w,null);}
+        Point surface(World w,Point previous){
+            double height=y-w.at(x,y-1,z).inset();
+            if(previous!=null&&previous.x()==x+.5&&previous.z()==z+.5&&previous.y()==height)return previous;
+            return new Point(x+.5,height,z+.5);
+        }
         Point center(){return new Point(x+.5,y,z+.5);}
     }
     record Node(Pos p,int g,double f,Node parent){}
@@ -113,14 +137,17 @@ final class Walk {
         return new Pos(p.x,y,p.z);
     }
     static Pos step(World w,Pos p,int dx,int dz){
-        if(Math.abs(dx)>1||Math.abs(dz)>1||dx==0&&dz==0)return null;
-        boolean diagonal=dx!=0&&dz!=0;
-        if(diagonal){
-            Pos a=step(w,p,dx,0),b=step(w,p,0,dz);
-            if(a==null||b==null||a.y!=p.y||b.y!=p.y||ladder(w,a)||ladder(w,b))return null;
-        }
-        int dy=landing(w,p,dx,dz);
+        int dy=stepHeight(w,p,dx,dz);
         return dy==NO_STEP?null:new Pos(p.x+dx,p.y+dy,p.z+dz);
+    }
+    private static boolean shoulder(World w,Pos p,int dx,int dz){
+        return landing(w,p,dx,dz)==0&&w.at(p.x+dx,p.y,p.z+dz)!=Cell.LADDER
+            &&w.at(p.x+dx,p.y-1,p.z+dz)!=Cell.LADDER;
+    }
+    private static int stepHeight(World w,Pos p,int dx,int dz){
+        if(Math.abs(dx)>1||Math.abs(dz)>1||dx==0&&dz==0)return NO_STEP;
+        if(dx!=0&&dz!=0&&(!shoulder(w,p,dx,0)||!shoulder(w,p,0,dz)))return NO_STEP;
+        return landing(w,p,dx,dz);
     }
     // A legal step changes height by -1, 0 or 1. Callers check shoulders
     // separately so the search can reuse its four cardinal results.
@@ -166,7 +193,8 @@ final class Walk {
         int dx=b.x-a.x,dz=b.z-a.z;
         if(dx==0&&dz==0)return b.equals(climb(w,a,b.y-a.y));
         if((Math.abs(dx)==2&&dz==0)||(Math.abs(dz)==2&&dx==0))return b.equals(jump(w,a,dx/2,dz/2));
-        return b.equals(step(w,a,dx,dz));
+        int dy=stepHeight(w,a,dx,dz);
+        return dy!=NO_STEP&&a.y+dy==b.y;
     }
     // A player can sidestep farther than a single edge between search slices.
     // Try a short connector before dropping the rest of a valid route. Keep

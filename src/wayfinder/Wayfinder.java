@@ -283,7 +283,8 @@ public final class Wayfinder implements ClientModInitializer {
     Place dest;
     List<Point> global=List.of();
     List<Pos> path=List.of();
-    List<Point> localLine=List.of();
+    private final Walk.LiveCells liveCells=new Walk.LiveCells();
+    final List<Point> localLine=new ArrayList<>();
     final TimerStrip timerStrip=new TimerStrip();
     List<Prefs.Reading> clocks=List.of();
     String status="",notice="";
@@ -317,7 +318,7 @@ public final class Wayfinder implements ClientModInitializer {
     void eye(Place p){MapIndex.eye(prefs,p);checkTarget();}
     void stop(){
         queued=null;advised=false;roughRoute=false;arrivedSkull=null;generation++;if(task!=null)task.cancel(true);
-        localComplete=false;cue="";task=null;global=List.of();path=List.of();localLine=List.of();dest=null;search=null;cursor=0;status="";
+        localComplete=false;cue="";task=null;global=List.of();path=List.of();localLine.clear();dest=null;search=null;cursor=0;status="";
     }
     void start(Place p){
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
@@ -508,8 +509,8 @@ public final class Wayfinder implements ClientModInitializer {
         guide(p,this::cell,mc.player.onGround()||mc.player.onClimbable()||mc.player.isInWater());
     }
     // The same tick logic runs against loaded blocks and offline test worlds.
-    void guide(Point p,World blocks,boolean supported){
-        localLine=List.of();
+    void guide(Point p,World worldBlocks,boolean supported){
+        World blocks=liveCells.begin(worldBlocks);
         Pos at=Walk.standing(blocks,p);
         boolean steady=supported||Walk.ladder(blocks,at);
         if(steady&&!path.isEmpty()){
@@ -574,16 +575,18 @@ public final class Wayfinder implements ClientModInitializer {
             else if(path.size()<2)cue=search==null?"No clear path • bearing only":"Finding a passage…";
             else if(global.isEmpty())cue="Partial trail • checking ahead";
         }
-        if(path.size()>1){
-            var line=new ArrayList<Point>(path.size());
-            line.add(new Point(p.x(),p.y(),p.z()));
-            for(int j=1;j<path.size();j++){
-                var next=path.get(j);
-                if(!steady&&j<=12&&!Walk.valid(blocks,path.get(j-1),next))break;
-                line.add(next.surface(blocks));
-            }
-            localLine=line;
+        // The HUD and map read this list on the client thread. Recheck floor
+        // heights each tick, reusing the immutable points that still match.
+        if(path.size()<2){localLine.clear();return;}
+        if(localLine.isEmpty())localLine.add(p);else localLine.set(0,p);
+        int j=1;
+        for(;j<path.size();j++){
+            var next=path.get(j);
+            if(!steady&&j<=12&&!Walk.valid(blocks,path.get(j-1),next))break;
+            if(j<localLine.size())localLine.set(j,next.surface(blocks,localLine.get(j)));
+            else localLine.add(next.surface(blocks));
         }
+        if(j<localLine.size())localLine.subList(j,localLine.size()).clear();
     }
     void render(GuiGraphicsExtractor g){
         var mc=Minecraft.getInstance();

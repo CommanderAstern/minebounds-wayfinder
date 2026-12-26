@@ -17,6 +17,12 @@ class GuidanceTest {
             wf.dest=new Place("fixture","pin","Target",goal,"","",List.of(),List.of(),List.of(),List.of());
             for(int i=0;i<10&&!wf.localComplete;i++){wf.age++;wf.guide(origin,floor,true);}
             check(wf.localComplete&&wf.localLine.size()==23,"complete walking trail");
+            var oldPoint=wf.localLine.get(4);
+            World slab=(x,y,z)->x==3&&y==0&&z==0?Cell.HALF:floor.at(x,y,z);
+            wf.age++;wf.guide(origin,slab,true);
+            check(wf.localLine.get(3).y()==.5&&wf.localLine.get(4)==oldPoint,"refresh changed floor only");
+            wf.age++;wf.guide(origin,floor,true);
+            check(wf.localLine.get(3).y()==1,"refresh restored floor");
             var drift=new Point(5.5,1,2.5);
             wf.age++;wf.guide(drift,floor,true);
             check(wf.localComplete&&wf.localLine.getFirst().equals(drift)&&wf.localLine.getLast().equals(goal),"live sidestep");
@@ -122,6 +128,13 @@ class GuidanceTest {
     static void run()throws Exception{
         searchPages();
         liveTrail();
+        var live=new Walk.LiveCells();
+        int[] lookups={0};
+        live.begin((x,y,z)->{lookups[0]++;return x<0?Cell.AIR:Cell.FLOOR;});
+        check(live.at(-1,0,0)==Cell.AIR&&live.at(-1,0,0)==Cell.AIR&&lookups[0]==1,"deduplicate live samples");
+        check(live.at(255,0,0)==Cell.FLOOR&&live.at(-1,0,0)==Cell.AIR,"live collision keys");
+        live.begin((x,y,z)->Cell.BLOCKED);
+        check(live.at(-1,0,0)==Cell.BLOCKED,"clear samples every tick");
         var s=Stroke.begin(0,0,400,250);
         s.line(-100,125,600,125);
         check(s.n==4&&Math.abs(s.data[0])<.001&&Math.abs(s.data[2]-400)<.001,"long line clips");
@@ -174,6 +187,7 @@ class GuidanceTest {
             World corner=(x,y,z)->x==side&&z==1-side&&y>0?Cell.BLOCKED:flat.at(x,y,z);
             check(Walk.step(corner,pos,1,1)==null,"diagonal wall");
         }
+        check(!Walk.valid(flat,pos,new Pos(1,3,0))&&!Walk.valid(flat,pos,new Pos(3,3,0)),"reject a two-block rise or invalid stride");
         World half=(x,y,z)->y==0?Cell.HALF:Cell.AIR;
         check(Walk.standing(half,new Point(.5,.5,.5)).equals(pos)&&pos.surface(half).y()==.5,"half slabs");
         World carpet=(x,y,z)->y==0?Cell.COVER:Cell.AIR;
