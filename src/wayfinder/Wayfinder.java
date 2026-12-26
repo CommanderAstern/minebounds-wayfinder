@@ -282,6 +282,7 @@ public final class Wayfinder implements ClientModInitializer {
     List<Point> global=List.of();
     List<Pos> path=List.of();
     List<Point> localLine=List.of();
+    final TimerStrip timerStrip=new TimerStrip();
     List<Prefs.Reading> clocks=List.of();
     String status="",notice="";
     int age,planned,cursor,localAge,pending=-1;
@@ -608,43 +609,7 @@ public final class Wayfinder implements ClientModInitializer {
         }
         int y=4;
         boolean warning=second<until&&prefs.on("warnings");
-        if(prefs.on("timers")){
-            int cap=Math.min(prefs.num("rows",2,6),Math.max(1,(h/2-19)/12));
-            if(topEcho)cap=Math.min(cap,EchoMine.timerLimit(h,warning));
-            int n=Math.min(cap,clocks.size());
-            boolean paired=Obsidian.active()&&n==2&&w>=620;
-            if(paired){
-                int total=0;
-                for(int i=0;i<2;i++){
-                    var c=clocks.get(i);
-                    total+=mc.font.width(c.mine().name()+"  "+c.text())+31;
-                }
-                paired=total<=w-228;
-                if(paired){
-                    int l=(w-total)/2;
-                    Obsidian.hud(g,l,y,total,20,layout.back(palette.bg),0);
-                    for(int i=0;i<2;i++){
-                        var c=clocks.get(i);
-                        if(i!=0)g.fill(l,y+4,l+1,y+16,palette.muted);
-                        Obsidian.socket(g,l+7,y+5,true,!c.open());
-                        l+=20;
-                        g.text(mc.font,c.mine().name(),l,y+6,palette.text);
-                        l+=mc.font.width(c.mine().name()+"  ");
-                        g.text(mc.font,c.text(),l,y+6,c.open()?palette.accent:palette.gold);
-                        l+=mc.font.width(c.text())+11;
-                    }
-                    y+=21;
-                }
-            }
-            for(int i=0;!paired&&i<n;i++){
-                var r=clocks.get(i);int color=r.open()?palette.color(0xff72efbf,palette.accent):palette.color(0xffffce88,palette.gold);
-                int room=w/2-10;
-                String line=mc.font.plainSubstrByWidth(r.mine().name()+"  "+r.text(),room);
-                int half=mc.font.width(line)/2+4;
-                Obsidian.hud(g,w/2-half,y,2*half,12,layout.back(palette.color(0xdb0b1721,palette.bg)),0);
-                g.centeredText(mc.font,line,w/2,y+2,color);y+=13;
-            }
-        }
+        if(prefs.on("timers"))y=timerStrip.draw(g,mc.font,this,topEcho,warning);
         if(warning){
             int half=mc.font.width(notice)/2+5;
             Obsidian.hud(g,w/2-half,y,half*2,14,layout.back(palette.selected),0);

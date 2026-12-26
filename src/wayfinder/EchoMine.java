@@ -100,10 +100,6 @@ final class EchoMine {
         if(previewUntil!=0&&time<previewUntil||mode==2||mode==1&&cave(p))return position(prefs);
         return 0;
     }
-    static int timerLimit(int height,boolean warning){
-        // Leave the crosshair clear even at the minimum Minecraft GUI height.
-        return Math.max(0,(height/2-12-HEIGHT-3-4-(warning?15:0))/13);
-    }
     static int panelY(int position,int height,int afterTimers){
         if(position==TOP)return afterTimers==4?4:afterTimers+3;
         return Math.max(height/2+12,height-OFFSET[position-1]);

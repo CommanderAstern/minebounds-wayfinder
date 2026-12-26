@@ -525,8 +525,12 @@ final class Menu extends Screen {
         g.text(font,s,a+(wide-font.width(s))/2,b+(high-8)/2,fg,false);
     }
     void switcher(GuiGraphicsExtractor g,int a,int b,int width,int height,String title,String key){
-        boolean on=prefs.on(key);
-        var hit=new Hit(a,b,width,height,()->{prefs.toggle(key);wf.refresh(System.currentTimeMillis()/1000);if(!prefs.on(key))wf.until=0;});
+        switcher(g,a,b,width,height,title,prefs.on(key),()->{
+            prefs.toggle(key);wf.refresh(System.currentTimeMillis()/1000);if(!prefs.on(key))wf.until=0;
+        });
+    }
+    void switcher(GuiGraphicsExtractor g,int a,int b,int width,int height,String title,boolean on,Runnable toggle){
+        var hit=new Hit(a,b,width,height,toggle);
         buttons.add(hit);
         Obsidian.button(g,a,b,width,height,palette.panel,hit.at(g.mouseX(),g.mouseY()));
         int mid=b+height/2;
@@ -697,10 +701,28 @@ final class Menu extends Screen {
         }else button(g,l+aux,t,wide-aux,17,"Navigate",palette.primary,palette.onPrimary(),this::beginRoute);
     }
     void alerts(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=Math.min(34,(bottom-body-16)/7);
-        switcher(g,a,body,half,r-1,"Top timers","timers");
-        switcher(g,a+half+2,body,half,r-1,"Opening alerts","warnings");
-        int b=body+r;
+        int a=x+5,half=(w-12)/2,r=Math.min(36,(bottom-body-16)/8);
+        int right=a+half+2;
+        boolean all=prefs.allTimers();
+        int cap=prefs.num("rows",2,6),lead=prefs.num("minutes",5,30);
+        int part=Math.min(125,half*2/5);
+        switcher(g,a,body,half,r-2,"Top timers","timers");
+        switcher(g,right,body,half-part-2,r-2,half-part>=128?"Opening alerts":"Alerts","warnings");
+        button(g,right+half-part,body,part,r-2,(part>85?"Warn ":"")+lead+"m early",palette.raised,palette.gold,
+            ()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
+        switcher(g,a,body+r,half,r-2,half>=166?"Show all enabled timers":"Show all",all,()->prefs.set("timerAll",!all));
+        int label=half>210?70:0;
+        if(label>0)text(g,"HUD limit",right+6,body+r+(r-10)/2,palette.muted,label-8);
+        for(int i=1;i<=6;i++){
+            int k=i,l=right+label+(half-label)*(i-1)/6,end=right+label+(half-label)*i/6;
+            boolean active=!all&&cap==i;
+            button(g,l,body+r,end-l-1,r-2,""+i,active?palette.primary:palette.panel,active?palette.onPrimary():palette.muted,()->{
+                prefs.values.setProperty("timerAll","false");prefs.set("rows",k);
+            });
+            if(g.mouseX()>=l&&g.mouseX()<end&&g.mouseY()>=body+r&&g.mouseY()<body+2*r)
+                tip="Show up to "+i+" on the HUD. Alerts stay enabled for every selected mine.";
+        }
+        int b=body+2*r;
         for(var m:prefs.mines){
             if(b+r>bottom-11)break;
             var reading=prefs.reading(m,System.currentTimeMillis()/1000);
@@ -715,12 +737,20 @@ final class Menu extends Screen {
                 });
                 b+=r;continue;
             }
-            switcher(g,a,b,w-10,r-1,m.name(),m.key());
-            text(g,reading.text(),a+half,b+(r-9)/2,reading.open()?palette.accent:palette.gold,half-82);
-            button(g,x+w-87,b+1,49,r-3,"Go",palette.selected,palette.accent,()->{wf.command("mine",m.name());onClose();});
+            boolean art=r>=20&&half>=142;
+            int go=Math.min(60,Math.max(32,half/4));
+            switcher(g,a,b,w-10-go-3,r-2,"",m.key());
+            int mid=b+(r-2)/2;
+            if(art)g.item(TimerStrip.icon(m.name()),a+6,mid-8);
+            int start=art?26:6;
+            text(g,m.name(),a+start,mid-4,prefs.on(m.key())?palette.text:palette.muted,half-start-4);
+            text(g,reading.text(),a+half,mid-4,reading.open()?palette.accent:palette.gold,half-go-34);
+            button(g,x+w-5-go,b,go,r-2,"Go",palette.selected,palette.accent,()->{wf.command("mine",m.name());onClose();});
             b+=r;
         }
-        text(g,sync?(palette==Theme.CLASSIC?"Mint":"Lavender")+" = adjusted   /   Reset to wiki":"Estimates   /   Open counts down to close",a+2,bottom-10,palette.muted,w-78);
+        int enabled=wf.clocks.size();
+        String shown=prefs.on("timers")?Math.min(enabled,prefs.timerCount())+" of "+enabled+" enabled on HUD":"Timer HUD off";
+        text(g,sync?(palette==Theme.CLASSIC?"Mint":"Lavender")+" = adjusted   /   Reset to wiki":shown+"   /   Estimates   /   Open counts down to close",a+2,bottom-10,palette.muted,w-78);
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",palette.selected,palette.accent,()->sync=!sync);
     }
     int auctionRow(){return Math.min(35,(bottom-body-15)/9);}
@@ -906,7 +936,7 @@ final class Menu extends Screen {
         }
     }
     void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/(settingsPage==0?9:7));
+        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/(settingsPage==0?8:7));
         profitBox.setVisible(settingsPage==1);
         String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex","Stats"};
         for(int i=0;i<pages.length;i++){
@@ -960,18 +990,16 @@ final class Menu extends Screen {
             return;
         }
         // The home page uses the same row pitch for its tabs and style choices.
-        String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Top timers","Hide on use","Mutation overlay","Auto next skull"};
-        String[] keys={"markers","mini","learn","coverage","motion","nearby","timers","click","mutationHud","advance"};
-        for(int i=0;i<10;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
-        int lead=prefs.num("minutes",5,30),cap=prefs.num("rows",2,6);
-        button(g,a,body+r*6,half,r-2,"Warn "+lead+" min early",palette.selected,palette.accent,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
-        button(g,a+half+2,body+r*6,half,r-2,"Timer rows  "+cap,palette.selected,palette.accent,()->prefs.set("rows",cap%6+1));
-        button(g,a,body+r*7,half,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
-        button(g,a+half+2,body+r*7,half,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Hide on use","Auto next skull","Mutation overlay"};
+        String[] keys={"markers","mini","learn","coverage","motion","nearby","click","advance","mutationHud"};
+        for(int i=0;i<keys.length;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
+        button(g,a+half+2,body+5*r,half,r-2,"Timers & alerts >",palette.raised,palette.accent,()->tab(4));
+        button(g,a,body+r*6,half,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
+        button(g,a+half+2,body+r*6,half,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
         int third=(w-8)/3;
-        themeChoice(g,a,body+8*r,third-2,r-2,Theme.CLASSIC);
-        themeChoice(g,a+third,body+8*r,third-2,r-2,Theme.AMETHYST);
-        themeChoice(g,a+2*third,body+8*r,third-2,r-2,Theme.OBSIDIAN);
+        themeChoice(g,a,body+7*r,third-2,r-2,Theme.CLASSIC);
+        themeChoice(g,a+third,body+7*r,third-2,r-2,Theme.AMETHYST);
+        themeChoice(g,a+2*third,body+7*r,third-2,r-2,Theme.OBSIDIAN);
         String note=prefs.issue+wf.survey.error+journal().issue;
         text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?palette.muted:palette.gold,w-14);
     }

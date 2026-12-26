@@ -97,6 +97,10 @@ final class Prefs {
         }catch(NumberFormatException ignored){}
         return m.read(now);
     }
+    boolean allTimers(){
+        return values.containsKey("timerAll")?on("timerAll"):!values.containsKey("rows");
+    }
+    int timerCount(){return allTimers()?mines.size():num("rows",2,6);}
     List<Reading> clocks(long now){
         return mines.stream().filter(m->on(m.key())).map(m->reading(m,now))
             .sorted(Comparator.comparing(Reading::open).reversed().thenComparingInt(Reading::seconds)).toList();

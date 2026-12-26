@@ -102,9 +102,15 @@ class Verify {
         check(fresh.reading(clock,observed).open()&&fresh.custom(clock),"in-game sync");
         fresh.restore(clock);check(!new Prefs(folder).reading(clock,observed).open(),"reset schedule");
         cfg.restore(clock);
+        check(cfg.allTimers()&&cfg.timerCount()==6,"default all mine timers");
         cfg.toggle(cfg.mines.getFirst().key());cfg.toggle("done.W25");cfg.set("rows",4);
         Prefs reload=new Prefs(folder);
         check(reload.clocks(0).size()==5&&reload.on("done.W25")&&reload.num("rows",2,6)==4,"persistence");
+        check(!reload.allTimers()&&reload.timerCount()==4,"preserve legacy display limit");
+        reload.set("timerAll",true);
+        check(new Prefs(folder).allTimers()&&reload.timerCount()==6&&reload.clocks(0).size()==5,"all respects disabled mines");
+        reload.set("timerAll",false);
+        check(reload.timerCount()==4,"restore saved display limit");
         check(reload.on("nearby")&&!reload.on("done.W12"),"new player");
         check(a.all.size()==379,"catalogue");
         for(int i=1;i<=30;i++)check(a.all.containsKey("W"+i),"skull");

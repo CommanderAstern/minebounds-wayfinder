@@ -160,7 +160,7 @@ Open `/ah` to record visible listings. Use **Market** or `/wf ah` to view unit p
 
 ## Timers and Echo Mine
 
-Open **Timers** or `/wf alerts` to select mine alerts and lead times. If a clock drifts, choose **Sync → Opened now** when you see the mine open.
+Open **Timers** or `/wf alerts` and select **Show all enabled timers** to see every selected mine in a centered strip. New profiles start with all enabled timers visible. Existing limits are preserved. Choose a number from **1–6** to limit the HUD while keeping alerts for all selected mines. Open mines come first, followed by the next openings. Narrow screens use shorter names and wrap when needed. If a clock drifts, choose **Sync → Opened now** when you see the mine open.
 
 ![Mine countdowns and individual notification controls](docs/images/timers.png)
 

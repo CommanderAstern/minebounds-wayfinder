@@ -9,11 +9,27 @@ final class EchoMineTest {
         check(EchoMine.panelY(EchoMine.TOP,480,4)==4,"no gap when timers are off");
         check(EchoMine.panelY(EchoMine.TOP,480,30)==33,"two timers");
         check(EchoMine.panelY(EchoMine.TOP,480,45)==48,"two timers and warning");
-        for(int h:new int[]{240,270,360,480,720})for(boolean warning:new boolean[]{false,true}){
-            int rows=Math.min(6,EchoMine.timerLimit(h,warning));
-            int end=4+rows*13+(warning?15:0);
-            int y=EchoMine.panelY(EchoMine.TOP,h,end);
-            check(y>end&&y+EchoMine.HEIGHT<=h/2-12,"clear timers and crosshair");
+        var clocks=java.util.stream.Stream.of("Depths of Despair","Lair of Anubis","Warden's Sanctum",
+            "Lakeside Grotto","Oceanic Cavern","Magma Chamber")
+            .map(name->new Prefs.Mine(name,0,18000,1800).read(45)).toList();
+        check(TimerStrip.time(clocks.getFirst(),true).equals("Open 29m 15s"),"open time");
+        check(TimerStrip.time(new Prefs.Mine("Grotto",0,18000,0).read(0),true).equals("Started"),"start-only clock");
+        check(TimerStrip.time(clocks.getFirst().mine().read(3599),false).equals("In 4h 00m"),"opening time");
+        for(int w:new int[]{320,386,480,640,854,1280,1920})for(int h:new int[]{240,270,360,480,720})
+        for(boolean warning:new boolean[]{false,true})for(boolean mini:new boolean[]{false,true})
+        for(boolean echo:new boolean[]{false,true})for(int n=0;n<=6;n++){
+            int room=TimerStrip.room(w,h,mini);
+            var plan=TimerStrip.plan(clocks,n,room,h,echo,warning,s->s.length()*6);
+            int count=0;
+            for(int row=0;row<plan.lines();row++){
+                check(plan.count(row)*plan.width()<=room,"fit timer strip");
+                count+=plan.count(row);
+            }
+            check(count==n,"no dropped timers");
+            if(w>=1280&&n>0)check(plan.lines()==1,"single row on desktop");
+            int end=plan.after()+(warning?15:0);
+            if(echo)end=EchoMine.panelY(EchoMine.TOP,h,end)+EchoMine.HEIGHT;
+            check(end<=h/2-12,"timers and Echo clear crosshair");
         }
         check(EchoMine.panelY(1,480,45)==381,"existing Turbo preset");
         long t=1_000_000;

@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.0
+WAYFINDER FOR MINEBOUNDS   /   1.9.1
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.0.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.1.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.0
+TOOLS IN 1.9.1
 
 STYLE
 Open M > Settings > Map & HUD. Choose Classic (default), Amethyst or Obsidian.
@@ -313,11 +313,14 @@ climb and jump manually.
 
 ALERTS
 
-Open Timers to toggle the top clocks, advance banners and each of six
-mine schedules. Go starts a route. Settings lets you choose 1 to 6
-visible rows and 1, 5, 10, 15 or 30 minutes of advance notice. The HUD
-prioritizes open mines, then upcoming openings. Small screens cap the
-number of visible rows. The default is two clocks and five minutes.
+Open Timers to choose mines, the HUD display and opening alerts.
+Show all enabled timers displays the selected clocks in one centered
+strip when space permits. Narrow windows shorten names before wrapping.
+New profiles show all. An existing HUD limit is preserved. Choose 1 to 6
+to limit the display without changing which mines trigger alerts. Open
+mines come first, then upcoming openings. Choose 1, 5, 10, 15 or 30
+minutes of advance notice. The default lead time is five minutes.
+Go starts a route.
 
 Schedules are estimates. In counts down to opening. Open counts
 down to closing. The five timed mines have estimated 30-minute windows.
