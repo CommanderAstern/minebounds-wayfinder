@@ -340,11 +340,9 @@ minutes of advance notice. The default lead time is five minutes.
 Go starts a route.
 
 Schedules are estimates. In counts down to opening. Open counts
-down to closing. The five timed mines have estimated 30-minute windows.
-Lakeside Grotto shows Started for one minute because no closing time is
-given. These estimates use the Cookout Wiki schedule saved 22 Dec 2026
-and its five-hour recurrence. The latest wiki data file did not include
-the full starting times. No server event feed is connected.
+down to closing. All six Elder Mines have 30-minute opening windows,
+including Lakeside Grotto. The opening estimates use the Cookout Wiki
+schedule saved 22 Dec 2026. No server event feed is connected.
 If a schedule shifts, select Timers > Sync > Opened now when you see
 the mine open. This saves the observed opening locally. Reset restores
 the original estimate for that mine. Choose Done to return to timers.

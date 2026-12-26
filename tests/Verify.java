@@ -118,6 +118,16 @@ class Verify {
             check(m.read(end-1).open()&&!m.read(end).open(),"closing");
             check(a.lookup("mine",m.name(),spawn).size()==1,"mine "+m.name());
         }
+        String oldGrotto="Lakeside Grotto\t2026-12-21T20:00:00+00:00\t18000\t0";
+        var grotto=cfg.mines.stream().filter(m->m.name().equals("Lakeside Grotto")).findFirst().orElseThrow();
+        check(grotto.duration()==1800&&grotto.cycle()==18000,"Grotto has a 30-minute open window");
+        check(Prefs.parse(List.of(oldGrotto)).getFirst().equals(grotto),"upgrade copied Grotto schedule");
+        check(Prefs.parse(List.of(oldGrotto.replace("20:00","21:00"))).getFirst().duration()==0,"honor custom schedule");
+        long opening=grotto.epoch()+23L*grotto.cycle();
+        check(TimerStrip.time(grotto.read(opening)).full().equals("Open 30m 00s"),"Grotto opening");
+        check(TimerStrip.time(grotto.read(opening+1020)).compact().equals("Open 13m 00s"),"Grotto past first minute");
+        check(grotto.read(opening+1799).seconds()==1&&grotto.read(opening+1799).open(),"last open second");
+        check(!grotto.read(opening+1800).open()&&grotto.read(opening+1800).seconds()==16200,"Grotto closes on time");
         var clock=cfg.mines.getFirst();
         long observed=clock.epoch()+9000;
         cfg.align(clock,observed);
