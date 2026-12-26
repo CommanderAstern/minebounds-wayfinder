@@ -143,7 +143,7 @@ final class AtlasMarketTest {
             var skulls=index.search(1,"",here);
             var mines=index.search(2,"",here);
             var places=index.search(3,"",here);
-            check(skulls.size()==30&&mines.size()==38&&places.size()+68==all.size(),"combined map");
+            check(skulls.size()==30&&mines.size()==45&&places.size()+75==all.size(),"combined map");
             check(places.stream().filter(Routes::mob).map(m->m.id().split("/")[1]).distinct().count()==231,"camp locations");
             check(index.search(0,"A",here).getFirst().type().equals("Mine A"),"letter search");
             check(index.search(0,"Crystal Elk",here).stream().anyMatch(Routes::mob),"mob search");

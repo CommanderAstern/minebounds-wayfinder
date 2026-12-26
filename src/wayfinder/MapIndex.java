@@ -19,13 +19,13 @@ final class MapIndex {
     static boolean skull(Place p){return p!=null&&p.layer().equals("skull");}
     static int group(Place p){return skull(p)?SKULLS:Routes.mine(p)?MINES:PLACES;}
     enum Section {
-        MINES("Mines"),SPECIAL("Special mines"),SKULLS("Collectibles"),MOBS("Mobs"),BOSSES("Bosses"),
+        MINES("Mines"),SPECIAL("Special mines"),PVP("Deadlands • PvP"),SKULLS("Collectibles"),MOBS("Mobs"),BOSSES("Bosses"),
         NPC("NPCs"),TRADERS("Traders"),TRAVEL("Flight points"),PORTALS("Portals"),OTHER("Other places");
         final String title;
         Section(String title){this.title=title;}
         static Section of(Place p){
             return switch(p.layer()){
-                case "mines"->MINES;case "special"->SPECIAL;case "skull"->SKULLS;
+                case "mines"->MINES;case "special"->Deadlands.pit(p)?PVP:SPECIAL;case "skull"->SKULLS;
                 case "mob"->MOBS;case "boss"->BOSSES;case "npc"->NPC;case "trader"->TRADERS;
                 case "flight"->TRAVEL;case "portal"->PORTALS;default->OTHER;
             };
@@ -76,6 +76,7 @@ final class MapIndex {
     void add(Place p){
         String label=p.label();
         String terms=label+" "+p.type()+" "+p.role()+" "+String.join(" ",p.blocks())+" "+String.join(" ",p.mobs());
+        if(Deadlands.pit(p))terms+=" "+Deadlands.TERMS;
         if(skull(p))terms+=" Collectibles Skulls Wardenfall Skull "+p.name();
         if(Routes.mob(p))terms+=" Mobs";
         entries.add(new Entry(p,group(p),Atlas.norm(terms),Atlas.norm(p.name()),label));
@@ -92,7 +93,7 @@ final class MapIndex {
         }
         Comparator<Entry> near=Comparator.comparing((Entry e)->!q.isEmpty()&&!e.name.equals(q))
             .thenComparingDouble(e->origin.dist(e.p.p())).thenComparing(e->e.p.name());
-        Comparator<Entry> mine=Comparator.comparing((Entry e)->e.p.layer().equals("special")).thenComparing(Entry::label);
+        Comparator<Entry> mine=Comparator.comparing((Entry e)->Section.of(e.p)).thenComparing(Entry::label);
         if(layer==ALL)matches.sort(Comparator.comparing((Entry e)->Section.of(e.p))
             .thenComparing((a,b)->(a.group==MINES?mine:near).compare(a,b)));
         else matches.sort(layer==MINES?mine:near);

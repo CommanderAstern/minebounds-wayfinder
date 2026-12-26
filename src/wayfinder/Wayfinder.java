@@ -380,6 +380,7 @@ public final class Wayfinder implements ClientModInitializer {
         boolean nearby=origin.dist(p.p())<=Walk.DIRECT;
         status=nearby?"Local":"Planning";
         if(!nearby)plan(origin);
+        if(Deadlands.pit(p))tell("Deadlands • PvP active • Prestige 5 • Check the pit screen for current blocks. "+Deadlands.rotation(System.currentTimeMillis()/1000));
         tell(p.label()+"  "+p.p().coords()+(p.type().equals("Unverified")?"  •  Unverified lead":""));
     }
     void nearest(){
@@ -696,6 +697,7 @@ public final class Wayfinder implements ClientModInitializer {
             int space=Math.min(w-12,255);
             if(prefs.on("mini")&&top<size+10)space=Math.min(space,w-size-16);
             String title=Routes.destination(dest);
+            if(Deadlands.pit(dest))title+="  •  "+Deadlands.rotation(second);
             String distance=(long)Math.ceil(Routes.distance(p,dest.p()))+"m";
             int tw=mc.font.width(distance);
             String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());

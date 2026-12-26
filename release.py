@@ -11,7 +11,7 @@ jar=P('Wayfinder-1.9.5.jar')
 notes=P('README.txt')
 csvfile=P('MineBounds-Skulls.csv')
 # Package only reviewed paths. Never pick up scratch files from a developer checkout.
-classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView Crafting DetailMap DialogText Durability EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
+classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView Crafting Deadlands DetailMap DialogText Durability EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
 tests="""CodexTest AtlasMarketTest EchoMineTest ExtrasTest GuidanceTest JournalTest MarkerTest StatsTest Performance Verify""".split()
 tools="""Bake Glyphs""".split()
 textures={
@@ -72,7 +72,8 @@ with zipfile.ZipFile(jar) as z:
  assert meta['entrypoints']=={'client':['wayfinder.Wayfinder']}
  for item in ['wf-places.tsv','wf-ground.gz','wf-timers.tsv','wayfinder/Wayfinder.class','assets/mb_wayfinder/textures/world.png']:assert item in names
  places={r[0]:r for r in csv.reader(io.StringIO(z.read('wf-places.tsv').decode()),delimiter='\t')}
- assert len(places)==379 and sum(r[1]=='skull' for r in places.values())==30 and all(r[1]!='lead' for r in places.values())
+ assert {key for key in places if key.startswith("pvp:")}=={f"pvp:{n}" for n in range(1,8)}
+ assert len(places)==386 and sum(r[1]=='skull' for r in places.values())==30 and all(r[1]!='lead' for r in places.values())
  assert len(gzip.decompress(z.read('wf-tint.gz')))==1624*1420*3
  rows=list(csv.DictReader(csvfile.open(encoding='utf-8-sig')))
  assert len({r['WikiID'] for r in rows})==len(rows)==30

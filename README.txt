@@ -309,8 +309,18 @@ Skip start if you are already inside the mine or want to go directly.
 
 MINES AND PLACES
 
-Mines has all 26 lettered and 12 special mines. Use a single letter, a
-name or a block name in search. Places includes flight points, bosses,
+Mines has 26 lettered mines, 12 special destinations and 7 Deadlands
+PvP pits. Search for PvP or Cobalt to see all seven. Use /wf mine Pit 3
+to go to a numbered pit. /wf mine Deadlands still points to the gate.
+
+All seven pits allow PvP and require Prestige 5. At each hour and half
+hour, the server assigns three Low Risk pits, three High Risk pits and
+one High Risk pit with Cobalt. Blocks shows each possible list and base
+gem prices. Check the pit screen for the current assignment. Wayfinder
+uses the system clock for the reroll countdown. It cannot predict which
+pit gets Cobalt. In the Codex, click a PvP source to open the pit map.
+
+Use a letter, name or block to search. Places includes flight points, bosses,
 NPCs, portals, safe zones, hostile zones and reported trader stops.
 A trader stop is a possible location, not a live sighting.
 

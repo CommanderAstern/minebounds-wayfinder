@@ -20,7 +20,7 @@ final class Atlas {
         try(var in=new BufferedReader(new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/wf-places.tsv")),StandardCharsets.UTF_8))){
             for(String line;(line=in.readLine())!=null;){
                 String[] v=line.split("\t",-1);
-                Place m=new Place(v[0],v[1],v[2],new Point(Double.parseDouble(v[3]),Double.parseDouble(v[4]),Double.parseDouble(v[5])),v[6],v[7],list(v[8]),list(v[9]),list(v[10]),list(v[11]));
+                Place m=new Place(v[0],v[1],v[2],new Point(Double.parseDouble(v[3]),Double.parseDouble(v[4]),Double.parseDouble(v[5])),v[6],v[7],v[0].startsWith("pvp:")?Deadlands.POSSIBLE:list(v[8]),list(v[9]),list(v[10]),list(v[11]));
                 all.put(m.id,m);
             }
         }catch(IOException e){throw new UncheckedIOException(e);}
@@ -29,7 +29,7 @@ final class Atlas {
     static String norm(String s){return NON_KEY.matcher(s.toLowerCase(Locale.ROOT)).replaceAll("");}
     static int score(Place m,String kind,String q){
         List<String> terms=switch(kind){
-            case "mine" -> m.layer.equals("mines")?List.of(m.name,m.type,m.type.substring(5)):m.layer.equals("special")?List.of(m.name):List.of();
+            case "mine" -> Deadlands.pit(m)?List.of(m.name, "Pit "+m.id.substring(4), "Low Risk PvP Mine", "High Risk PvP Mine Cobalt"):m.layer.equals("mines")?List.of(m.name,m.type,m.type.substring(5)):m.layer.equals("special")?List.of(m.name):List.of();
             case "block" -> m.blocks;
             case "mob" -> m.mobs;
             case "drop" -> m.drops;

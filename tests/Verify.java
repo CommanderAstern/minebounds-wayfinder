@@ -164,7 +164,7 @@ class Verify {
         reload.set("timerAll",false);
         check(reload.timerCount()==4,"restore saved display limit");
         check(reload.on("nearby")&&!reload.on("done.W12"),"new player");
-        check(a.all.size()==379,"catalogue");
+        check(a.all.size()==386,"catalogue");
         for(int i=1;i<=30;i++)check(a.all.containsKey("W"+i),"skull");
         for(char c='A';c<='Z';c++)check(a.lookup("mine",""+c,spawn).getFirst().type().equals("Mine "+c),"mine "+c);
         Point s=new Point(.5,0,.5),t=new Point(6.5,0,.5);
@@ -202,10 +202,33 @@ class Verify {
             }
             check(in.read()==-1,"projection length");
         }
-        System.out.println("2.5D height alignment, orientation, all 379 destinations and flat mode passed.");
+        System.out.println("2.5D height alignment, orientation, all 386 destinations and flat mode passed.");
         Routes routes=new Routes(a);
-        check(routes.mines.size()==38&&routes.camps.size()==272,"catalogue count");
+        check(routes.mines.size()==45&&routes.camps.size()==272,"catalogue count");
         check(routes.camps.stream().map(Place::name).distinct().count()==89,"mob types");
+        var pits=a.lookup("block","Cobalt",spawn);
+        check(pits.size()==7&&pits.stream().allMatch(Deadlands::pit),"all possible Cobalt pits");
+        check(pits.stream().map(Place::p).distinct().count()==7,"distinct PvP sites");
+        var pitIndex=new MapIndex(a,routes);
+        for(var pool:Deadlands.POOLS){
+            var found=pitIndex.search(MapIndex.MINES,pool.title(),spawn);
+            check(found.size()==7&&found.containsAll(pits),"Codex map search "+pool.title());
+            check(Deadlands.POOLS.get(Deadlands.variant(pool.title()))==pool,"matching PvP block list");
+        }
+        check(Deadlands.variant("Cobalt")==2&&Deadlands.variant("emerald ore")==1,"ore search selects variant");
+        check(Deadlands.POSSIBLE.size()==20&&Deadlands.POOLS.get(0).ores().size()==10&&
+            Deadlands.POOLS.get(1).ores().size()==8&&Deadlands.POOLS.get(2).ores().size()==8,"PvP block tables");
+        for(int width:new int[]{162,224,330,460,600,1000})for(int room=56;room<=480;room++){
+            var grid=Deadlands.layout(width,room);
+            int rows=grid.per()/grid.cols();
+            check(rows>0&&(grid.hint()?51:37)+rows*grid.pitch()<=room,"PvP panel bounds");
+            for(var pool:Deadlands.POOLS){
+                int items=pool.ores().size();
+                check(Math.ceilDiv(items,grid.per())*grid.per()>=items,"all PvP blocks reachable");
+            }
+        }
+        check(Deadlands.remaining(1799)==1&&Deadlands.remaining(1800)==1800&&Deadlands.remaining(3600)==1800,"half-hour redraw");
+        check(routes.parse("Deadlands to Pit 7",spawn).to().p().equals(new Point(-1628,61,-382)),"PvP alias from gate");
         var ab=routes.parse("A to B",spawn);
         check(ab.from().type().equals("Mine A")&&ab.to().type().equals("Mine B"),"A to B");
         check(ab.needsStart(spawn)&&!ab.needsStart(ab.from().p()),"start auto advance");
@@ -280,6 +303,7 @@ class Verify {
             counts.merge(p.layer(),1,Integer::sum);
             long now=System.nanoTime();var route=g.route(spawn,p.p());
             ms.add((System.nanoTime()-now)/1000000);
+            if(Deadlands.pit(p))check(!route.isEmpty(),"PvP surface route "+p.name());
             if(route.isEmpty()){
                 var flights=a.flights(spawn,p.p());
                 check(flights.size()>1,"flight fallback "+p.name());

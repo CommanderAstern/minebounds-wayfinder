@@ -209,6 +209,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         stroke.draw(g,mini?1.65f:2.6f,color);
     }
     int symbol(Place p){
+        if(Deadlands.pit(p))return 25;
         if(p.type().equals("Unverified"))return 22;
         return switch(p.layer()){
             case "skull"->26;case "mines","special"->29;
@@ -285,6 +286,12 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
                 continue;
             }
             int glyph=symbol(place);
+            if(Deadlands.pit(place)&&pins.size()<=8){
+                g.fill(a-7,b-7,a+7,b+7,0xff411c29);
+                g.fill(a-6,b-6,a+6,b+6,0xffaa4051);
+                g.centeredText(mc.font,place.id().substring(4),a,b-4,0xfffff4de);
+                continue;
+            }
             boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
             if(!light&&Obsidian.active()&&full&&(glyph==29||glyph==28)){
                 Obsidian.mapIcon(g,glyph,a,b);

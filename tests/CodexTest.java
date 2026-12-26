@@ -99,6 +99,9 @@ final class CodexTest {
             }
         }
         var c=new Codex();
+        var mineRows=c.entries.values().stream().flatMap(e->e.rows().stream()).filter(r->r.label().contains("PvP Mine")).toList();
+        check(mineRows.size()==26&&mineRows.stream().allMatch(r->Deadlands.POOLS.stream().anyMatch(p->p.title().equals(r.label()))),
+            "all PvP Codex sources link to a pit type");
         var maxima=new TreeMap<String,Integer>(String.CASE_INSENSITIVE_ORDER);
         for(var e:c.entries.values())for(String fact:e.facts()){
             if(fact.startsWith("Base Durability · ")&&!fact.endsWith("∞"))

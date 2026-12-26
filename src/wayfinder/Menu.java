@@ -153,6 +153,7 @@ final class Menu extends Screen {
     net.minecraft.world.item.ItemStack mineIcon(Place p){
         var cached=mineIcons.get(p.id());
         if(cached!=null)return cached;
+        if(Deadlands.pit(p))return blockIcon("Iron Sword");
         String block=p.blocks().getLast();
         String name=p.name().toLowerCase(Locale.ROOT);
         for(String material:p.blocks()){
@@ -186,6 +187,7 @@ final class Menu extends Screen {
         g.fill(dx-8,b+8,dx-7,b+16,palette.hover);
         text(g,dist,dx,b+8,palette.accent,end-dx);
         if(preview!=null)text(g,preview.caption()+"  /  From "+Routes.shortName(from),left,b+24,palette.accent,end-left);
+        else if(Deadlands.pit(p))text(g,Deadlands.rotation(wf.second)+"  /  PvP • P5",left,b+24,palette.gold,end-left);
         else if(mine&&!p.blocks().isEmpty()){
             int n=Math.min(p.blocks().size(),Math.min(6,(end-left-22)/18));
             for(int i=0;i<n;i++){
@@ -523,6 +525,7 @@ final class Menu extends Screen {
     void filter(){
         var here=from==null?Wayfinder.here(minecraft):from.p();
         list=wf.index.search(layer,query,here);
+        pitVariant=Deadlands.variant(query);
         if(selected==null||!list.contains(selected)&&!selected.layer().equals("pin")&&selected!=wf.dest){
             selected=list.stream().filter(p->!wf.hidden(p)).findFirst().orElse(list.isEmpty()?null:list.getFirst());
         }
@@ -541,6 +544,16 @@ final class Menu extends Screen {
         manualCamera=false;
         if(preview!=null&&selected!=null){frameRoute();return;}
         var frame=new Relief.Bounds(view());
+        if(from==null&&list.size()==7&&list.stream().allMatch(Deadlands::pit)){
+            for(var pit:list)frame.add(pit.p());
+            camera(frame);
+            if(floatingMap()&&drawer){
+                int left=x+rail+10;
+                zoom=frame.scale(width-left-48,height-114);
+                cx=frame.centerX()-(left-48)/(2*zoom);cz=frame.centerY()+5/zoom;
+            }
+            return;
+        }
         frame.add(from==null?Wayfinder.here(minecraft):from.p());
         if(selected!=null)frame.add(selected.p());
         camera(frame);
@@ -684,6 +697,7 @@ final class Menu extends Screen {
                 if(eye.at(g.mouseX(),g.mouseY()))tip=!prefs.on("skullsVisible")?"Show collectible layer and pin":hidden?"Show pin":"Hide pin";
                 l+=16;r-=17;
             }else{
+                if(Deadlands.pit(p)&&rail<173)label=p.name().substring(4);
                 if(Routes.mine(p)&&rail<173&&p.layer().equals("mines"))label=p.type().substring(5)+"  "+p.name();
                 if(row>=25&&rail>=143){
                     if(wideStyle()&&Routes.mine(p)&&!p.blocks().isEmpty())g.item(mineIcon(p),l,mid-8);
@@ -696,7 +710,7 @@ final class Menu extends Screen {
             int pad=wideStyle()?4:0;
             text(g,label,l,textY,hidden?palette.muted:palette.text,r-l-tw-4-pad);
             text(g,dist,r-tw-pad,textY,p==selected?palette.accent:palette.muted,tw);
-            if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,palette.muted,r-l);
+            if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():Deadlands.pit(p)?"PvP • Prestige 5":!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,palette.muted,r-l);
         }
         int page=bottom-16;
         button(g,a,page,19,16,"<",palette.raised,palette.text,()->scroll(-Math.max(1,rows-(sidebar.grouped?1:0))));
@@ -722,6 +736,7 @@ final class Menu extends Screen {
         text(g,MapIndex.skull(p)?"Skull "+p.name():p.label(),l+labelPad,bottom-39,palette.text,wide-tw-8-labelPad);
         text(g,coords,l+wide-tw-1,bottom-39,palette.accent,tw);
         String sub=MapIndex.skull(p)?"Wardenfall  /  Fossil Dragon    •    More collectibles coming soon":
+            Deadlands.pit(p)?Deadlands.rotation(wf.second)+"  /  PvP • Prestige 5  /  Check the pit screen":
             p.blocks().isEmpty()?p.type()+"  "+p.role():String.join(", ",p.blocks());
         text(g,preview==null?sub:preview.caption()+"   /   From "+Routes.shortName(from),l+labelPad,bottom-29,preview==null?palette.muted:preview.rough()?palette.color(0xffeeb2ff,0xff98d4):palette.accent,wide-labelPad-1);
         int t=bottom-17;
@@ -1224,7 +1239,7 @@ final class Menu extends Screen {
 
     EditBox limitBox;
     boolean details;
-    int blockPage,section,detailPage;
+    int blockPage,section,detailPage,pitVariant;
     String choice="",feedback="";
     List<String> options=List.of();
     final Map<String,List<Journal.Offer>> groups=new LinkedHashMap<>();
@@ -1733,9 +1748,57 @@ final class Menu extends Screen {
         });
         button(g,a+W-41,bottom-17,41,17,"Off",palette.panel,palette.gold,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});
     }
+    // These tabs describe possible assignments. They never label a pit as the live Cobalt mine.
+    void pitBlocks(GuiGraphicsExtractor g,int a,int b,int W,int end){
+        int room=end-b;
+        if(room<56){text(g,"PvP • "+Deadlands.rotation(wf.second),a+5,b+4,palette.gold,W-10);return;}
+        var pool=Deadlands.POOLS.get(pitVariant);
+        var layout=Deadlands.layout(W,room);
+        int pitch=layout.pitch(),cols=layout.cols(),cw=(W-6)/cols,per=layout.per();
+        int pages=Math.ceilDiv(pool.ores().size(),per);
+        blockPage=Math.min(blockPage,pages-1);
+        int reserve=pages>1?55:0;
+        text(g,Deadlands.rotation(wf.second)+"  •  PvP  /  Prestige 5",a+5,b+4,palette.gold,W-reserve-10);
+        if(pages>1)button(g,a+W-54,b+1,51,14,(blockPage+1)+"/"+pages+"  >",palette.selected,palette.accent,()->blockPage=(blockPage+1)%pages);
+        b+=17;
+        for(int i=0;i<3;i++){
+            int k=i,u=a+3+(W-6)*i/3,w=(W-6)*(i+1)/3-(W-6)*i/3-2;
+            var option=Deadlands.POOLS.get(i);
+            button(g,u,b,w,17,option.tab(),k==pitVariant?palette.primary:palette.raised,
+                k==pitVariant?palette.onPrimary():palette.text,()->{pitVariant=k;blockPage=0;});
+            if(g.mouseX()>=u&&g.mouseX()<u+w&&g.mouseY()>=b&&g.mouseY()<b+17)
+                tip=option.title()+"  /  Possible blocks • check the pit screen";
+        }
+        b+=20;
+        if(layout.hint()){
+            text(g,W>=330?"Check the pit screen for its type  •  Base prices in gems":"Check pit screen for type",a+5,b+2,palette.muted,W-9);
+            b+=14;
+        }
+        for(int i=0;i<per&&i+blockPage*per<pool.ores().size();i++){
+            var ore=pool.ores().get(i+blockPage*per);
+            int u=a+3+cw*(i%cols),v=b+pitch*(i/cols);
+            Hit hit=new Hit(u,v,cw-2,pitch-2,()->findBlock(ore.name()));buttons.add(hit);
+            boolean hot=hit.at(g.mouseX(),g.mouseY());
+            g.fill(u,v,u+cw-2,v+pitch-2,hot?palette.hover:palette.raised);
+            String price=ore.price();
+            int pw=cw>=136?font.width(price)+9:0;
+            int mid=v+pitch/2-1;
+            if(!ore.name().equals("Cobalt")||!wf.art.item(g,ore.name(),u+3,mid-8,16))
+                g.item(blockIcon(ore.name().equals("Cobalt")?"Lapis Lazuli":ore.name()),u+3,mid-8);
+            text(g,ore.name(),u+22,mid-4,palette.text,cw-26-pw);
+            if(pw>0)text(g,price,u+cw-pw,mid-4,palette.gold,pw-4);
+            if(hot)tip=ore.name()+" • "+ore.rarity()+" • "+price+" gems before bonuses";
+        }
+    }
+    void findBlock(String block){
+        query=block;offset=0;selected=null;blockPage=0;
+        if(floatingMap()){details=false;drawer=true;}
+        rebuildWidgets();
+    }
     void blocks(GuiGraphicsExtractor g,int a,int W){
         var p=selected;int b=top()+(floatingMap()?23:0),end=bottom-(floatingMap()?4:43);
         g.fill(a,b,a+W,end,palette.panel);
+        if(Deadlands.pit(p)){pitBlocks(g,a,b,W,end);return;}
         int cols=Math.clamp(W/160,1,4),cw=(W-8)/cols;
         int gap=end-b>108?44:20;
         int per=cols*Math.max(1,(end-b-gap-3)/23);
@@ -1754,7 +1817,7 @@ final class Menu extends Screen {
         for(int i=0;i<per&&i+blockPage*per<p.blocks().size();i++){
             String block=p.blocks().get(i+blockPage*per);int u=a+4+cw*(i%cols),v=b+23*(i/cols);
             var item=blockIcon(block);
-            Hit hit=new Hit(u,v,cw-2,21,()->{query=block;offset=0;selected=null;blockPage=0;if(floatingMap()){details=false;drawer=true;}rebuildWidgets();});buttons.add(hit);
+            Hit hit=new Hit(u,v,cw-2,21,()->findBlock(block));buttons.add(hit);
             g.fill(u,v,u+cw-2,v+21,hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.raised);
             g.item(item,u+3,v+2);text(g,block,u+24,v+6,palette.text,cw-28);
         }

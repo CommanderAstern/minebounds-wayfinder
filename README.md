@@ -136,7 +136,9 @@ Wayfinder checks the next 12 steps against loaded blocks. If a block changes, th
 <details>
 <summary><strong>Which mine has the block I need?</strong></summary>
 
-Open **Map → Mines → Blocks** and click a material to filter the 38 mines. Three mines have no published block list. The map shows surface terrain, with learned 1×1 samples where available and public 2×2 data elsewhere. It cannot locate individual underground ores.
+Open **Map → Mines → Blocks** and click a material to search 45 mine destinations. Three mines have no published block list. The map shows surface terrain, with learned 1×1 samples where available and public 2×2 data elsewhere. It cannot locate individual underground ores.
+
+**[Deadlands PvP mines](https://minebounds.com/wiki/deadlands)** require Prestige 5. Search **PvP** or **Cobalt** to see all seven numbered pits, or click a PvP source in the Codex. Select a pit and open **Blocks** to compare the three possible block lists and gem prices. Use `/wf mine Pit 3` to navigate directly. The server reshuffles the pits on the hour and half hour. Check the pit screen for the current assignment. One pit contains Cobalt, and PvP is active in all seven.
 
 ![Mine A material list with selectable blocks](docs/images/blocks.png)
 

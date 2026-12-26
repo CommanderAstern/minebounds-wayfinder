@@ -320,6 +320,12 @@ final class CodexView {
         return library||dock!=null&&dock.contains(w,e.x(),e.y());
     }
     private void follow(Row row){
+        if(row.label().contains("PvP Mine")){
+            var menu=new Menu(wf,2);
+            menu.layer=MapIndex.MINES;menu.query=row.label();menu.drawer=true;
+            mc.gui.setScreen(menu);
+            return;
+        }
         if(row.target().isEmpty()&&selected!=null&&selected.tab()==0&&row.amount()==0){
             readInfo();return;
         }
@@ -807,7 +813,7 @@ final class CodexView {
             var row=rows.get(i+scroll);
             Entry target=book.entries.get(row.target());
             int at=top+i*rowH;
-            String cost=row.cost();
+            String cost=row.label().contains("PvP Mine")?"7 pits >":row.cost();
             int tone=palette.gold;
             if(row.amount()>0){
                 long want=(long)row.amount()*qty;

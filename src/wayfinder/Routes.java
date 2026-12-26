@@ -56,6 +56,7 @@ final class Routes {
         String q=Atlas.norm(input);
         if(q.isEmpty())return null;
         for(Place p:mines)if(Atlas.norm(p.name()).equals(q)||Atlas.norm(p.label()).equals(q)||
+            (Deadlands.pit(p)&&q.equals("pit"+p.id().substring(4)))||
             (p.layer().equals("mines")&&(Atlas.norm(p.type()).equals(q)||p.type().substring(5).equalsIgnoreCase(q))))return p;
         return null;
     }
