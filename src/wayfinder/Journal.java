@@ -1,5 +1,7 @@
 package wayfinder;
+import java.io.*;
 import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
 import com.google.gson.Gson;
@@ -108,7 +110,10 @@ final class Journal {
         if(path!=null&&Files.exists(path))try{
             if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>MAX_BYTES)
                 throw new IllegalArgumentException();
-            Data d=JSON.fromJson(Files.readString(path),Data.class);
+            Data d;
+            try(var input=Files.newBufferedReader(path)){
+                d=JSON.fromJson(input,Data.class);
+            }
             if(d==null||d.history==null||d.limits==null)throw new IllegalArgumentException();
             if(d.quotes==null)d.quotes=new TreeMap<>();
             if(d.quests==null)throw new IllegalArgumentException();
@@ -133,6 +138,50 @@ final class Journal {
             data=d;
         }catch(Exception e){issue="Journal unreadable. Check the local JSON file.";}
     }
+    // Gson emits individual punctuation and short field names. Batch those
+    // writes on the single journal worker before invoking the UTF-8 encoder.
+    private static final class JsonBuffer extends Writer {
+        private final Writer out;
+        private final char[] buffer=new char[2048];
+        private int used;
+        JsonBuffer(Path file,Data snapshot)throws IOException{
+            // Enforce the same byte cap on the temporary file as on load.
+            boolean large=snapshot.prices.size()>=16||snapshot.history.size()>=256||snapshot.quotes.size()>=256;
+            var bytes=new BufferedOutputStream(Files.newOutputStream(file),large?65536:8192){
+                long left=MAX_BYTES;
+                @Override public void write(byte[] b,int off,int len)throws IOException{
+                    if(len>left)throw new IOException("Journal size limit");
+                    super.write(b,off,len);
+                    left-=len;
+                }
+                @Override public void write(int b)throws IOException{
+                    if(left==0)throw new IOException("Journal size limit");
+                    super.write(b);
+                    left--;
+                }
+            };
+            out=new OutputStreamWriter(bytes,StandardCharsets.UTF_8);
+        }
+        private void drain()throws IOException{
+            if(used>0)out.write(buffer,0,used);
+            used=0;
+        }
+        public void write(int ch)throws IOException{
+            if(used==buffer.length)drain();
+            buffer[used++]=(char)ch;
+        }
+        public void write(String text,int start,int size)throws IOException{
+            if(size>buffer.length-used)drain();
+            if(size>buffer.length){out.write(text,start,size);return;}
+            text.getChars(start,start+size,buffer,used);
+            used+=size;
+        }
+        public void write(char[] text,int start,int size)throws IOException{
+            drain();out.write(text,start,size);
+        }
+        public void flush()throws IOException{drain();out.flush();}
+        public void close()throws IOException{try(out){drain();}}
+    }
     void flush(java.util.concurrent.Executor worker){
         if(!dirty||file==null||!issue.isEmpty())return;
         dirty=false;
@@ -140,11 +189,11 @@ final class Journal {
         copy.prices=data.snapshotPrices();
         worker.execute(()->{
             try{
-                byte[] bytes=JSON.toJson(copy).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                if(bytes.length>MAX_BYTES)throw new IllegalStateException();
                 Path tmp=Files.createTempFile(file.toAbsolutePath().getParent(),"journal-",".tmp");
                 try{
-                    Files.write(tmp,bytes);
+                    try(var output=new JsonBuffer(tmp,copy)){
+                        JSON.toJson(copy,output);
+                    }
                     Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
                 }finally{Files.deleteIfExists(tmp);}
             }catch(Exception e){issue="Could not save local journal";}

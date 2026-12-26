@@ -190,6 +190,19 @@ final class JournalTest {
             check(!broken.issue.isEmpty()&&broken.data.history.isEmpty());
             broken.dirty=true;broken.flush(Runnable::run);check(Files.readString(path).equals(bad));
         }
+        // Cross the encoder and character buffer boundaries with escaped and
+        // multibyte text, then fail a second write after the buffer has drained.
+        Files.delete(path);
+        var large=new Journal(path);
+        var text="\ud83d\udd25\u26cf\ue124".repeat(7000)+"\n\"<ore>";
+        large.data.quests.put("Test",new Journal.Quest("Test",1,0,1,0,0,0,java.util.Map.of("data",text)));
+        large.dirty=true;large.flush(Runnable::run);
+        check(large.issue.isEmpty()&&new Journal(path).data.quests.equals(large.data.quests));
+        String original=Files.readString(path);
+        check(original.equals(Journal.JSON.toJson(large.data)));
+        large.data.limits.put("invalid",Double.NaN);
+        large.dirty=true;large.flush(Runnable::run);
+        check(!large.issue.isEmpty()&&Files.readString(path).equals(original));
         Files.delete(path);Files.delete(tmp);
         System.out.println("Quest sync, local estimate, price alerts, item stacks, duplicates, status, retention, save/load and calculator passed.");
     }
