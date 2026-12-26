@@ -93,6 +93,27 @@ final class Performance {
         });
         // Minecraft's text splitter with deterministic advances. No GPU or font pack required.
         var splitter=new net.minecraft.client.StringSplitter((cp,style)->cp=='i'?2:cp==' '?4:6);
+        measure("12000 mutation frames",()->{
+            long hash=1;
+            var quests=new Journal.Quest[4];
+            var slots=new UpgradeLayout.Labels[quests.length];
+            Arrays.setAll(slots,i->new UpgradeLayout.Labels());
+            for(int i=0;i<quests.length;i++)
+                quests[i]=new Journal.Quest("Archaeologist "+i,75+i,23500,50000,1500,0,0,Map.of());
+            // Four simultaneous upgrades, idle and then mining at twenty updates per second.
+            for(int frame=0;frame<12000;frame++){
+                int room=frame%1200<600?169:115;
+                for(int i=0;i<quests.length;i++){
+                    if(frame>=6000&&frame%3==0)quests[i]=quests[i].step();
+                    var q=quests[i];
+                    String state=frame%240<24&&i==0?"Checking":"";
+                    var labels=slots[i];
+                    labels.update(q,state,room,frame/60,splitter);
+                    hash=31*hash+labels.levelWidth+labels.levels.hashCode()+labels.title.hashCode()+labels.progress.hashCode();
+                }
+            }
+            return hash;
+        });
         var mines=List.of("Depths of Despair","Lair of Anubis","Warden's Sanctum",
             "Lakeside Grotto","Oceanic Cavern","Magma Chamber").stream()
             .map(name->new Prefs.Mine(name,0,18000,1800)).toList();

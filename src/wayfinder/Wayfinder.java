@@ -253,6 +253,7 @@ public final class Wayfinder implements ClientModInitializer {
     boolean muted(net.minecraft.network.chat.Component message){
         return active&&prefs.on("rankaOnly")&&memberChat(message.getString(180));
     }
+    private final List<UpgradeLayout.Labels> upgradeLabels=new ArrayList<>();
     void journalHud(GuiGraphicsExtractor g,Minecraft mc){
         boolean visible=prefs.on("mutationHud");
         boolean demo=journal.demoUntil>second;
@@ -266,20 +267,20 @@ public final class Wayfinder implements ClientModInitializer {
         int a=layout.quests.x,b=layout.quests.y,width=box.width(),i=0;
         for(var q:journal.data.quests.values()){
             if(!q.showBar())continue;
-            if(i>=box.first()+box.rows())break;
-            if(i++<box.first())continue;
+            int slot=i++-box.first();
+            if(slot<0)continue;
+            if(slot>=box.rows())break;
             int color=q.confirmed()?palette.gold:palette.accent;
             Obsidian.hud(g,a,b,width,32,layout.back(palette.color(0xe50d1924,palette.bg)),color);
             int l=a+6;
             var icon=UpgradeLayout.icons.get(q.name());
             if(icon!=null&&width>=163){Menu.sprite(g,icon,l,b+5,16);l+=21;}
-            String levels=q.level()+" > "+(q.level()+1);
-            int right=a+width-6-mc.font.width(levels);
-            g.text(mc.font,mc.font.plainSubstrByWidth(q.name(),right-l-3),l,b+4,palette.text);
-            g.text(mc.font,levels,right,b+4,palette.muted);
-            String state=sync.state(q);
-            String line=q.count()+(state.isEmpty()?"":"  "+state);
-            g.text(mc.font,mc.font.plainSubstrByWidth(line,a+width-l-4),l,b+15,color);
+            if(slot==upgradeLabels.size())upgradeLabels.add(new UpgradeLayout.Labels());
+            var labels=upgradeLabels.get(slot);
+            labels.update(q,sync.state(q),a+width-l,second,mc.font.getSplitter());
+            g.text(mc.font,labels.title,l,b+4,palette.text);
+            g.text(mc.font,labels.levels,a+width-6-labels.levelWidth,b+4,palette.muted);
+            g.text(mc.font,labels.progress,l,b+15,color);
             g.fill(a+6,b+26,a+width-6,b+28,palette.raised);
             g.fill(a+6,b+26,a+6+(int)((width-12)*((double)q.total()/q.goal())),b+28,color);
             b+=36;
@@ -503,7 +504,7 @@ public final class Wayfinder implements ClientModInitializer {
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
             auctions.reset();sync.reset();echo.reset();stats.clear();
-            mutations.clear();art.clear();
+            mutations.clear();art.clear();upgradeLabels.clear();
             if(crafts!=null)crafts.clearCounts();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;

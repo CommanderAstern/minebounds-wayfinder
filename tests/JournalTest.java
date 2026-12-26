@@ -138,6 +138,28 @@ final class JournalTest {
         last.flush(Runnable::run);check(new Journal(last.file).data.quests.isEmpty());
         Files.delete(last.file);
         last.observe(quest,45);check(last.hudCount()==1);
+        var labels=new UpgradeLayout.Labels();
+        int[] measured={0};
+        var font=new net.minecraft.client.StringSplitter((cp,style)->{measured[0]++;return 5.5f;});
+        var firstCard=new Journal.Quest("Archaeologist",89,1200,3000,1500,0,0,java.util.Map.of());
+        labels.update(firstCard,"",169,10,font);
+        check(labels.title.equals("Archaeologist")&&labels.levels.equals("89 > 90")&&labels.levelWidth==39);
+        check(labels.progress.equals("1,200 / 3,000"));
+        int calls=measured[0];
+        labels.update(firstCard,"",169,10,font);
+        check(measured[0]==calls);
+        var mined=firstCard.step();
+        labels.update(mined,"Checking",169,10,font);
+        check(labels.progress.equals("1,201 / 3,000  Checking"));
+        labels.update(mined,"",169,10,font);
+        check(labels.progress.equals("1,201 / 3,000"));
+        labels.update(mined,"",66,10,font);
+        check(labels.title.equals("Arc")&&labels.progress.length()==11);
+        var nextCard=new Journal.Quest("Black Hole",90,1201,4000,1500,0,0,java.util.Map.of());
+        labels.update(nextCard,"",169,10,font);
+        check(labels.title.equals("Black Hole")&&labels.levels.equals("90 > 91")&&labels.progress.equals("1,201 / 4,000"));
+        labels.update(nextCard,"",169,11,new net.minecraft.client.StringSplitter((cp,style)->10));
+        check(labels.levelWidth==70&&labels.title.equals("Black Hol"));
         var layout=UpgradeLayout.create(1280,680,3,3,0);check(layout.top()==7+layout.width()&&layout.rows()==3);
         for(int height:new int[]{180,240,360,680})for(int count=1;count<=61;count++){
             var seen=new java.util.BitSet();
