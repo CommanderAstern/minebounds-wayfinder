@@ -87,7 +87,22 @@ class Verify {
         check(PriceTrend.graph(loaded.data,"Stone",then+1800,2).points()[27].mean()==200.0/3,"trend persistence");
         loaded.simulate(true);loaded.simulate(false);
         check(loaded.demo.contains("TEST")&&!loaded.dirty&&loaded.data.history.size()==3,"preview isolation");
+        var writes=new ArrayDeque<Runnable>();
+        loaded.dirty=true;loaded.flush(writes::add);
+        // Touch both a historical and the latest window before either save runs.
+        var late=new Journal.Offer("Stone",1,25,4,1,false,"seen",then);
+        var recent=new Journal.Offer("Coal",1,70,5,1,false,"seen",then+1800);
+        loaded.recordOffers(List.of(late,recent),then+1800);
+        loaded.flush(writes::add);
+        PriceTrend.add(loaded.data,late);
         PriceTrend.trim(loaded.data,then+604800+1800);
+        writes.remove().run();
+        var firstSave=new Journal(sample.file).data.prices;
+        check(firstSave.get(then).get("Stone").count()==2&&!firstSave.get(then+1800).containsKey("Coal"),"queued prices isolated");
+        writes.remove().run();
+        var secondSave=new Journal(sample.file).data.prices;
+        check(secondSave.get(then).get("Stone").count()==3&&secondSave.get(then+1800).get("Coal").mean()==70,"late prices saved");
+        check(!Files.readString(sample.file).contains("sharedWindows"),"snapshot state stays local");
         check(loaded.data.prices.isEmpty(),"expire old windows");
         Files.delete(sample.file);
         System.out.println("Price windows, duplicates, persistence, alert demos and member badge checks passed.");

@@ -180,6 +180,21 @@ final class Performance {
         });
         var temp=Files.createTempDirectory("wf-bench");
         try{
+            var journal=new Journal(temp.resolve("journal.json"));
+            for(int t=0;t<672;t++)for(int i=0;i<96;i++)
+                PriceTrend.add(journal.data,new Journal.Offer("Item "+i,1,i+1,0,1,false,"seen",t*900L));
+            var offer=new Journal.Offer("Item 0",1,100,1,1,false,"seen",671*900L);
+            // Only measure the client tick. Queue snapshots without running the disk writer.
+            measure("24 journal snapshots",()->{
+                var pending=new ArrayList<Runnable>();
+                for(int i=0;i<24;i++){
+                    if(i%4==0)PriceTrend.add(journal.data,offer);
+                    journal.dirty=true;
+                    journal.flush(pending::add);
+                }
+                Verify.check(pending.size()==24,"journal submissions");
+                return journal.data.prices.size();
+            });
             var map=new DetailMap(temp);
             map.load(ground);
             for(int pixels:new int[]{DetailMap.PX,DetailMap.LIGHT_PX}){

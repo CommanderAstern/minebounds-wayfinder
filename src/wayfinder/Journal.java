@@ -47,6 +47,21 @@ final class Journal {
         Map<String,String> stats;
         List<Offer> history=new ArrayList<>();
         TreeMap<Long,Map<String,PriceTrend.Sample>> prices=new TreeMap<>();
+        // The worker reads older snapshots while the client can still receive
+        // listings for any window, including one before a clock correction.
+        private transient Set<Long> sharedWindows=new HashSet<>();
+        TreeMap<Long,Map<String,PriceTrend.Sample>> snapshotPrices(){
+            sharedWindows=new HashSet<>(prices.keySet());
+            return new TreeMap<>(prices);
+        }
+        Map<String,PriceTrend.Sample> editWindow(Long time){
+            var items=prices.get(time);
+            if(sharedWindows.remove(time)||items==null){
+                items=items==null?new HashMap<>():new HashMap<>(items);
+                prices.put(time,items);
+            }
+            return items;
+        }
         Map<String,Resale.Quote> quotes=new TreeMap<>();
         Map<String,Double> limits=new TreeMap<>();
     }
@@ -122,9 +137,7 @@ final class Journal {
         if(!dirty||file==null||!issue.isEmpty())return;
         dirty=false;
         var copy=new Data();copy.quests=new LinkedHashMap<>(data.quests);copy.quotes=Map.copyOf(data.quotes);copy.loadouts=Map.copyOf(data.loadouts);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
-        // Completed windows are immutable during normal play. Snapshot every map
-        // so a client tick can never race serialization of an active bucket.
-        data.prices.forEach((time,items)->copy.prices.put(time,Map.copyOf(items)));
+        copy.prices=data.snapshotPrices();
         worker.execute(()->{
             try{
                 byte[] bytes=JSON.toJson(copy).getBytes(java.nio.charset.StandardCharsets.UTF_8);

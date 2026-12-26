@@ -14,7 +14,7 @@ final class PriceTrend {
     static long window(long second){return Math.floorDiv(second,STEP)*STEP;}
     static void add(Journal.Data data,Journal.Offer offer){
         if(offer.own()||offer.quantity()<1||offer.total()<1)return;
-        data.prices.computeIfAbsent(window(offer.seen()),k->new HashMap<>())
+        data.editWindow(window(offer.seen()))
             .merge(offer.name(),new Sample(offer.unit(),1),Sample::plus);
     }
     static void trim(Journal.Data data,long now){
