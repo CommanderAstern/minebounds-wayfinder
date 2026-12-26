@@ -69,6 +69,60 @@ class GuidanceTest {
             check(wf.localComplete&&wf.path.size()==15&&wf.global.isEmpty(),"new route prefers clear shortcut");
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
     }
+    static void nearbyGate(Path folder,Ground ground)throws Exception{
+        var callbacks=new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var wf=new Wayfinder(callbacks::add);
+        try{
+            // The pin is only 15 blocks away. The first passable crossing is 45 blocks north or south.
+            var start=new Point(.5,1,.5);
+            var goal=new Point(15.5,1,.5);
+            var target=new Place("gate","pin","Gate",goal,"","",List.of(),List.of(),List.of(),List.of());
+            World wall=(x,y,z)->y<1?Cell.FLOOR:x==7&&Math.abs(z)<=44?Cell.BLOCKED:Cell.AIR;
+            wf.survey=new Survey(folder,wf.worker);wf.survey.map=ground;
+            Arrays.fill(ground.data,(byte)0);
+            for(int z=-61;z<=61;z+=2)for(int x=-31;x<=31;x+=2)
+                if(x!=7||Math.abs(z)>44)ground.data[3*ground.index(new Point(x,1,z))]=64;
+            check(!Wayfinder.usefulDetour(List.of(start,goal),start,goal),"ignore straight fallback");
+            check(!Wayfinder.usefulDetour(List.of(new Point(1,30,1),new Point(1,30,50),goal),start,goal),"ignore roof fallback");
+
+            wf.dest=target;wf.origin=start;wf.localAge=-200;
+            for(int t=0;t<20&&!wf.localComplete;t++){
+                wf.age++;wf.guide(start,(x,y,z)->y<1?Cell.FLOOR:Cell.AIR,true);
+            }
+            check(wf.localComplete&&wf.task==null,"no surface job when direct approach works");
+            wf.stop();
+            for(int pass=0;pass<2;pass++){
+                wf.dest=target;wf.origin=start;wf.localAge=-200;
+                for(int t=0;t<400&&wf.task==null;t++){wf.age++;wf.guide(start,wall,true);}
+                check(wf.task!=null,"blocked near start requests local atlas");
+                wf.task.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                check(callbacks.size()==1,"one surface result");
+                if(pass==0){
+                    wf.stop();callbacks.remove().run();
+                    check(wf.global.isEmpty()&&wf.dest==null,"cancel stale detour");
+                }
+            }
+            callbacks.remove().run();
+            check(!wf.global.isEmpty(),"accept distant crossing");
+            Point player=start;
+            for(int t=0;t<800&&!Routes.arrived(player,target);t++){
+                wf.age++;wf.guide(player,wall,true);
+                if(wf.path.size()<2)continue;
+                check(Walk.valid(wall,wf.path.get(0),wf.path.get(1)),"check each crossing step");
+                if(t%3==2)player=wf.path.get(1).center();
+            }
+            check(Routes.arrived(player,target),"near start takes distant gate");
+            wf.stop();
+            Arrays.fill(ground.data,(byte)0);
+            wf.dest=target;wf.origin=start;wf.localAge=-200;
+            for(int t=0;t<400&&wf.task==null;t++){wf.age++;wf.guide(start,wall,true);}
+            var only=wf.task;
+            check(only!=null,"request even if atlas has no coverage");
+            only.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            for(int t=0;t<100;t++){wf.age++;wf.guide(start,wall,true);}
+            check(wf.task==only&&callbacks.isEmpty()&&wf.global.isEmpty(),"no retry loop when atlas is empty");
+        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+    }
     static void liveTrail(){
         var wf=new Wayfinder();
         try{
@@ -374,6 +428,7 @@ class GuidanceTest {
             prev=c.detailWeight();
         }
         check(prev==1,"HD");
+        nearbyGate(folder,ground);
         Files.delete(folder);
         var scan=new Auctions(null);check(!scan.enabled()&&!scan.manual&&!scan.running,"paused on start");
         scan.toggle();check(scan.manual&&scan.enabled(),"manual opt-in");

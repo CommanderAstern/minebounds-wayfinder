@@ -34,6 +34,10 @@ import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 public final class Wayfinder implements ClientModInitializer {
+    private final Executor client;
+    public Wayfinder(){this(command->Minecraft.getInstance().execute(command));}
+    Wayfinder(Executor client){this.client=client;}
+
     private void registerPins(){
         UseEntityCallback.EVENT.register((player,level,hand,target,hit)->{
             onPlushieUse(player,level,hand,target,hit);
@@ -87,17 +91,25 @@ public final class Wayfinder implements ClientModInitializer {
             if(follow)nearest();
         }
     }
+    // After a failed short approach, only use a genuine detour on the same
+    // surface. A straight estimate or a roof over a tunnel cannot help here.
+    static boolean usefulDetour(List<Point> route,Point start,Point goal){
+        if(route.isEmpty()||Math.abs(route.getFirst().y()-start.y())>6||Math.abs(route.getLast().y()-goal.y())>6)return false;
+        for(var point:route)if(start.dist(point)>Walk.DIRECT)return true;
+        return false;
+    }
     private void plan(Point p){
         if(task!=null)task.cancel(true);
         int id=++generation;Point goal=dest.p();planned=age;global=List.of();cursor=0;detour=false;
-        if(p.dist(goal)<=Walk.DIRECT)return;
+        boolean fallback=p.dist(goal)<=Walk.DIRECT;
         task=worker.submit(()->{
             Ground g=survey.ground();if(id!=generation)return;
-            if(g==null){Minecraft.getInstance().execute(()->{if(id==generation)status="Local only";});return;}
+            if(g==null){client.execute(()->{if(id==generation)status="Local only";});return;}
             var route=g.route(p,goal);boolean rough=g.approximate;
-            if(id==generation&&!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
+            if(fallback&&!usefulDetour(route,p,goal))return;
+            if(id==generation&&!Thread.currentThread().isInterrupted())client.execute(()->{
                 if(id==generation){
-                    global=new ArrayList<>(route);cursor=0;
+                    global=route;cursor=0;detour=fallback;
                     // A surface estimate guides the next handoff. An in-flight
                     // search may already have found a usable local passage.
                     if(!route.isEmpty()&&search==null)localAge=-200;
@@ -350,8 +362,9 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
         if(hidden(p)){tell(p.name()+" is hidden. Use the eye in Map > Collectibles.");return;}
         stop();dest=p;origin=here(Minecraft.getInstance());localAge=-200;
-        status=origin.dist(p.p())<=Walk.DIRECT?"Local":"Planning";
-        plan(origin);
+        boolean nearby=origin.dist(p.p())<=Walk.DIRECT;
+        status=nearby?"Local":"Planning";
+        if(!nearby)plan(origin);
         tell(p.label()+"  "+p.p().coords()+(p.type().equals("Unverified")?"  •  Unverified lead":""));
     }
     void nearest(){
@@ -574,9 +587,14 @@ public final class Wayfinder implements ClientModInitializer {
                     boolean solved=!stale&&search.reached&&!search.intermediate;
                     // Rejoin at the player's current position, not where this search
                     // started. A failed shortcut must not replace a usable approach.
-                    boolean retry=!search.intermediate&&!search.reached&&!detour&&!global.isEmpty()
+                    boolean blocked=!search.intermediate&&!search.reached;
+                    boolean retry=blocked&&!detour&&!global.isEmpty()
                         &&alignSurface(p)<=13&&!Walk.waypoint(p,dest.p(),global,cursor,true).equals(dest.p());
                     if(retry)detour=true;
+                    // Near starts skip the atlas. Try it once if local search
+                    // runs out of reach. Keep the task even on an empty result
+                    // so a blocked pin cannot queue another search every tick.
+                    if(blocked&&!stale&&global.isEmpty()&&task==null&&survey!=null&&p.dist(dest.p())<=Walk.DIRECT)plan(p);
                     if(!fresh.isEmpty()&&(path.size()<2||solved||!retry&&
                             Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
                         path=fresh;localComplete=solved;
