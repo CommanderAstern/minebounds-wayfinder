@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.3
+WAYFINDER FOR MINEBOUNDS   /   1.9.4
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.3.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.4.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.3
+TOOLS IN 1.9.4
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
