@@ -93,6 +93,20 @@ final class Performance {
         });
         // Minecraft's text splitter with deterministic advances. No GPU or font pack required.
         var splitter=new net.minecraft.client.StringSplitter((cp,style)->cp=='i'?2:cp==' '?4:6);
+        measure("2400 stats menu frames",()->{
+            long hash=1;
+            var s=new MiningStats();
+            s.hud(StatsTest.hud(13,"500K"),1000);
+            s.message("XP Info\nTotal XP: 365,000",1000);
+            s.message("XP Info\nTotal XP: 366,000.25\nXP to next rank: 6,089.80",61000);
+            for(int frame=0;frame<2400;frame++){
+                long t=61000+frame*1000L/60;
+                if(frame%30==0)s.hud(StatsTest.hud(13,(600+frame/30)+"K"),t);
+                var table=s.table(t);
+                hash=31*hash+table.totals().hashCode()+table.rates().hashCode()+table.badge().hashCode()+table.cost().hashCode();
+            }
+            return hash;
+        });
         measure("12000 mutation frames",()->{
             long hash=1;
             var quests=new Journal.Quest[4];

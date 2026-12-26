@@ -32,9 +32,15 @@ final class StatsTest {
             rates.message("XP Info\nTotal XP: 369,000",601000);
             check(rates.shards.hourly(601000)==428400&&rates.rate()==24000,"session average");
             String sessionEta=rates.eta();
+            var summary=rates.table(601000);
+            check(summary==rates.table(601100)&&summary.rates().get(3).equals("428.40K"),"reuse stable settings values");
+            check(summary.badge().endsWith(sessionEta)&&summary.rank().endsWith("Q"),"current rank and ETA");
             rates.cycleWindow(prefs);
             check(rates.shards.hourly(601000)==12000&&rates.gems.hourly(601000)==1200000,"recent currency averages");
             check(rates.rate()==36000&&!sessionEta.equals(rates.eta())&&rates.gained()==4000&&rates.shards.gains==71400,"ETA changes without losing totals");
+            var recent=rates.table(601100);
+            check(recent!=summary&&recent.rates().get(3).equals("12.00K")&&recent.badge().endsWith(rates.eta()),"window refreshes table");
+            check(recent==rates.table(604000)&&rates.table(604001).rates().get(3).equals("Waiting for HUD"),"stale with no new messages");
             var reopened=new MiningStats();
             reopened.loadWindow(new Prefs(dir));
             check(reopened.windowLabel().equals("5 min"),"window persists");
@@ -87,6 +93,7 @@ final class StatsTest {
         check(units.shards.balance==2500000000L&&units.gems.balance==1230000000000L,"B and T wallet suffixes");
         units.hud(hud(13,"3.75T"),241000);
         check(units.shards.balance==3750000000000L,"decimal trillions");
+        check(MiningStats.small(1.23e9).equals("1.23B")&&MiningStats.small(units.shards.balance).equals("3.75T"),"compact wallet rates");
         var s=new MiningStats();
         check(!s.automatic&&!s.hud("1.7M 6.58K",1),"requires HUD markers");
         check(s.hud(hud(13,"6.58K"),1000)&&s.prestige==13&&s.rank.equals("P"),"prestige and rank");
@@ -97,12 +104,16 @@ final class StatsTest {
         s.pending=true;
         check(!s.due(1000),"no duplicate request");
         s.automatic=false;
+        var before=s.table(1001);
         s.message("Player: Total XP: 500",1001);
         s.message("• Total XP: 100",1001);
         check(s.xp<0,"ignore unrelated chat");
         s.message("XP Info",1001);
         s.message("• Total XP: 364,752.20",1002);
+        var partial=s.table(1002);
+        check(before!=partial&&partial.totals().get(0).equals("364,752.20")&&partial.totals().get(1).equals("--"),"partial XP reply");
         s.message("• XP to next rank: 7,089.80",1003);
+        check(s.table(1003).totals().get(1).equals("7,089.80"),"next rank reply refreshes immediately");
         s.message("Melee Lvl 20 · 25,980/27,233 XP (1,253 to go)",1004);
         check(s.xp==364752.20&&s.next==7089.8&&Math.abs(s.remaining()-264655.8)<.01,"rank versus prestige");
         check(s.eta().equals("--")&&s.rate()<0,"no fabricated rate");
@@ -126,7 +137,9 @@ final class StatsTest {
         check(s.xp<0&&s.rate()<0&&s.next<0,"prestige resets rates");
         check(MiningStats.goal(0)==69999&&MiningStats.goal(39)==1999999&&MiningStats.goal(40)==0,"prestige boundaries");
         check(MiningStats.cost(13)==53000&&MiningStats.cost(16)==64000&&MiningStats.cost(39)==120000,"gem costs");
-        s.clear();check(!s.automatic&&s.shards.balance<0&&s.prestige<0,"world reset");
+        check(s.table(123001).badge().startsWith("P15")&&s.table(123001).totals().get(0).equals("--"),"fresh prestige table");
+        s.clear();check(s.table(123001).badge().isEmpty()&&s.table(123001).cost().isEmpty(),"clear settings table");
+        check(!s.automatic&&s.shards.balance<0&&s.prestige<0,"world reset");
         System.out.println("Session stats, wallet rounding, XP goal, rates, resets and cooldown passed.");
     }
 }

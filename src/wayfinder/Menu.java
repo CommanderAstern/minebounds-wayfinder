@@ -895,6 +895,8 @@ final class Menu extends Screen {
         }
         text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,palette.muted,half*2-7);
     }
+    private static final List<String> STATS_LEFT=List.of("Total XP","Rank XP left","XP gained","Shards gained","Gems gained");
+    private static final List<String> STATS_RIGHT=List.of("Target XP","XP left","XP / hr","Shards / hr","Gems / hr");
     void statsSettings(GuiGraphicsExtractor g,int a,int half,int r){
         var s=wf.stats;
         long t=MiningStats.now();
@@ -910,28 +912,22 @@ final class Menu extends Screen {
             g.disableScissor();
             return;
         }
-        String p=s.prestige<0?"Waiting for Exiles":"P"+s.prestige+"  /  Rank "+s.rank;
-        String badge=s.prestige==40?"Max prestige":s.prestige<0?"":"P"+(s.prestige+1)+" XP ETA   "+s.eta();
+        var table=s.table(t);
+        String p=table.rank(),badge=table.badge();
         g.fill(a,y0,a+span,y0+bh,palette.panel);
         text(g,p,a+6,y0+(bh-8)/2,palette.accent,half-8);
         text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,palette.gold,half-6);
         int rowHeight=Math.min(29,(bottom-y0-4*(bh+2)-16)/5);
         int goal=MiningStats.goal(s.prestige);
-        String[] labels={"Total XP","Rank XP left","XP gained","Shards gained","Gems gained"};
-        String[] values={MiningStats.fmt(s.xp),MiningStats.fmt(s.next),MiningStats.fmt(s.gained()),
-            s.shards.balance<0?"--":MiningStats.small(s.shards.gains),s.gems.balance<0?"--":MiningStats.small(s.gems.gains)};
-        String[] right={"Target XP","XP left","XP / hr","Shards / hr","Gems / hr"};
-        String[] nums={goal>0?MiningStats.fmt(goal):"--",MiningStats.fmt(s.remaining()),MiningStats.small(s.rate()),
-            s.shards.pace(t),s.gems.pace(t)};
         int b=y0+bh+2;
         for(int i=0;i<5;i++){
             for(int j=0;j<2;j++){
                 int l=a+j*(half+2);
-                String value=j==0?values[i]:nums[i];
+                String value=(j==0?table.totals():table.rates()).get(i);
                 if(half<170&&value.equals("Waiting for HUD"))value="Waiting";
                 int tx=l+half-6-font.width(value);
                 g.fill(l,b,l+half,b+rowHeight-1,i%2==0?palette.panel:palette.bg);
-                text(g,j==0?labels[i]:right[i],l+5,b+(rowHeight-8)/2,palette.muted,tx-l-7);
+                text(g,(j==0?STATS_LEFT:STATS_RIGHT).get(i),l+5,b+(rowHeight-8)/2,palette.muted,tx-l-7);
                 text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:palette.text,half-4);
             }
             b+=rowHeight;
@@ -955,8 +951,7 @@ final class Menu extends Screen {
         b+=bh+7;
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
-            String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
-            int n=wrapped(g,cost+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,palette.text);
+            int n=wrapped(g,table.cost()+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,palette.text);
             n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,palette.muted);
             wrapped(g,"Estimates count increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,palette.muted);
             g.disableScissor();

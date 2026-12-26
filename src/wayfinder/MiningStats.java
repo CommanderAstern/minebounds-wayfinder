@@ -1,6 +1,7 @@
 package wayfinder;
 
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -36,9 +37,9 @@ final class MiningStats {
     static long now(){return System.nanoTime()/1_000_000L;}
     private static final int[] WINDOWS={0,5,10,15,30,60};
     private int window=1;
-    void loadWindow(Prefs prefs){window=prefs.num("statsWindow",1,WINDOWS.length);}
+    void loadWindow(Prefs prefs){table=null;window=prefs.num("statsWindow",1,WINDOWS.length);}
     void cycleWindow(Prefs prefs){
-        window=window%WINDOWS.length+1;
+        table=null;window=window%WINDOWS.length+1;
         prefs.set("statsWindow",window);
     }
     String windowLabel(){return window==1?"Session":WINDOWS[window-1]+" min";}
@@ -92,7 +93,7 @@ final class MiningStats {
         reset();
     }
     void reset(){
-        firstAt=sampled=infoUntil=0;xp=next=first=-1;
+        table=null;firstAt=sampled=infoUntil=0;xp=next=first=-1;
         mined=false;xpHistory.samples.clear();gems.clear();shards.clear();status="";
     }
     static double balance(String value){
@@ -115,7 +116,7 @@ final class MiningStats {
         if(p>40)return false;
         if(prestige>=0&&p!=prestige){reset();pending=false;}
         if(!rank.equals(r.group(2))&&prestige>=0)next=-1;
-        prestige=p;rank=r.group(2);seen=t;
+        table=null;prestige=p;rank=r.group(2);seen=t;
         int start=b+1;
         while(start<text.length()&&text.charAt(start)>='\uf000'&&text.charAt(start)<='\uf8ff')start++;
         var wallet=WALLET.matcher(text.substring(start));
@@ -138,9 +139,9 @@ final class MiningStats {
                 if(amount>100000000)continue;
                 if(first<0||amount<xp){first=amount;firstAt=t;xpHistory.samples.clear();}
                 xpHistory.record(t,amount);
-                sampled=t;xp=amount;next=-1;pending=false;status="";
+                table=null;sampled=t;xp=amount;next=-1;pending=false;status="";
             }else if(remaining.matches()&&xp>=0&&t-sampled<=3500){
-                next=Double.parseDouble(remaining.group(1).replace(",",""));infoUntil=0;
+                table=null;next=Double.parseDouble(remaining.group(1).replace(",",""));infoUntil=0;
             }
         }
     }
@@ -168,8 +169,26 @@ final class MiningStats {
     static String small(double value){
         if(value<0)return "--";
         if(value<10000)return fmt(value);
-        double div=value<1e6?1e3:value<1e9?1e6:1e9;
-        return String.format(Locale.US,"%.2f",value/div)+(div==1e3?"K":div==1e6?"M":"B");
+        double div=value<1e6?1e3:value<1e9?1e6:value<1e12?1e9:1e12;
+        return String.format(Locale.US,"%.2f",value/div)+(div==1e3?"K":div==1e6?"M":div==1e9?"B":"T");
+    }
+    // Format the settings table once per reading. The wallet can also go
+    // stale when the rank overlay disappears and no further readings arrive.
+    record Table(String rank,String badge,List<String> totals,List<String> rates,String cost,
+                 boolean staleShards,boolean staleGems){}
+    private Table table;
+    Table table(long t){
+        boolean staleShards=shards.stale(t),staleGems=gems.stale(t);
+        if(table!=null&&table.staleShards==staleShards&&table.staleGems==staleGems)return table;
+        int goal=goal(prestige);
+        String title=prestige<0?"Waiting for Exiles":"P"+prestige+"  /  Rank "+rank;
+        String badge=prestige==40?"Max prestige":prestige<0?"":"P"+(prestige+1)+" XP ETA   "+eta();
+        String fee=prestige>=0&&prestige<40?"P"+(prestige+1)+" also needs "+fmt(cost(prestige))+" gems. ":"";
+        var totals=List.of(fmt(xp),fmt(next),fmt(gained()),
+            shards.balance<0?"--":small(shards.gains),gems.balance<0?"--":small(gems.gains));
+        var rates=List.of(goal>0?fmt(goal):"--",fmt(remaining()),small(rate()),shards.pace(t),gems.pace(t));
+        table=new Table(title,badge,totals,rates,fee,staleShards,staleGems);
+        return table;
     }
     private long autoWait(long t){
         long sinceRequest=requested==0?AUTO_MS:t-requested;
