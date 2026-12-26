@@ -89,7 +89,7 @@ public final class Wayfinder implements ClientModInitializer {
     }
     private void plan(Point p){
         if(task!=null)task.cancel(true);
-        int id=++generation;Point goal=dest.p();planned=age;global=List.of();cursor=0;
+        int id=++generation;Point goal=dest.p();planned=age;global=List.of();cursor=0;detour=false;
         if(p.dist(goal)<=Walk.DIRECT)return;
         task=worker.submit(()->{
             Ground g=survey.ground();if(id!=generation)return;
@@ -110,21 +110,25 @@ public final class Wayfinder implements ClientModInitializer {
             });
         });
     }
-    private Point aim(Point p){
-        var goal=dest.p();
-        if(p.dist(goal)<=Walk.DIRECT){
-            global=List.of();cursor=0;status="Local";
-            if(task!=null){generation++;task.cancel(true);task=null;}
-            return goal;
-        }
+    private double alignSurface(Point p){
         double near=Double.POSITIVE_INFINITY;
         int limit=Math.min(global.size(),cursor+34);
         for(int i=cursor;i<limit;i++){
             double d=p.dist(global.get(i));
             if(d<near){near=d;cursor=i;}
         }
-        if(!global.isEmpty()&&near>13&&age-planned>70){origin=p;plan(p);}
-        return Walk.waypoint(p,goal,global,cursor);
+        return near;
+    }
+    private Point aim(Point p){
+        var goal=dest.p();
+        double near=alignSurface(p);
+        // A nearby pin can still be across a wall whose gate is outside
+        // the local search radius. Keep the atlas until a final leg succeeds.
+        if(p.dist(goal)>Walk.DIRECT&&!global.isEmpty()&&near>13&&age-planned>70){origin=p;plan(p);}
+        Point next=Walk.waypoint(p,goal,global,cursor,detour);
+        if(next.equals(goal))status="Local";
+        else if(!global.isEmpty())status=roughRoute?"Approx.":"Surface";
+        return next;
     }
     Cell cell(int x,int y,int z){
         var chunk=world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false);
@@ -295,6 +299,7 @@ public final class Wayfinder implements ClientModInitializer {
     Point origin;
     Walk search;
     boolean localComplete;
+    private boolean detour;
     String cue="";
     KeyMapping key;
     CodexView codex;
@@ -339,7 +344,7 @@ public final class Wayfinder implements ClientModInitializer {
     void eye(Place p){MapIndex.eye(prefs,p);checkTarget();}
     void stop(){
         queued=null;advised=false;roughRoute=false;arrivedSkull=null;generation++;if(task!=null)task.cancel(true);
-        localComplete=false;cue="";task=null;global=List.of();path=List.of();localLine.clear();dest=null;search=null;cursor=0;status="";
+        localComplete=false;detour=false;cue="";task=null;global=List.of();path=List.of();localLine.clear();dest=null;search=null;cursor=0;status="";
     }
     void start(Place p){
         if(!active||p==null){tell("Join MineBounds to navigate.");return;}
@@ -567,15 +572,20 @@ public final class Wayfinder implements ClientModInitializer {
                     var fresh=Walk.checkedPrefix(blocks,aligned,12);
                     boolean stale=fresh!=aligned||fresh.isEmpty()&&result.size()>1&&!result.getLast().equals(at);
                     boolean solved=!stale&&search.reached&&!search.intermediate;
-                    if(!fresh.isEmpty()&&(path.size()<2||solved||
+                    // Rejoin at the player's current position, not where this search
+                    // started. A failed shortcut must not replace a usable approach.
+                    boolean retry=!search.intermediate&&!search.reached&&!detour&&!global.isEmpty()
+                        &&alignSurface(p)<=13&&!Walk.waypoint(p,dest.p(),global,cursor,true).equals(dest.p());
+                    if(retry)detour=true;
+                    if(!fresh.isEmpty()&&(path.size()<2||solved||!retry&&
                             Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
                         path=fresh;localComplete=solved;
                     }
                     if(solved&&!fresh.isEmpty()){
-                        global=List.of();cursor=0;
+                        global=List.of();cursor=0;detour=false;
                         if(task!=null){generation++;task.cancel(true);task=null;}
                     }
-                    search=null;localAge=stale?-200:age;
+                    search=null;localAge=stale||retry?-200:age;
                     break;
                 }
                 if(System.nanoTime()>=deadline)break;

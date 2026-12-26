@@ -32,6 +32,43 @@ class GuidanceTest {
             }
         }
     }
+    static void distantGate(int wall,int span,int ticksPerStep){
+        // The target comes within 32 blocks well before the only pass through
+        // the wall. The pass lies beyond the direct search's 40-block radius.
+        var wf=new Wayfinder();
+        try{
+            var start=new Point(.5,1,.5);
+            var goal=new Point(wall+11.5,1,.5);
+            var atlas=new ArrayList<Point>();
+            for(int x=2;x<=wall-3;x+=2)atlas.add(new Point(x+.5,1,.5));
+            int corner=atlas.size()-1;
+            for(int z=2;z<=span+2;z+=2)atlas.add(new Point(wall-2.5,1,z+.5));
+            for(int x=wall-1;x<goal.x();x+=2)atlas.add(new Point(x+.5,1,span+2.5));
+            for(int z=span;z>=0;z-=2)atlas.add(new Point(goal.x(),1,z+.5));
+            World gate=(x,y,z)->y<1?Cell.FLOOR:x==wall&&Math.abs(z)<=span?Cell.BLOCKED:Cell.AIR;
+            var target=new Place("gate","pin","Passage",goal,"","",List.of(),List.of(),List.of(),List.of());
+            wf.origin=start;wf.dest=target;wf.localAge=-200;wf.planned=2000;wf.global=atlas;
+            Point player=start;
+            boolean crossed=false;
+            for(int tick=0;tick<1200&&!Routes.arrived(player,target);tick++){
+                wf.age++;wf.guide(player,gate,true);
+                if(wf.localLine.size()<2)continue;
+                check(wf.localLine.getFirst().equals(player)&&Walk.valid(gate,wf.path.get(0),wf.path.get(1)),"checked gate approach");
+                if((tick+1)%ticksPerStep==0)player=wf.path.get(1).center();
+                if(player.x()==wall+.5&&player.z()>span+1)crossed=true;
+            }
+            check(crossed&&Routes.arrived(player,target),"retain longer atlas detour after direct approach fails");
+            check(wf.localComplete&&wf.global.isEmpty(),"retire atlas after confirmed final leg");
+            wf.stop();
+            // A valid direct path takes priority even when the atlas still shows the detour.
+            var near=atlas.get(corner);
+            wf.origin=near;wf.dest=target;wf.localAge=-200;wf.global=atlas;wf.cursor=corner;
+            for(int i=0;i<20&&!wf.localComplete;i++){
+                wf.age++;wf.guide(near,(x,y,z)->y<1?Cell.FLOOR:Cell.AIR,true);
+            }
+            check(wf.localComplete&&wf.path.size()==15&&wf.global.isEmpty(),"new route prefers clear shortcut");
+        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+    }
     static void liveTrail(){
         var wf=new Wayfinder();
         try{
@@ -159,6 +196,8 @@ class GuidanceTest {
         searchPages();
         routeGeometry();
         liveTrail();
+        distantGate(55,52,4);
+        distantGate(35,40,2);
         var live=new Walk.LiveCells();
         int[] lookups={0};
         live.begin((x,y,z)->{lookups[0]++;return x<0?Cell.AIR:Cell.FLOOR;});

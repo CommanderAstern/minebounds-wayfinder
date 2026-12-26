@@ -69,13 +69,18 @@ final class Walk {
     final boolean intermediate;
     static final int DIRECT=32;
     static Point waypoint(Point from,Point goal,List<Point> surface,int cursor){
-        if(from.dist(goal)<=DIRECT)return goal;
+        return waypoint(from,goal,surface,cursor,false);
+    }
+    static Point waypoint(Point from,Point goal,List<Point> surface,int cursor,boolean detour){
+        boolean close=from.dist(goal)<=DIRECT;
+        if(close&&!detour)return goal;
         Point point=goal;
         if(cursor<surface.size()&&from.dist(surface.get(cursor))<=13){
             int ahead=cursor;
             while(ahead<surface.size()-1&&from.dist(surface.get(ahead))<26)ahead++;
-            point=surface.get(ahead);
+            if(!close||ahead<surface.size()-1)point=surface.get(ahead);
         }
+        if(close&&point.equals(goal))return goal;
         double d=from.dist(point);
         double scale=d>28?28/d:1;
         double y=point.equals(goal)||Math.abs(point.y()-from.y())>6?from.y():point.y();
