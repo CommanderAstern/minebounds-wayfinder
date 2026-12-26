@@ -17,8 +17,10 @@ final class Resale {
     static final Pattern CANDIDATE=Pattern.compile("sell|collector|black ?market|rogue|gems|ᴄᴏʟʟᴇᴄᴛᴏʀ|ʙʟᴀᴄᴋ|ʀᴏɢᴜᴇ",Pattern.CASE_INSENSITIVE);
     static final long AGE=86400;
     static final Pattern PRICE=Pattern.compile("(?i)\\b(collector|black\\s*market|rogue\\s*banker)(?:\\s+sell(?: value| price)?)?\\s*:\\s*(?:ꑛ\\s*([0-9][0-9,]{0,12})(?:\\s*gems?)?|([0-9][0-9,]{0,12})\\s*gems?)(?:\\s*(?:each|per item))?\\s*$");
+    private static final Pattern AMOUNT=Pattern.compile("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)");
     static String clean(String s){
-        return String.join(" ",Journal.fields(s.replace("ꑛ","GEMTOKEN"))).replace("GEMTOKEN","ꑛ").strip();
+        var fields=Journal.fields(s,true);
+        return fields.size()==1?fields.getFirst():String.join(" ",fields);
     }
     static Quote quote(List<String> lines,String model,long time){
         Quote best=null;
@@ -27,12 +29,13 @@ final class Resale {
             if(s.toLowerCase(Locale.ROOT).contains("unsellable"))return null;
             Matcher m=PRICE.matcher(s);if(!m.find())continue;
             String amount=m.group(2)!=null?m.group(2):m.group(3);
-            if(!amount.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))continue;
+            if(!AMOUNT.matcher(amount).matches())continue;
             long unit=Journal.number(amount);
-            String vendor=switch(m.group(1).toLowerCase(Locale.ROOT).replaceAll("\\s","")){
-                case "collector" -> "Collector";
-                case "blackmarket" -> "Black Market";
-                case "roguebanker" -> "Rogue Banker";
+            // PRICE already matched one of the three vendor names.
+            String vendor=switch(Character.toLowerCase(s.charAt(m.start(1)))){
+                case 'c' -> "Collector";
+                case 'b' -> "Black Market";
+                case 'r' -> "Rogue Banker";
                 default -> throw new IllegalArgumentException("Unknown vendor");
             };
             if(unit>0&&(best==null||unit>best.unit))best=new Quote(vendor,unit,time,model,false);

@@ -138,15 +138,33 @@ final class Journal {
         });
     }
     static final String CAPS="ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
-    static final Pattern GLYPHS=Pattern.compile("[\\ue000-\\uf8ff\\ua400-\\ua64f\\ua900-\\ua9ff\\r\\n]+");
-    static List<String> fields(String str){
-        StringBuilder b=new StringBuilder();
-        for(char c:str.toCharArray()){
-            if(c=='\ue0ff')continue;
-            int i=CAPS.indexOf(c);
-            b.append(i<0?c:(char)('a'+i));
+    static List<String> fields(String str){return fields(str,false);}
+    private static boolean separator(char c,boolean keepGem){
+        if(c=='\ue0ff'||keepGem&&c=='\ua45b')return false;
+        return c=='\r'||c=='\n'||c>='\ue000'&&c<='\uf8ff'||c>='\ua400'&&c<='\ua64f'||c>='\ua900'&&c<='\ua9ff';
+    }
+    // A pack spacer inside a word joins its two halves. The gem glyph
+    // separates menu fields but is part of the price in a vendor tooltip.
+    static List<String> fields(String str,boolean keepGem){
+        var result=new ArrayList<String>();
+        StringBuilder edited=null;
+        int start=0;
+        for(int i=0;i<=str.length();i++){
+            char c=i==str.length()?'\n':str.charAt(i);
+            if(separator(c,keepGem)){
+                String field=(edited==null?str.substring(start,i):edited.append(str,start,i).toString()).strip();
+                if(!field.isEmpty())result.add(field);
+                start=i+1;edited=null;
+            }else if(c>127){
+                int index=CAPS.indexOf(c);
+                if(index<0&&c!='\ue0ff')continue;
+                if(edited==null)edited=new StringBuilder();
+                edited.append(str,start,i);
+                if(index>=0)edited.append((char)('a'+index));
+                start=i+1;
+            }
         }
-        return Arrays.stream(GLYPHS.split(b.toString())).map(String::strip).filter(s->!s.isEmpty()).toList();
+        return List.copyOf(result);
     }
     static final Pattern COUNT=Pattern.compile("([\\d,]+)\\s*/\\s*([\\d,]+)");
     static final Pattern LEVEL=Pattern.compile("(?i)level(?:\\s*:\\s*|\\s+)(\\d+)\\s*/\\s*100");

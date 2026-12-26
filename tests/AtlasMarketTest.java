@@ -100,6 +100,12 @@ final class AtlasMarketTest {
             }
             check(detail.source(5,0)==recorded,"cosmetic rendering preserves terrain");
             var j=new Journal(dir.resolve("journal.json"));
+            check(Journal.fields("\ue112  \u1d00\ue0ff\u0299\r\n \u2003\ua900A  B\u2003\uf8ff\ua45b45")
+                .equals(List.of("ab","A  B","45")),"decode small caps, spacers, icon ranges and whitespace");
+            check(Journal.fields("\r\n\ue0ff\ue000\ua9ff\ua64f").isEmpty(),"ignore empty fields");
+            check(Resale.clean("GEMTOKEN\ue123\ua45b50").equals("GEMTOKEN \ua45b50"),"keep gem icon without replacing ordinary text");
+            check(Resale.quote(List.of("Collector: GEMTOKEN500"),"",100)==null,"literal text is not a gem icon");
+            check(Resale.quote(List.of("BLACK\tMarket: \ua45b3,500"),"",100).vendor().equals("Black Market"),"vendor spacing and case");
             var collector=Resale.quote(List.of("ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ100"),"kibble",100);
             check(collector!=null&&collector.unit()==100,"observed Collector format");
             check(Resale.quote(List.of("ʀᴇǫ. Ꜹ ʟᴠ 20ᴄᴏʟʟᴇᴄᴛᴏʀ: ꑛ2,000"),"hatchet",100).unit()==2000,"equipment format");

@@ -111,6 +111,28 @@ final class Performance {
             }
             return hash;
         });
+        var titles=List.of("Lynx Claws","Pet Kibble x6","\ue111\u1d20\u026a\u029f\u029f\u1d00\u0262\u1d07\u0280 \u1d04\u1d00\u0280\u1d05",
+            "\ue119Elder\ue0ff Treasure Map","Rare Dragon Card x3","Gold Ore");
+        var lore=List.of(List.of("\ue114Collector: \ua45b1,200"),List.of("Black Market: 50 gems"),
+            List.of("MB01 - 07/67\ue119Rogue Banker: \ua45b2,000"),List.of("No sell value"),
+            List.of("Gems: 60","Unsellable"),List.of("Collector: \ua45b6,700"));
+        measure("7200 inventory tooltips",()->{
+            long hash=1;
+            for(int i=0;i<7200;i++){
+                int k=i%titles.size();
+                hash=31*hash+Resale.name(titles.get(k)).hashCode();
+                var q=Resale.quote(lore.get(k),"",123);
+                if(q!=null)hash=31*hash+q.unit()+q.vendor().hashCode();
+            }
+            return hash;
+        });
+        String dialog="BROWSE\nMY LISTINGS 1...\nSELL\nNEWEST\n1/28\n"+
+            "1,240\ue111\ue114Pet Kibble \u00d72\nby Player - 3h ago\n".repeat(24);
+        measure("500 AH pages field decoding",()->{
+            long hash=1;
+            for(int i=0;i<500;i++)hash=31*hash+Journal.fields(dialog).hashCode();
+            return hash;
+        });
         long epoch=100000;
         var quote=new Resale.Quote("Collector",2000,epoch,"",false);
         var listings=new ArrayList<Journal.Offer>();
