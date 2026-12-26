@@ -30,8 +30,9 @@ final class CodexView {
     private final Wayfinder wf;
     private final Minecraft mc=Minecraft.getInstance();
     private final Font font=mc.font;
-    private final Codex book;
-    private final Set<String> saved;
+    private Crafting crafts;
+    private Codex book;
+    private Set<String> saved;
     private final Map<String,ItemStack> models=new HashMap<>();
     private static final Identifier SHEET=Chart.texture("codex_items"),FACES=Chart.texture("codex_faces");
     private record Hit(int x,int y,int w,int h,Entry entry,Runnable run){
@@ -87,11 +88,7 @@ final class CodexView {
     private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed;
     private List<Entry> results;
     private List<Row> rows=List.of();
-    CodexView(Wayfinder wf){
-        this.wf=wf;
-        book=wf.crafting().book;
-        saved=book.saved(wf.prefs);
-    }
+    CodexView(Wayfinder wf){this.wf=wf;}
     private int option(Option option){return option.index(wf.prefs);}
     private void readSettings(){
         columns=wf.prefs.num("codexColumns",AUTO,MAX_COLUMNS);
@@ -101,10 +98,14 @@ final class CodexView {
         backdrop=Codex.background(wf.prefs);
         tipMode=option(Option.TIPS);
     }
-    void attach(Screen screen){
+    private void prepare(){
+        if(book==null){
+            crafts=wf.crafting();
+            if(crafts==null)return;
+            book=crafts.book;
+            saved=book.saved(wf.prefs);
+        }
         readSettings();
-        library=screen instanceof Library;settings=false;
-        pressed=-1;focus(0);hover=null;targets.clear();
         closeDetails();
         int start=Codex.initialTab(wf.prefs,tab);
         int lastPage=page;
@@ -113,9 +114,23 @@ final class CodexView {
         }
         filter();page=lastPage;
         if(library&&!results.isEmpty())open(results.getFirst(),false);
+    }
+    void attach(Screen screen){
+        library=screen instanceof Library;settings=false;
+        pressed=-1;focus(0);hover=null;targets.clear();
+        prepare();
         ScreenEvents.remove(screen).register(s->focus(0));
         ScreenEvents.afterExtract(screen).register((s,g)->{
-            if(live(s))draw(s,g);else focus(0);
+            if(!active(s)){focus(0);return;}
+            // Poll only while the current inventory is visible. A closed
+            // screen must never steal focus when the worker finishes.
+            if(book==null)prepare();
+            if(book==null){
+                String msg=wf.codexFailed()?"Codex unavailable":"Loading Codex...";
+                g.text(font,msg,Math.max(4,g.guiWidth()-font.width(msg)-7),7,palette.text);
+                return;
+            }
+            draw(s,g);
         });
         ScreenMouseEvents.allowMouseClick(screen).register((s,e)->{
             if(!live(s))return true;
@@ -138,16 +153,17 @@ final class CodexView {
             return false;
         });
     }
-    private boolean live(Screen s){
+    private boolean live(Screen s){return book!=null&&active(s);}
+    private boolean active(Screen s){
         return wf.active&&Codex.enabled(wf.prefs)&&mc.player!=null&&mc.gui.screen()==s;
     }
     private boolean pinnedFilter(){return tab==0&&Codex.FILTER[0][category].equals("Pinned");}
     private void quantity(int next){
         qty=Math.clamp(next,1,99);
-        if(wf.crafting().quantity(selected.name())>0)wf.crafting().set(selected.name(),qty);
+        if(crafts.quantity(selected.name())>0)crafts.set(selected.name(),qty);
     }
     private void filter(){
-        var list=book.filter(tab,category,search,savedOnly?saved:null,wf.crafting().pins());
+        var list=book.filter(tab,category,search,savedOnly?saved:null,crafts.pins());
         results=Codex.sorted(list,option(Option.SORT),saved);
         page=0;
     }
@@ -161,7 +177,7 @@ final class CodexView {
             if(back.size()>=48)back.removeLast();
             back.push(new State(selected,spot,scroll,qty,uses,map,detail,reading,lineOffset,copy));
         }
-        reading=false;carried.clear();selected=e;uses=showUses;focus(0);spot=0;map=false;qty=Math.max(1,wf.crafting().quantity(e.name()));detail="";
+        reading=false;carried.clear();selected=e;uses=showUses;focus(0);spot=0;map=false;qty=Math.max(1,crafts.quantity(e.name()));detail="";
         if(e.tab()!=0&&!search.isBlank()&&e.rows().stream().anyMatch(r->Codex.lower(r.label()).contains(Codex.lower(search))))detail=search;
         lastBag=-1;
         refresh();
@@ -170,7 +186,7 @@ final class CodexView {
         if(reading){reading=false;return;}
         if(map){map=false;return;}
         if(back.isEmpty()){closeDetails();return;}
-        var v=back.pop();selected=v.entry;spot=v.spot;qty=wf.crafting().quantity(selected.name());if(qty==0)qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
+        var v=back.pop();selected=v.entry;spot=v.spot;qty=crafts.quantity(selected.name());if(qty==0)qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
         focus(0);refresh();scroll=v.scroll;reading=v.reading;lineOffset=v.offset;copy=v.copy;lastBag=-1;
     }
     private void mark(Entry e){
@@ -470,7 +486,7 @@ final class CodexView {
         int size=!library&&e.tab()==0&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
         art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
         if(label)text(g,e.name(),x+4,y+height-11,active?palette.accent:palette.text,width-7);
-        if(wf.crafting().quantity(e.name())>0){
+        if(crafts.quantity(e.name())>0){
             g.fill(x,y,x+9,y+11,palette.color(0xf00b1621,palette.bg));
             pushpin(g,x+1,y+1,palette.accent);
         }
@@ -613,7 +629,7 @@ final class CodexView {
             tile(g,results.get(start+i),a,y,b-a-1,t-y-1,names,false);
         }
         if(results.isEmpty()){
-            if(pinnedFilter()&&wf.crafting().pins().isEmpty()){
+            if(pinnedFilter()&&crafts.pins().isEmpty()){
                 text(g,"No pins yet",x+3,top+8,palette.accent,width-6);
                 text(g,"Recipe > Pin recipe",x+3,top+22,palette.muted,width-6);
                 button(g,x,top+38,width,16,"Recipes",palette.selected,palette.accent,()->{category=1;search="";savedOnly=false;filter();});
@@ -743,10 +759,9 @@ final class CodexView {
             button(g,x+48,top,15,15,"+",palette.raised,palette.text,()->quantity(qty+1));
             boolean recipe=Crafting.recipe(e);
             if(recipe){
-                var craft=wf.crafting();
-                boolean tracked=craft.quantity(e.name())>0;
+                boolean tracked=crafts.quantity(e.name())>0;
                 pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?palette.selected:Obsidian.active()?palette.primary:palette.raised,Obsidian.active()?palette.text:palette.accent,()->{
-                    craft.set(e.name(),tracked?0:qty);
+                    crafts.set(e.name(),tracked?0:qty);
                     if(pinnedFilter())filter();
                 });
             }

@@ -316,13 +316,21 @@ public final class Wayfinder implements ClientModInitializer {
     KeyMapping key;
     CodexView codex;
     private Crafting crafts;
-    // Loading the item catalogue on the render thread can stall a map pan.
-    // Use the compact marker until the shared Codex artwork is available.
+    // The inventory, crafting HUD and map share one lazy load. Only decode
+    // bundled data on the worker. Preferences stay on the client thread.
     private CompletableFuture<Codex> mapBook;
+    boolean codexFailed(){return mapBook!=null&&mapBook.isCompletedExceptionally();}
+    private Codex bookIfReady(){
+        if(crafts!=null)return crafts.book;
+        if(mapBook==null){
+            if(worker.isShutdown())return null;
+            mapBook=CompletableFuture.supplyAsync(Codex::new,worker);
+        }
+        if(!mapBook.isDone()||codexFailed())return null;
+        return mapBook.getNow(null);
+    }
     Codex.Entry portrait(String name){
-        if(crafts!=null)return crafts.book.portraits.get(name);
-        if(mapBook==null)mapBook=CompletableFuture.supplyAsync(Codex::new,worker);
-        Codex book=mapBook.isCompletedExceptionally()?null:mapBook.getNow(null);
+        var book=bookIfReady();
         return book==null?null:book.portraits.get(name);
     }
     boolean mobArt(GuiGraphicsExtractor g,Place p,int x,int y,int size){
@@ -335,11 +343,16 @@ public final class Wayfinder implements ClientModInitializer {
     }
     Crafting crafting(){
         if(crafts==null){
-            Codex book=mapBook==null||mapBook.isCompletedExceptionally()?null:mapBook.getNow(null);
-            crafts=new Crafting(book==null?new Codex():book,prefs);
+            var book=bookIfReady();
+            if(book==null)return null;
+            crafts=new Crafting(book,prefs);
             mapBook=null;
         }
         return crafts;
+    }
+    void drawCrafting(GuiGraphicsExtractor g,boolean preview){
+        var ready=crafting();
+        if(ready!=null)ready.draw(g,this,preview);
     }
     Future<?> task;
     static Point here(Minecraft mc){var p=mc.player;return new Point(p.getX(),p.getY(),p.getZ());}
@@ -642,7 +655,7 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
         int w=g.guiWidth(),h=g.guiHeight();
         layout.card(g,false);
-        if(Codex.enabled(prefs)&&prefs.values.containsKey(Crafting.KEY))crafting().draw(g,this,false);
+        if(Codex.enabled(prefs)&&prefs.values.containsKey(Crafting.KEY))drawCrafting(g,false);
         if(journal!=null)journalHud(g,mc);
         if(auctions.running&&!auctions.single&&auctions.pass.total>0&&prefs.on("ahSummary")){
             String progress=mc.font.plainSubstrByWidth(auctions.progress(),Math.min(190,w-20));

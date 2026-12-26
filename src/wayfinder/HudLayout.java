@@ -103,7 +103,7 @@ final class HudLayout {
             g.fill(a.x,a.y,a.x+a.w,a.y+17,layout.back(palette.selected));
             g.text(font,"Market & quest alerts",a.x+6,a.y+4,palette.accent);
             layout.card(g,true);
-            if(visible(layout.craft))wf.crafting().draw(g,wf,true);
+            if(visible(layout.craft))wf.drawCrafting(g,true);
             for(var panel:new PanelPosition[]{q,a,layout.stats,layout.craft})
                 if(visible(panel)&&(panel==held||held==null&&panel.contains(g.mouseX(),g.mouseY())))
                     g.fill(panel.x,panel.y,panel.x+panel.w,panel.y+2,palette.gold);

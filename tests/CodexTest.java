@@ -9,6 +9,24 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static wayfinder.Verify.check;
 
 final class CodexTest {
+    static void sharedCatalogue(Path path)throws Exception{
+        var wf=new Wayfinder();
+        var gate=new java.util.concurrent.CountDownLatch(1);
+        try{
+            wf.prefs=new Prefs(path);
+            wf.worker.submit(()->gate.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            check(wf.portrait("Crystal Elk")==null,"compact marker during load");
+            check(wf.crafting()==null&&!wf.codexFailed(),"inventory waits without decoding on client");
+            wf.prefs.values.setProperty(Crafting.KEY,"2:Lynx Claws");
+            gate.countDown();
+            wf.worker.submit(()->{}).get(5,java.util.concurrent.TimeUnit.SECONDS);
+            var portrait=wf.portrait("Crystal Elk");
+            var craft=wf.crafting();
+            check(portrait!=null&&craft!=null&&portrait==craft.book.portraits.get("Crystal Elk"),"shared portrait catalogue");
+            check(craft==wf.crafting()&&craft.quantity("Lynx Claws")==2,"load pins once from current preferences");
+            check(wf.portrait("Crystal Elk")==portrait,"portrait reuse after crafting opens");
+        }finally{gate.countDown();wf.worker.shutdownNow();Auctions.instance=null;}
+    }
     static void run() throws Exception {
         check(Menu.NAV.length==Menu.GROUPS.length&&Menu.ORDER.length==5&&Menu.ORDER.length==Menu.GROUPS.length,"aligned menu icons");
         check(!Arrays.asList(Menu.GROUPS).contains("Codex")&&Arrays.stream(Menu.ORDER).noneMatch(i->i==10),"no Codex navigation tab");
@@ -108,6 +126,7 @@ final class CodexTest {
         check(c.filter(0,0,"",Set.of("Chest")).equals(List.of(chest)),"saved only");
         Path path=Files.createTempDirectory("wf-codex-");
         try{
+            sharedCatalogue(path);
             var p=new Prefs(path);
             Theme.load(p);
             check(Theme.palette==Theme.OBSIDIAN&&Theme.palette.accent==0xffe4b5ff,"Obsidian by default");
