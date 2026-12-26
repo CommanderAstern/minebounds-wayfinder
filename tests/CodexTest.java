@@ -9,6 +9,33 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static wayfinder.Verify.check;
 
 final class CodexTest {
+    static net.minecraft.client.gui.Font testFont(net.minecraft.client.StringSplitter splitter){
+        return new net.minecraft.client.gui.Font(null){
+            @Override public List<net.minecraft.util.FormattedCharSequence> split(net.minecraft.network.chat.FormattedText text,int width){
+                var lines=splitter.splitLines(text,width,net.minecraft.network.chat.Style.EMPTY);
+                return net.minecraft.locale.Language.getInstance().getVisualOrder(lines);
+            }
+        };
+    }
+    static void descriptions(){
+        var font=testFont(new net.minecraft.client.StringSplitter((cp,style)->6));
+        var body=new CodexView.TextBlock();
+        var facts=new ArrayList<>(List.of("Crafted","Rare"));
+        var guide=body.wrap(font,"Item note",facts,80,1);
+        check(guide.size()==3&&body.intro==1,"guide heading and facts");
+        check(body.wrap(font,"Item note",List.copyOf(facts),80,1)==guide,"scroll reuses the wrapped guide");
+        var bag=body.wrap(font,null,facts,80,1);
+        check(bag.size()==2&&body.intro==0,"bag has no guide heading");
+        facts.set(0,"Found in the mountains");
+        var changed=body.wrap(font,null,facts,80,1);
+        check(changed!=bag&&changed.size()>2,"updated lore reflows within the same second");
+        var resized=body.wrap(font,null,facts,220,1);
+        check(resized.size()==2,"resize rewraps the item");
+        var fresh=body.wrap(font,null,facts,220,2);
+        check(fresh!=resized,"refresh font measurements");
+        body.clear();
+        check(body.wrap(font,null,facts,220,2)!=fresh,"discard bag text on close");
+    }
     static void sharedCatalogue(Path path)throws Exception{
         var wf=new Wayfinder();
         var gate=new java.util.concurrent.CountDownLatch(1);
@@ -28,6 +55,7 @@ final class CodexTest {
         }finally{gate.countDown();wf.worker.shutdownNow();Auctions.instance=null;}
     }
     static void run() throws Exception {
+        descriptions();
         check(Menu.NAV.length==Menu.GROUPS.length&&Menu.ORDER.length==5&&Menu.ORDER.length==Menu.GROUPS.length,"aligned menu icons");
         check(!Arrays.asList(Menu.GROUPS).contains("Codex")&&Arrays.stream(Menu.ORDER).noneMatch(i->i==10),"no Codex navigation tab");
         check(CodexView.widthStep(new KeyEvent(KEY_RIGHT,KEYCODE_RIGHT,0,false))==1,"widen with right");

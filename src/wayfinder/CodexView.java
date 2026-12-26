@@ -15,6 +15,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.item.*;
 import wayfinder.Codex.*;
@@ -30,6 +31,27 @@ final class CodexView {
     private final Wayfinder wf;
     private final Minecraft mc=Minecraft.getInstance();
     private final Font font=mc.font;
+    // Keep only the current popup and tooltip. Wrapping the full lore is
+    // independent of scrolling, but live bag text can change on any sample.
+    static final class TextBlock {
+        private String note;
+        private List<String> facts;
+        private int width;
+        private long second;
+        private List<FormattedCharSequence> lines=List.of();
+        int intro;
+        void clear(){facts=null;note=null;lines=List.of();intro=0;}
+        List<FormattedCharSequence> wrap(Font font,String note,List<String> facts,int width,long second){
+            if(this.width==width&&this.second==second&&Objects.equals(this.note,note)&&facts.equals(this.facts))return lines;
+            var next=new ArrayList<FormattedCharSequence>();
+            if(note!=null)next.addAll(font.split(Component.literal(note),width));
+            intro=next.size();
+            for(String fact:facts)next.addAll(font.split(Component.literal(fact),width));
+            this.width=width;this.second=second;this.note=note;this.facts=List.copyOf(facts);
+            lines=next;return lines;
+        }
+    }
+    private final TextBlock tooltip=new TextBlock(),body=new TextBlock();
     private Crafting crafts;
     private Codex book;
     private Set<String> saved;
@@ -119,7 +141,9 @@ final class CodexView {
         library=screen instanceof Library;settings=false;
         pressed=-1;focus(0);hover=null;targets.clear();
         prepare();
-        ScreenEvents.remove(screen).register(s->focus(0));
+        ScreenEvents.remove(screen).register(s->{
+            focus(0);body.clear();tooltip.clear();carried.clear();held.clear();lastBag=-1;
+        });
         ScreenEvents.afterExtract(screen).register((s,g)->{
             if(!active(s)){focus(0);return;}
             // Poll only while the current inventory is visible. A closed
@@ -169,7 +193,7 @@ final class CodexView {
     }
     private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
     private void closeDetails(){
-        reading=false;carried.clear();selected=null;back.clear();map=uses=false;focus(0);detail="";rows=List.of();
+        reading=false;carried.clear();body.clear();selected=null;back.clear();map=uses=false;focus(0);detail="";rows=List.of();
     }
     private void open(Entry e,boolean showUses){
         if(e==null)return;
@@ -376,7 +400,7 @@ final class CodexView {
             g.nextStratum();
             if(preview!=null&&hover==preview){
                 int tw=Math.min(240,w-12);
-                var lines=font.split(Component.literal(preview.note()),tw-12);
+                var lines=tooltip.wrap(font,preview.note(),List.of(),tw-12,wf.second);
                 int count=Math.min(3,lines.size()),th=32+10*count;
                 int x=mx>tw+10?mx-tw-6:Math.min(w-tw-4,mx+8),y=Math.clamp(my+9,4,h-th-4);
                 box(g,x,y,tw,th,palette.color(0xff425d6d,0x5a5a5a),palette.color(0xff0a1624,palette.bg));
@@ -649,7 +673,6 @@ final class CodexView {
     }
     private void drawInfo(GuiGraphicsExtractor g,Entry e,int x,int top,int width,int bottom){
         int right=x+width;
-        var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
         inventory();
         int count=carried.size();
         if(copy>count){copy=0;lineOffset=0;}
@@ -661,10 +684,8 @@ final class CodexView {
                 ()->{copy=copy%count+1;lineOffset=0;});
             top+=19;
         }
-        if(copy==0)lines.addAll(font.split(Component.literal(e.note()),width-12));
-        int intro=lines.size();
-        for(String fact:copy==0?e.facts():carried.get(copy-1))
-            lines.addAll(font.split(Component.literal(fact),width-12));
+        var lines=body.wrap(font,copy==0?e.note():null,copy==0?e.facts():carried.get(copy-1),width-12,wf.second);
+        int intro=body.intro;
         int visible=Math.max(1,(bottom-top-25)/12);
         lineMax=Math.max(0,lines.size()-visible);
         lineOffset=Math.clamp(lineOffset,0,lineMax);
@@ -736,7 +757,7 @@ final class CodexView {
         }
         if(!uses&&e.tab()==0){
             int available=width-43;
-            var lines=font.split(Component.literal(e.note()),available);
+            var lines=body.wrap(font,e.note(),List.of(),available,wf.second);
             int count=Math.min(2,lines.size());
             g.fill(x,top,right,top+22,palette.panel);
             for(int i=0;i<count;i++)g.text(font,lines.get(i),x+3,top+2+i*10,palette.text);
@@ -745,7 +766,7 @@ final class CodexView {
             top+=25;
         }else if(!uses&&!e.note().isEmpty()){
             int n=0;
-            for(var line:font.split(Component.literal(e.note()),width)){
+            for(var line:body.wrap(font,e.note(),List.of(),width,wf.second)){
                 if(++n>2)break;
                 g.text(font,line,x,top,palette.muted);top+=10;
             }

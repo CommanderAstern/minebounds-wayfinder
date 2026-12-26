@@ -183,6 +183,21 @@ final class Performance {
             return hash;
         });
         var book=new Codex();
+        var font=CodexTest.testFont(splitter);
+        var descriptions=book.entries.values().stream().filter(e->e.tab()==0&&e.facts().size()>=8).limit(20).toList();
+        Verify.check(!descriptions.isEmpty(),"description fixture");
+        measure("2400 Codex info frames",()->{
+            long hash=1;
+            var body=new CodexView.TextBlock();
+            for(int frame=0;frame<2400;frame++){
+                var item=descriptions.get(frame/120%descriptions.size());
+                int width=frame%360<240?196:288;
+                var lines=body.wrap(font,item.note(),item.facts(),width,frame/60);
+                int intro=body.intro;
+                hash=31*hash+intro+lines.size()*17;
+            }
+            return hash;
+        });
         var terms=List.of("","c","ca","car","card","card pack","l","lynx","chest","diamond");
         measure("300 Codex searches",()->{
             long hash=1;
