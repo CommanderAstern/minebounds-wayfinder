@@ -52,6 +52,8 @@ final class Marker {
         projection.transform(out);
     }
     void guidance(Minecraft mc,GuiGraphicsExtractor g,java.util.List<Point> path,java.util.List<Atlas.Place> skulls,Wayfinder wf,Point here){
+        boolean nearby=wf.prefs.on("nearby")&&wf.prefs.on("skullsVisible");
+        if(wf.dest==null&&!nearby)return;
         var camera=mc.gameRenderer.mainCamera();var eye=camera.position();
         camera.getViewRotationProjectionMatrix(projection.identity());
         int w=g.guiWidth(),h=g.guiHeight();
@@ -110,9 +112,10 @@ final class Marker {
                 g.text(mc.font,label,x,y,palette.localRoute());
             }
         }
-        if(wf.prefs.on("nearby"))for(var p:skulls){
+        if(nearby)for(var p:skulls){
             Point q=p.p();
-            if(p==wf.dest||wf.hidden(p)||q.dist(here)>=48)continue;
+            double dx=q.x()-here.x(),dz=q.z()-here.z();
+            if(p==wf.dest||dx*dx+dz*dz>=48*48||wf.hidden(p))continue;
             clip.set((float)(q.x()-eye.x),(float)(q.y()+.65-eye.y),(float)(q.z()-eye.z),1);
             projection.transform(clip);
             if(clip.w<=0)continue;

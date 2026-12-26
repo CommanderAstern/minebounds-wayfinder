@@ -48,12 +48,22 @@ final class Walk {
     boolean reached;
     // Reuse collision samples only for this incremental search. Validate the
     // next edge against the live world before drawing it.
-    final Map<Pos,Cell> samples=new HashMap<>();
+    // A search stays within 40 blocks of its origin, plus headroom and
+    // jump checks. Allocate only occupied 8x8x8 sections. Zero means unknown.
+    private static final Cell[] CELLS=Cell.values();
+    private final byte[][] samples=new byte[12*12*12][];
     World cache(World world){
         return (x,y,z)->{
-            var key=new Pos(x,y,z);
-            var cell=samples.get(key);
-            if(cell==null){cell=world.at(x,y,z);samples.put(key,cell);}
+            int a=x-start.x+48,b=y-start.y+48,c=z-start.z+48;
+            if((a|b|c)<0||a>=96||b>=96||c>=96)return world.at(x,y,z);
+            int section=(a>>3)+12*((c>>3)+12*(b>>3));
+            byte[] cells=samples[section];
+            if(cells==null)samples[section]=cells=new byte[512];
+            int i=(a&7)|((c&7)<<3)|((b&7)<<6);
+            int value=cells[i];
+            if(value!=0)return CELLS[value-1];
+            Cell cell=world.at(x,y,z);
+            cells[i]=(byte)(cell.ordinal()+1);
             return cell;
         };
     }
@@ -172,7 +182,8 @@ final class Walk {
     void offer(Node n,Pos m,int cost){
         if(m==null||Math.abs(m.x-start.x)>40||Math.abs(m.z-start.z)>40||Math.abs(m.y-start.y)>40)return;
         int g=n.g+cost;
-        if(g>=costs.getOrDefault(m,Integer.MAX_VALUE))return;
+        Integer known=costs.get(m);
+        if(known!=null&&g>=known)return;
         costs.put(m,g);queue.add(new Node(m,g,g+h(m),n));
     }
     boolean advance(World world,int budget){
@@ -200,9 +211,10 @@ final class Walk {
         return queue.isEmpty()||visits>=cap;
     }
     List<Pos> path(){
-        LinkedList<Pos> result=new LinkedList<>();
-        for(Node n=best;n!=null;n=n.parent)result.addFirst(n.p);
-        return new ArrayList<>(result);
+        var result=new ArrayList<Pos>();
+        for(Node n=best;n!=null;n=n.parent)result.add(n.p);
+        Collections.reverse(result);
+        return result;
     }
     static double turn(Point here,Point there,double yaw){
         double heading=Math.toDegrees(Math.atan2(here.x()-there.x(),there.z()-here.z()));

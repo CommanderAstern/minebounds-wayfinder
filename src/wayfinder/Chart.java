@@ -34,8 +34,9 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     Place hit(double mx,double my,List<Place> pins,Wayfinder wf){
         Place best=null;double d=7;
         for(Place p:pins){
-            if(wf.hidden(p))continue;
-            double r=Math.hypot(mx-px(p.p()),my-py(p.p()));
+            double dx=mx-px(p.p());
+            if(Math.abs(dx)>=d||wf.hidden(p))continue;
+            double r=Math.hypot(dx,my-py(p.p()));
             if(r<d){best=p;d=r;}
         }
         return best;
@@ -96,8 +97,10 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         for(int j=Math.max(0,tz-span);j<=Math.min(Survey.ROWS-1,tz+span);j++)
         for(int i=Math.max(0,tx-span);i<=Math.min(Survey.COLS-1,tx+span);i++){
             int a=i*16+Ground.X,b=j*16+Ground.Z;
-            int u=x(view.u(a+8,b+8)),v=y(projectedY(a+8,b+8));
-            if(!inside(u,v)||!wf.survey.tiles.containsKey(j*Survey.COLS+i))continue;
+            int u=x(view.u(a+8,b+8));
+            if(u<left||u>=left+w||!wf.survey.tiles.containsKey(j*Survey.COLS+i))continue;
+            int v=y(projectedY(a+8,b+8));
+            if(v<top||v>=top+h)continue;
             if(view.tilted()){
                 int d=Math.clamp((int)(zoom*2),1,5);
                 g.fill(u-d,v-d,u+d,v+d,palette.color(0xaa64fcd6,palette.accent));
@@ -193,7 +196,8 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         background(g);
         if(detail!=null)detail.draw(this,g);
         g.fill(left,top,left+w,top+h,mini?0x23091a2a:0x10091928);
-        boolean motion=!mini&&wf.prefs.on("motion");
+        boolean light=wf.prefs.on("lowPower");
+        boolean motion=!mini&&!light&&wf.prefs.on("motion");
         if(motion&&view.tilted())Atmosphere.draw(g,this);
         if(!mini&&wf.prefs.on("coverage")&&zoom>.28)coverage(g,wf);
         var mc=Minecraft.getInstance();var here=Wayfinder.here(mc);
@@ -217,13 +221,14 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
                 trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?palette.roughRoute():palette.worldRoute(),mini,true);
             trail(g,local,0,null,null,palette.localRoute(),mini,true);
         }
-        for(Place place:mini?wf.skulls:pins){
-            if(place==focus||wf.hidden(place)||(mini&&!wf.prefs.on("nearby")))continue;
-            int a=px(place.p()),b=py(place.p());if(!inside(a,b))continue;
-            if(!mini&&zoom>=1.9&&Routes.mob(place)&&wf.art.mob(g,place,a-7,b-7,14))continue;
+        if(!mini||wf.prefs.on("nearby")&&wf.prefs.on("skullsVisible"))for(Place place:mini?wf.skulls:pins){
+            if(place==focus)continue;
+            int a=px(place.p());if(a<left||a>=left+w)continue;
+            int b=py(place.p());if(b<top||b>=top+h||wf.hidden(place))continue;
+            if(!mini&&!light&&zoom>=1.9&&Routes.mob(place)&&wf.art.mob(g,place,a-7,b-7,14))continue;
             int glyph=symbol(place);
             boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
-            if(Obsidian.active()&&full&&(glyph==29||glyph==28)){
+            if(!light&&Obsidian.active()&&full&&(glyph==29||glyph==28)){
                 Obsidian.mapIcon(g,glyph,a,b);
                 continue;
             }

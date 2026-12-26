@@ -8,6 +8,8 @@ import java.nio.file.*;
 class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
     public static void main(String[] args)throws Exception{
+        for(long n:new long[]{0,1,-5,999,1000,-1000,12345678,999999999999L,Long.MIN_VALUE,Long.MAX_VALUE})
+            check(Book.fmt(n).equals(String.format(Locale.US,"%,d",n)),"grouped counter "+n);
         StatsTest.run();
         CodexTest.run();
         JournalTest.run();
@@ -36,6 +38,10 @@ class Verify {
         }
         Files.delete(folder.resolve("settings.properties"));
         Prefs cfg=new Prefs(folder);
+        check(!cfg.on("lowPower"),"full quality by default");
+        cfg.toggle("lowPower");
+        check(new Prefs(folder).on("lowPower")&&cfg.on("motion"),"low power retains map motion setting");
+        cfg.toggle("lowPower");
         check(!cfg.on("ahAllPages")&&new Auctions(null).refresh(),"fresh install defaults to one response");
         check(!cfg.on("rankaOnly")&&cfg.on("ahSummary"),"mute opt-in and scan summary defaults");
         check(Wayfinder.memberChat("ABC \ua8f6 \ue154\ua8eb [Player head] Player: hi"),"member glyph");

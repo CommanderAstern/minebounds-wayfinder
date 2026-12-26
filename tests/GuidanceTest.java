@@ -18,6 +18,17 @@ class GuidanceTest {
         check(s.n==4,"no line behind");
         var pos=new Pos(0,1,0);
         World flat=(x,y,z)->y==0?Cell.FLOOR:Cell.AIR;
+        var walk=new Walk(pos.center(),pos.center());
+        int[] reads={0};
+        var cells=Cell.values();
+        World patterned=(x,y,z)->cells[Math.floorMod(x*11+y*3-z, cells.length)];
+        World sampled=walk.cache((x,y,z)->{reads[0]++;return patterned.at(x,y,z);});
+        for(int pass=0;pass<2;pass++){
+            for(int x=-43;x<=43;x+=7)for(int y=-42;y<=44;y+=7)for(int z=-43;z<=43;z+=7)
+                check(sampled.at(x,y,z)==patterned.at(x,y,z),"collision section "+pass);
+            check(reads[0]==13*13*13,"one read per block across search slices");
+        }
+        check(sampled.at(-100,200,2)==patterned.at(-100,200,2),"out of search bounds");
         Point far=new Point(512.5,1,.5),from=pos.center();
         for(int leg=0;leg<32&&!from.equals(far);leg++){
             var target=Walk.waypoint(from,far,List.of(),0);
@@ -104,10 +115,16 @@ class GuidanceTest {
         var spawn=atlas.all.get("warp:spawn").p();
         var w15=atlas.all.get("W15").p();
         var guide=ground.route(spawn,w15);
+        ground.route(w15,spawn);
+        Thread.currentThread().interrupt();
+        check(ground.route(spawn,w15).isEmpty()&&Thread.interrupted(),"cancel surface routing");
+        check(guide.equals(ground.route(spawn,w15)),"surface search reuse after cancellation and reverse");
         var first=Walk.waypoint(spawn,w15,guide,0);
         check(!guide.isEmpty()&&guide.contains(first)&&first.dist(spawn)>=26&&first.dist(spawn)<=28,"Wardenfall to W15 first surface leg");
         System.out.println("Wardenfall to W15 surface samples="+guide.size()+", first leg="+first.coords());
         var view=Relief.view(true);
+        for(int x:new int[]{0,17,Ground.W-2,Ground.W-1})for(int z:new int[]{0,35,Ground.H-2,Ground.H-1})
+            check(view.centerHeight(x,z)==view.surface(Ground.X+x*2+1,Ground.Z+z*2+1),"grid height including border");
         var under=new Point(82,116,353);
         check(Math.abs(view.floorV(under)-(.36*82+.48*353-.52*19))<1e-7,"walk under roof");
         check(Relief.FLAT.floorV(under)==353,"flat walk");

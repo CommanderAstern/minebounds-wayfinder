@@ -437,7 +437,7 @@ final class Menu extends Screen {
     Menu(Wayfinder wf,int tab){
         super(Component.literal("Wayfinder • MineBounds"));
         this.wf=wf;prefs=wf.prefs;this.tab=tab;
-        wf.survey.detail.refresh();
+        wf.survey.detail.refresh(prefs.on("lowPower"));
         if(tab==0){this.tab=2;selected=wf.dest;}
         if(tab==11){this.tab=5;settingsPage=7;}
     }
@@ -994,9 +994,16 @@ final class Menu extends Screen {
         String[] keys={"markers","mini","learn","coverage","motion","nearby","click","advance","mutationHud"};
         for(int i=0;i<keys.length;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
         button(g,a+half+2,body+5*r,half,r-2,"Timers & alerts >",palette.raised,palette.accent,()->tab(4));
-        button(g,a,body+r*6,half,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
-        button(g,a+half+2,body+r*6,half,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
         int third=(w-8)/3;
+        button(g,a,body+r*6,third-2,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
+        button(g,a+third,body+r*6,third-2,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        int power=a+third*2;
+        switcher(g,power,body+r*6,third-2,r-2,"Low power",prefs.on("lowPower"),()->{
+            prefs.toggle("lowPower");
+            wf.survey.detail.refresh(prefs.on("lowPower"));
+        });
+        if(g.mouseX()>=power&&g.mouseX()<power+third-2&&g.mouseY()>=body+r*6&&g.mouseY()<body+r*7)
+            tip="Smaller terrain textures, simple pins and no map motion. Keeps block data.";
         themeChoice(g,a,body+7*r,third-2,r-2,Theme.CLASSIC);
         themeChoice(g,a+third,body+7*r,third-2,r-2,Theme.AMETHYST);
         themeChoice(g,a+2*third,body+7*r,third-2,r-2,Theme.OBSIDIAN);
@@ -1136,8 +1143,12 @@ final class Menu extends Screen {
         }
         choose(options.contains(choice)?choice:options.isEmpty()?"":options.getFirst());
     }
+    private DoubleSummaryStatistics selectedStats;
     void choose(String name){
         choice=name;detailPage=0;feedback="";
+        // toolsFilter also calls choose when the journal replaces its history.
+        if(tab==9)selectedStats=groups.getOrDefault(name,List.of()).stream()
+            .filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
         if(tab==9&&limitBox!=null){
             var cap=journal().data.limits.get(name);
             limitBox.setValue(cap==null?"":String.valueOf(cap));
@@ -1188,7 +1199,10 @@ final class Menu extends Screen {
         if(tab==7)calculator(g,l,W);
         else{limitBox.setVisible(true);market(g,l,W);}
     }
-    Book.Enchant book(String name){return Book.all.stream().filter(e->e.name().equals(name)).findFirst().orElseThrow();}
+    Book.Enchant book(String name){
+        for(var e:Book.all)if(e.name().equals(name))return e;
+        throw new NoSuchElementException(name);
+    }
     boolean inBuild(String key){return prefs.values.containsKey("plan."+key);}
     Journal.Quest known(String name){return journal().data.quests.get(name);}
     int from(Book.Enchant e){var q=known(e.name());return prefs.num("start."+e.name(),q==null?e.level():q.level(),100);}
@@ -1510,9 +1524,8 @@ final class Menu extends Screen {
     }
     void market(GuiGraphicsExtractor g,int a,int W){
         var d=journal().data;var offers=groups.get(choice);
-        var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
+        var stats=selectedStats;
         int b=body;
-        String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
         if(Obsidian.active()&&W>=305&&bottom-b>=256&&marketFilter!=2&&stats.getCount()>0){
             Obsidian.panel(g,a,b,W,61,palette.panel,0xff554965);
             int pad=wf.art.item(g,choice,a+7,b+8,44)?59:9;
@@ -1530,6 +1543,7 @@ final class Menu extends Screen {
             }
             b+=65;
         }else{
+            String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
             g.fill(a,b,a+W,b+30,palette.panel);
             int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
             text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);

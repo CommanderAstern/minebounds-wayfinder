@@ -34,7 +34,7 @@ final class CodexView {
     private final Set<String> saved;
     private final Map<String,ItemStack> models=new HashMap<>();
     private static final Identifier SHEET=Chart.texture("codex_items"),FACES=Chart.texture("codex_faces");
-    private record Hit(int x,int y,int w,int h,String hint,Entry entry,Runnable run){
+    private record Hit(int x,int y,int w,int h,Entry entry,Runnable run){
         boolean contains(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query,boolean reading,int offset,int copy){}
@@ -78,7 +78,11 @@ final class CodexView {
     private Dock dock;
     private boolean settings;
     private int columns,limit,settingsGroup,tipMode;
-    private boolean frames;
+    private boolean frames,lowPower;
+    private int backdrop,tileIndex;
+    // Tiles may number in the hundreds. Keep the clickable rectangles for the
+    // visible page, but always use the live cursor for hover and popup priority.
+    private final List<Hit> tileTargets=new ArrayList<>();
     private int lastBag=-1,pressed=-1;
     private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed;
     private List<Entry> results;
@@ -93,6 +97,8 @@ final class CodexView {
         columns=wf.prefs.num("codexColumns",AUTO,MAX_COLUMNS);
         collapsed=!wf.prefs.on("codexInventory");
         frames=option(Option.FRAMES)!=0;
+        lowPower=wf.prefs.on("lowPower");
+        backdrop=Codex.background(wf.prefs);
         tipMode=option(Option.TIPS);
     }
     void attach(Screen screen){
@@ -261,7 +267,10 @@ final class CodexView {
                 if(action==0)mark(hit.entry);
                 else if(action==1)open(hit.entry,hit.entry.tab()==0);
             }
-            else if(e.isLeftMouse())hit.run.run();
+            else if(e.isLeftMouse()){
+                if(hit.run==null)open(hit.entry,false);
+                else hit.run.run();
+            }
             return true;
         }
         if(selected!=null){
@@ -300,7 +309,7 @@ final class CodexView {
         }
     }
     private void draw(Screen screen,GuiGraphicsExtractor g){
-        targets.clear();preview=hover=null;hint="";dock=null;
+        targets.clear();tileIndex=0;preview=hover=null;hint="";dock=null;
         w=g.guiWidth();h=g.guiHeight();mx=g.mouseX();my=g.mouseY();
         boolean shifted=!library&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
         recipeBook=shifted&&w<578;
@@ -376,7 +385,7 @@ final class CodexView {
         g.text(font,line,x,y,c);
     }
     private boolean hit(int x,int y,int width,int height,String title,Entry e,Runnable action){
-        var target=new Hit(x,y,width,height,title,e,action);
+        var target=new Hit(x,y,width,height,e,action);
         targets.add(target);
         boolean over=target.contains(mx,my);
         if(over){hint=title;hover=e;}
@@ -436,13 +445,25 @@ final class CodexView {
         g.blit(e.tab()==0?SHEET:FACES,x,y,x+size,y+size,u,u+1f/c,v,v+1f/r);
     }
     private void tile(GuiGraphicsExtractor g,Entry e,int x,int y,int width,int height,boolean label,boolean pin){
-        String tooltip=tipMode==2?"":tipMode==1?e.name():e.name()+"  ·  "+e.sub();
-        boolean hot=hit(x,y,width,height,tooltip,e,()->open(e,false));
-        if(hot&&tipMode==0&&e.tab()==0)preview=e;
+        Hit rect=tileIndex<tileTargets.size()?tileTargets.get(tileIndex):null;
+        if(rect==null||rect.entry!=e||rect.x!=x||rect.y!=y||rect.w!=width||rect.h!=height){
+            rect=new Hit(x,y,width,height,e,null);
+            if(tileIndex==tileTargets.size())tileTargets.add(rect);
+            else tileTargets.set(tileIndex,rect);
+        }
+        tileIndex++;targets.add(rect);
+        boolean hot=rect.contains(mx,my);
+        if(hot){
+            hover=e;
+            hint=tipMode==2?"":tipMode==1?e.name():e.name()+"  ·  "+e.sub();
+            if(tipMode==0&&e.tab()==0)preview=e;
+        }
         boolean active=e==selected;
-        if(Obsidian.active()&&!library&&!hot&&!active&&!label){
+        if(lowPower&&!hot&&!active){
+            if(library||pin||frames)g.fill(x,y,x+width,y+height,palette.raised);
+        }else if(Obsidian.active()&&!library&&!hot&&!active&&!label){
             if(pin||frames)Obsidian.panel(g,x,y,width,height,palette.panel,0xff524761);
-            else if(Codex.background(wf.prefs)!=0)g.fill(x,y,x+width,y+height,0x4810091d);
+            else if(backdrop!=0)g.fill(x,y,x+width,y+height,0x4810091d);
         }else if(library||frames||hot||active)
             box(g,x,y,width,height,active||hot?palette.accent:palette.color(0xff314859,0x414141),active?palette.selected:hot?palette.hover:palette.color(0xff1d3042,palette.raised));
         else if(pin)g.fill(x,y,x+width,y+height,palette.color(0x990b1621,palette.bg));
@@ -536,10 +557,10 @@ final class CodexView {
     private void drawIndex(GuiGraphicsExtractor g){
         int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
         if(Obsidian.active()){
-            int face=library?palette.bg:Codex.background(wf.prefs);
+            int face=library?palette.bg:backdrop;
             if(face!=0)Obsidian.frame(g,left,base,rail,end-base,face);
         }else if(library)g.fill(left,base,w,end,palette.color(0xf50e1b29,palette.bg));
-        else if(Codex.background(wf.prefs)!=0)g.fill(left,base,w,end,Codex.background(wf.prefs));
+        else if(backdrop!=0)g.fill(left,base,w,end,backdrop);
         if(!Obsidian.active())g.fill(left,base,w,base+1,palette.primary);
         text(g,"CODEX",x+2,base+7,palette.accent,46);
         int space=width-(library?89:110);

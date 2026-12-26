@@ -46,13 +46,15 @@ final class Survey {
             var chunk=world.getChunkSource().getChunk(x,z,ChunkStatus.FULL,false);
             if(chunk==null)continue;
             short[] values=new short[64];
-            for(int i=0;i<64;i++)values[i]=(short)chunk.getHeight(Heightmap.Types.WORLD_SURFACE,2*(i%8)+1,2*(i/8)+1);
+            var p=new net.minecraft.core.BlockPos.MutableBlockPos();
             int[] surface=new int[256];
             for(int i=0;i<256;i++){
                 int bx=x*16+i%16,bz=z*16+i/16;
                 int y=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,bx,bz);
+                // The route graph samples the odd X and Z of each 2x2 square.
+                if((bx&1)!=0&&(bz&1)!=0)values[(i/32)*8+(i%16)/2]=(short)y;
                 if(y<chunk.getMinY())continue;
-                var p=new net.minecraft.core.BlockPos(bx,y,bz);
+                p.set(bx,y,bz);
                 surface[i]=DetailMap.pack(y,chunk.getBlockState(p).getMapColor(world,p).col);
             }
             seen.set(key);

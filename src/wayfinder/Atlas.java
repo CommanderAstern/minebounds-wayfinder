@@ -79,11 +79,27 @@ final class Atlas {
     static final class Ground {
         static final int W=1624,H=1420,X=-1824,Z=-1136,N=W*H;
         final byte[] data;
-        final int[] score=new int[N],prev=new int[N];
+        // Scratch is confined to the map worker. Allocate pages only along explored
+        // rows and clear only pages touched by the preceding search.
+        private static final int SHIFT=10,MASK=(1<<SHIFT)-1;
+        private static final int[] OFFSETS={1,-1,W,-W};
+        private final int[][] pages=new int[(N+MASK)>>SHIFT][];
+        private final BitSet used=new BitSet(pages.length);
+        private final Frontier queue=new Frontier();
+        private int[] page(int i){
+            int index=i>>SHIFT;
+            int[] p=pages[index];
+            if(!used.get(index)){
+                used.set(index);
+                if(p==null)pages[index]=p=new int[1<<SHIFT];
+                else Arrays.fill(p,0);
+            }
+            return p;
+        }
         Ground()throws IOException{
             try(var in=new GZIPInputStream(Atlas.class.getResourceAsStream("/wf-ground.gz"))){
-                data=in.readNBytes(N*3);
-                if(data.length!=N*3||in.read()!=-1)throw new IOException("Unexpected terrain size");
+                data=new byte[N*3];
+                if(in.readNBytes(data,0,data.length)!=data.length||in.read()!=-1)throw new IOException("Unexpected terrain size");
             }
         }
         int index(Point p){
@@ -115,7 +131,39 @@ final class Atlas {
             return best;
         }
         boolean approximate;
-        record Cell(int i,int cost,int f){}
+        // Keep the priority-only ordering of PriorityQueue, including its tie
+        // behaviour. Avoid one object per tentative edge and retain only capacity.
+        private static final class Frontier {
+            private int[] index=new int[256],cost=new int[256],priority=new int[256];
+            private int size;
+            private void move(int to,int from){
+                index[to]=index[from];cost[to]=cost[from];priority[to]=priority[from];
+            }
+            void add(int cell,int g,int f){
+                if(size==index.length){
+                    int n=size*2;
+                    index=Arrays.copyOf(index,n);cost=Arrays.copyOf(cost,n);priority=Arrays.copyOf(priority,n);
+                }
+                int at=size++;
+                while(at>0){
+                    int parent=(at-1)>>>1;
+                    if(f>=priority[parent])break;
+                    move(at,parent);at=parent;
+                }
+                index[at]=cell;cost[at]=g;priority[at]=f;
+            }
+            void remove(){
+                if(--size==0)return;
+                int at=0,f=priority[size];
+                while(at<size/2){
+                    int child=at*2+1;
+                    if(child+1<size&&priority[child+1]<priority[child])child++;
+                    if(f<=priority[child])break;
+                    move(at,child);at=child;
+                }
+                move(at,size);
+            }
+        }
         int estimate(int a,int b){return 10*(Math.abs(a%W-b%W)+Math.abs(a/W-b/W));}
         List<Point> route(Point from,Point dest){
             approximate=false;
@@ -128,27 +176,34 @@ final class Atlas {
         // It is never drawn as a collision-checked walking path.
         List<Point> search(Point from,Point dest,boolean relaxed){
             int start=approach(from),goal=approach(dest);if(start<0||goal<0)return List.of();
-            Arrays.fill(score,0);int[] offsets={1,-1,W,-W};
-            var q=new PriorityQueue<Cell>(Comparator.comparingInt(Cell::f));
-            q.add(new Cell(start,1,0));score[start]=1;
+            used.clear();
+            var q=queue;q.size=0;
+            // The two low bits encode the incoming direction. With at most
+            // 160,000 expansions and heights in 0..1023 the cost fits in 30 bits.
+            q.add(start,1,0);page(start)[start&MASK]=1<<2;
             int best=start;
-            for(int loops=0;loops<160000&&!q.isEmpty();loops++){
+            for(int loops=0;loops<160000&&q.size>0;loops++){
                 if((loops&255)==0&&Thread.currentThread().isInterrupted())return List.of();
-                var c=q.remove();int i=c.i;if(score[i]!=c.cost)continue;
+                int i=q.index[0],cost=q.cost[0];q.remove();
+                if((pages[i>>SHIFT][i&MASK]>>>2)!=cost)continue;
                 if(estimate(i,goal)<estimate(best,goal))best=i;
                 if(i==goal)break;
-                for(int d:offsets){
-                    int j=i+d;if(!valid(j)||Math.abs(j%W-i%W)>1)continue;
+                for(int direction=0;direction<4;direction++){
+                    int j=i+OFFSETS[direction];if(!valid(j)||Math.abs(j%W-i%W)>1)continue;
                     int slope=Math.abs(y(i)-y(j));if(slope>3&&!relaxed)continue;
-                    int g=c.cost+10+slope*6+(slope>3?260:0)+((flags(j)&16)!=0?18:0);
-                    if(score[j]==0||g<score[j]){
-                        score[j]=g;prev[j]=i;q.add(new Cell(j,g,g+estimate(j,goal)*(relaxed?2:1)));
+                    int g=cost+10+slope*6+(slope>3?260:0)+((flags(j)&16)!=0?18:0);
+                    int[] page=page(j);
+                    int old=page[j&MASK]>>>2;
+                    if(old==0||g<old){
+                        page[j&MASK]=(g<<2)|direction;
+                        q.add(j,g,g+estimate(j,goal)*(relaxed?2:1));
                     }
                 }
             }
             if(center(best).dist(dest)>16)return List.of();
-            LinkedList<Point> path=new LinkedList<>();
-            for(int curr=best;curr!=start;curr=prev[curr])path.addFirst(center(curr));
+            var path=new ArrayList<Point>();
+            for(int curr=best;curr!=start;curr-=OFFSETS[pages[curr>>SHIFT][curr&MASK]&3])path.add(center(curr));
+            Collections.reverse(path);
             return path;
         }
     }

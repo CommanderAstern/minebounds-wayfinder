@@ -39,6 +39,11 @@ final class Relief {
         double s=sample(k+Ground.W)*(1-fx)+sample(k+Ground.W+1)*fx;
         return n+(s-n)*fz;
     }
+    // At the centre of a grid cell the interpolation weights are exactly 0.
+    int centerHeight(int x,int z){
+        if(!tilted()||x<0||x>=Ground.W-1||z<0||z>=Ground.H-1)return 96;
+        return sample(z*Ground.W+x);
+    }
     private int sample(int i){return roof[i]<=-64?96:roof[i];}
     double yaw(double radians){
         double dx=-Math.sin(radians),dz=Math.cos(radians);

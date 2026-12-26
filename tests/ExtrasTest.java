@@ -64,6 +64,12 @@ final class ExtrasTest {
         Verify.check(map.base!=null,"grid load");
         var pixels=map.render(new DetailMap.Key(-2,1,true));
         Verify.check(Arrays.stream(pixels).distinct().count()>1500,"HD coverage");
+        for(boolean medium:new boolean[]{true,false})for(boolean tilted:new boolean[]{true,false}){
+            var k=new DetailMap.Key(0,0,tilted,medium);
+            int[] light=map.render(k,DetailMap.LIGHT_PX);
+            Verify.check(light.length*4==pixels.length,"low power tile budget");
+            Verify.check(Arrays.stream(light).distinct().limit(501).count()>500,"low power coverage");
+        }
         Verify.check(DetailMap.color(DetailMap.pack(120,0xabcdef))==0xaacdef,"pack");
         Files.delete(dir);
         System.out.println("Auction controls, mutation cards, icons and HD terrain passed.");

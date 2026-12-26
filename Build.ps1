@@ -3,7 +3,8 @@ param(
  [Parameter(Mandatory=$true)][string]$FabricApi,
  [string]$Prism="$env:APPDATA\PrismLauncher",
  [string]$LoaderVersion="0.20.1",
- [string]$Jdk=""
+ [string]$Jdk="",
+ [switch]$Benchmark
 )
 $ErrorActionPreference='Stop'
 $FabricApi=(Resolve-Path -LiteralPath $FabricApi).Path
@@ -36,12 +37,16 @@ foreach($lib in $ver.libraries){
 }
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath $cp -d "$build\classes" (Get-ChildItem src/wayfinder/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Compile failed'}
-$jar="$build\Wayfinder-1.9.1.jar"
+$jar="$build\Wayfinder-1.9.2.jar"
 & "$bin\jar.exe" --create --file $jar -C "$build\classes" . -C res .
 if($LASTEXITCODE){throw 'JAR assembly failed'}
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath "$jar;$cp" -d "$build\tests" (Get-ChildItem tests/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Test compile failed'}
 & "$bin\java.exe" -Xmx256m -cp "$jar;$build\tests;$cp" wayfinder.Verify
 if($LASTEXITCODE){throw 'Tests failed'}
-Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.9.1.jar"
+if($Benchmark){
+ & "$bin\java.exe" -Xmx128m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -cp "$jar;$build\tests;$cp" wayfinder.Performance
+ if($LASTEXITCODE){throw 'Offline benchmark failed'}
+}
+Copy-Item -LiteralPath $jar -Destination "$PSScriptRoot\Wayfinder-1.9.2.jar"
 Write-Output "Verified $jar"

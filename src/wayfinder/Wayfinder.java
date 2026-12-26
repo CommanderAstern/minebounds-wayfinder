@@ -127,9 +127,11 @@ public final class Wayfinder implements ClientModInitializer {
         return Walk.waypoint(p,goal,global,cursor);
     }
     Cell cell(int x,int y,int z){
-        if(world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false)==null)return Cell.BLOCKED;
+        var chunk=world.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false);
+        if(chunk==null)return Cell.BLOCKED;
+        if(world.isOutsideBuildHeight(y))return Cell.AIR;
         BlockPos pos=new BlockPos(x,y,z);
-        return classify(world.getBlockState(pos),world,pos);
+        return classify(chunk.getBlockState(pos),world,pos);
     }
     static Cell classify(net.minecraft.world.level.block.state.BlockState s,net.minecraft.world.level.BlockGetter world,BlockPos pos){
         var b=s.getBlock();
@@ -457,6 +459,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(!worker.isShutdown())worker.execute(survey::flush);
             survey.seen.clear();
         }
+        if(survey.detail.ready!=null||!survey.detail.cache.isEmpty())survey.detail.trim(System.nanoTime());
         if(world==null||mc.player==null||worker.isShutdown())return;
         if(!active){
             if(mc.hasSingleplayerServer())return;

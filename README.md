@@ -27,6 +27,12 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
+## Playing on a slower PC
+
+Open **M → Settings → Map & HUD → Low power**. This optional setting halves the width and height of generated map tiles, uses simpler pins and Codex frames, and pauses decorative map motion. The map may look softer at high zoom. Local 1×1 samples, routes, timers and tracking stay available. Turn it off to restore the original detail and your previous motion preference.
+
+Both modes release zoom textures after the map has been idle for three seconds. Reopening a zoomed map can briefly show the overview while the detail returns.
+
 ## Obsidian in 1.9.0
 
 Choose **M → Settings → Map & HUD → Obsidian**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
@@ -192,6 +198,8 @@ Launch the Prism instance once to download dependencies. From the repository roo
 ```
 
 Use `-Prism` and `-Jdk` to override the Prism data folder and Java 25 installation. The build compiles the mod, runs offline tests and writes the verified JAR to the repository root. Map and Codex assets are bundled. Optional generation tools live in `tools/`. The Codex importer needs an exported design catalog and its two source sheets.
+
+Add `-Benchmark` to the build command to measure offline route searches, counter formatting and terrain rendering using bundled data. The benchmark runs separately with a 128 MB heap and two visible processors. Compare the last three passes on the same machine. The reported bytes are cumulative Java allocations on the test thread. In-game FPS and graphics memory need separate measurements.
 
 From a clean checkout with the verified JAR, run `python release.py` with Python 3.10 or newer. The script checks the archive against an explicit file list and texture hashes, then writes the JAR, Community ZIP, Source ZIP and `SHA256SUMS.txt` to `dist/`. Use `--out` to choose another folder.
 

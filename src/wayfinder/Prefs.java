@@ -44,9 +44,11 @@ final class Prefs {
         if(list.isEmpty())throw new IllegalArgumentException();
         return List.copyOf(list);
     }
-    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("coverage")||k.equals("autoAuction")||k.equals("ahAllPages")||k.equals("rankaOnly")||k.equals("statsEnabled")?"false":"true"));}
+    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("lowPower")||k.equals("coverage")||k.equals("autoAuction")||k.equals("ahAllPages")||k.equals("rankaOnly")||k.equals("statsEnabled")?"false":"true"));}
     int num(String k,int def,int max){
-        try{return Math.clamp(Integer.parseInt(values.getProperty(k,""+def)),1,max);}
+        String value=values.getProperty(k);
+        if(value==null)return Math.clamp(def,1,max);
+        try{return Math.clamp(Integer.parseInt(value),1,max);}
         catch(NumberFormatException ex){return def;}
     }
     void toggle(String k){set(k,!on(k));}
