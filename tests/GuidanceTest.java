@@ -7,6 +7,31 @@ import static wayfinder.Verify.check;
 import java.nio.file.*;
 
 class GuidanceTest {
+    static void routeGeometry(){
+        var parent=new org.joml.Matrix3x2f().translate(21,-58).rotate(.37f).scale(.75f,1.25f);
+        var pose=new org.joml.Matrix3x2f();
+        var actual=new org.joml.Vector2f();
+        var expected=new org.joml.Vector2f();
+        for(float[] end:new float[][]{{300,100},{100,240},{100,10},{10,10},{10,170},{260,60},{100.003f,100}}){
+            var s=Stroke.begin(0,0,400,250);
+            s.line(100,100,100,100);
+            check(s.n==0,"ignore zero length stroke");
+            s.line(100,100,end[0],end[1]);
+            float dx=end[0]-100,dy=end[1]-100;
+            double length=Math.hypot(dx,dy);
+            for(float width:new float[]{1.2f,1.82f,4.5f}){
+                s.transform(pose.set(parent),0,width);
+                for(int side:new int[]{-1,1})for(int tip:new int[]{-1,1}){
+                    float x=tip<0?100:end[0],y=tip<0?100:end[1];
+                    float capX=(float)((tip*dx-side*dy)*width/(2*length));
+                    float capY=(float)((tip*dy+side*dx)*width/(2*length));
+                    parent.transformPosition(x+capX,y+capY,expected);
+                    pose.transformPosition(tip<0?0:64,side*4,actual);
+                    check(actual.distance(expected)<.001f,"route outline, square cap and parent transform");
+                }
+            }
+        }
+    }
     static void liveTrail(){
         var wf=new Wayfinder();
         try{
@@ -132,6 +157,7 @@ class GuidanceTest {
             check(!Chart.onBadge(0,3,r)&&!Chart.onBadge(r+2,-r-5,r),"outside mob pin");
         }
         searchPages();
+        routeGeometry();
         liveTrail();
         var live=new Walk.LiveCells();
         int[] lookups={0};

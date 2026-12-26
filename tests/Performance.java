@@ -63,6 +63,29 @@ final class Performance {
             });
             System.out.println("Guidance collision reads per tick "+reads[0]/6000);
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        var stroke=Stroke.begin(0,0,1920,1080);
+        var random=new Random(47);
+        for(int i=0;i<256;i++){
+            float x=random.nextInt(200,1720),y=random.nextInt(200,880);
+            stroke.line(x,y,x+random.nextInt(-180,181),y+random.nextInt(-180,181));
+        }
+        Verify.check(stroke.n==1024,"route segment setup");
+        var pose=new org.joml.Matrix3x2fStack(4);
+        var corner=new org.joml.Vector2f();
+        measure("512000 route transforms",()->{
+            double sum=0;
+            for(int frame=0;frame<1000;frame++)for(int pass=0;pass<2;pass++){
+                float width=pass==0?4.5f:1.82f;
+                for(int i=0;i<stroke.n;i+=4){
+                    pose.pushMatrix();
+                    stroke.transform(pose,i,width);
+                    pose.transformPosition(64,4,corner);
+                    sum+=corner.x+corner.y;
+                    pose.popMatrix();
+                }
+            }
+            return Math.round(sum/1000);
+        });
         measure("30000 counters",()->{
             long hash=1;
             for(int i=0;i<30000;i++)hash=31*hash+Book.fmt(i*30303L).hashCode();

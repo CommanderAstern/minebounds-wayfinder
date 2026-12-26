@@ -2,6 +2,7 @@ package wayfinder;
 
 import java.util.Arrays;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.joml.Matrix3x2f;
 import org.joml.Vector4f;
 
 // Camera and map share the same subpixel, outlined stroke. Clip before submitting
@@ -52,18 +53,26 @@ final class Stroke {
         if(n+4>data.length)data=Arrays.copyOf(data,data.length*2);
         data[n++]=x;data[n++]=y;data[n++]=u;data[n++]=v;
     }
+    private final Matrix3x2f quad=new Matrix3x2f();
+    // line() rejects zero length segments. Extend each end by half the width
+    // so the 64 by 8 rectangle overlaps its neighbours at turns.
+    void transform(Matrix3x2f pose,int i,float width){
+        float x=data[i],y=data[i+1],dx=data[i+2]-x,dy=data[i+3]-y;
+        float scale=width*.5f/(float)Math.sqrt(dx*dx+dy*dy);
+        float px=dx*scale,py=dy*scale;
+        pose.mul(quad.set((dx+2*px)/64,(dy+2*py)/64,-py/4,px/4,x-px,y-py));
+    }
     void draw(GuiGraphicsExtractor g,float size,int color){
+        if(n==0)return;
+        var m=g.pose();
+        boolean violet=Obsidian.active()&&color==Theme.OBSIDIAN.localRoute();
         for(int pass=0;pass<2;pass++){
             float width=pass==0?size+1.65f:size;
-            boolean violet=Obsidian.active()&&color==Theme.OBSIDIAN.localRoute();
             if(violet)width=pass==0?size+1.9f:size*.7f;
             int tint=pass==0?(violet?0xff8420b9:0xff102032):color;
             for(int i=0;i<n;i+=4){
-                float dx=data[i+2]-data[i],dy=data[i+3]-data[i+1],len=(float)Math.hypot(dx,dy);
-                var m=g.pose();
                 m.pushMatrix();
-                m.translate(data[i],data[i+1]).rotate((float)Math.atan2(dy,dx))
-                    .translate(-width*.5f,0).scale((len+width)/64f,width/8f);
+                transform(m,i,width);
                 g.fill(0,-4,64,4,tint);
                 m.popMatrix();
             }
