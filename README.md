@@ -27,9 +27,9 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New on main · 1.8.3
+## New in 1.8.3
 
-The following controls require the 1.8.3 build. For the published build, see the [release guide](https://github.com/CommanderAstern/minebounds-wayfinder/blob/v1.7.4/README.md).
+- **Compare item details.** Press **E**, select an item and open **Info >**. The guide covers all 1,241 items. When you carry a matching item, choose **In bag** to see the current tooltip. Search by effect or special attack, such as `Keen Jab`.
 
 - **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
 - **Measure a mining session.** Stats start off. Open `/wf stats` and select **Enable stats**. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
