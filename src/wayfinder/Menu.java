@@ -1647,6 +1647,19 @@ final class Menu extends Screen {
             g.fill(xx-r,yy-r,xx+r+1,yy+r+1,i==hover?palette.gold:palette.accent);
         }
     }
+    // One slot per visible row. Offers and quotes are immutable and replaced on updates.
+    // Recheck the live profit thresholds each frame, but reuse formatted prices and ages.
+    record OfferRow(Journal.Offer offer,Resale.Quote quote,int width,boolean below,long second,String title,String tail){
+        static OfferRow prepare(OfferRow old,Journal.Offer o,Resale.Quote quote,int width,boolean below,long now){
+            if(old!=null&&old.offer==o&&old.quote==quote&&old.width==width&&old.below==below&&old.second==now)return old;
+            String title=Book.price(o.unit())+" each   x"+o.quantity();
+            if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();
+            if(below&&width>210)title+="  /  "+Resale.profitLabel(quote,o);
+            if(width>320&&!below)title+="    /    "+Book.fmt(o.total())+" total";
+            return new OfferRow(o,quote,width,below,now,title,o.label()+"  "+Journal.age(o.seen(),now));
+        }
+    }
+    private OfferRow[] offerRows=new OfferRow[0];
     void market(GuiGraphicsExtractor g,int a,int W){
         var d=journal().data;var offers=groups.get(choice);
         var stats=selectedStats;
@@ -1674,9 +1687,10 @@ final class Menu extends Screen {
             text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);
             text(g,summary,a+pad,b+17,palette.gold,W-pad-5);b+=34;
         }
-        var quote=Resale.valid(journal(),choice,System.currentTimeMillis()/1000);
+        long now=System.currentTimeMillis()/1000;
+        var quote=Resale.valid(journal(),choice,now);
         if(quote!=null&&bottom-b>=78){
-            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,palette.accent,W-10);
+            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen(),now),a+5,b,palette.accent,W-10);
             b+=14;
         }
         if(!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
@@ -1690,26 +1704,27 @@ final class Menu extends Screen {
         int end=bottom-35;
         g.enableScissor(a,b,a+W,end);
         int first=Math.min(detailPage,Math.max(0,offers.size()-1));
-        for(int i=first;i<offers.size()&&b<end;i++,b+=19){
-            var o=offers.get(i);
-            g.fill(a,b,a+W,b+17,(i-first)%2==0?palette.panel:palette.bg);
+        int visible=Math.min(offers.size()-first,Math.ceilDiv(Math.max(0,end-b),19));
+        if(offerRows.length<visible)offerRows=new OfferRow[visible];
+        Double cap=d.limits.get(choice);
+        for(int slot=0;slot<visible;slot++,b+=19){
+            var o=offers.get(first+slot);
+            g.fill(a,b,a+W,b+17,slot%2==0?palette.panel:palette.bg);
             boolean below=Resale.meetsMinimums(quote,o,journal().vendorMargin,journal().vendorProfit);
             if(below)g.fill(a,b,a+2,b+17,palette.accent);
-            String title=Book.price(o.unit())+" each   x"+o.quantity();
-            if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();
-            if(below&&W>210)title+="  /  "+Resale.profitLabel(quote,o);
-            if(W>320&&!below)title+="    /    "+Book.fmt(o.total())+" total";
-            String tail=o.label()+"  "+Journal.age(o.seen());
-            if(font.width(tail)+font.width(title)+18>W&&g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)){
+            var line=OfferRow.prepare(offerRows[slot],o,quote,W,below,now);
+            offerRows[slot]=line;
+            String title=line.title(),tail=line.tail();
+            int tw=font.width(tail);
+            if(g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)&&tw+font.width(title)+18>W){
                 String full=title+"   /   "+tail;
                 g.setTooltipForNextFrame(Component.literal(full),g.mouseX(),g.mouseY());
             }
-            int tw=font.width(tail);
-            text(g,title,a+5,b+5,o.absent()?palette.muted:below||o.unit()<=d.limits.getOrDefault(choice,-1d)?palette.accent:palette.text,W-tw-15);
+            text(g,title,a+5,b+5,o.absent()?palette.muted:below||cap!=null&&o.unit()<=cap?palette.accent:palette.text,W-tw-15);
             text(g,tail,a+W-tw-6,b+5,o.own()?palette.gold:palette.muted,tw);
         }
         detailMax=Math.max(0,offers.size()-1);g.disableScissor();
-        String alert=d.limits.containsKey(choice)?"Watching <= "+Book.price(d.limits.get(choice))+" each":"Set max price per item";
+        String alert=cap!=null?"Watching <= "+Book.price(cap)+" each":"Set max price per item";
         text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,palette.gold,W-50);
         button(g,a+W-46,bottom-33,22,14,"^",palette.raised,palette.muted,()->detail(-1));
         button(g,a+W-22,bottom-33,22,14,"v",palette.raised,palette.muted,()->detail(1));

@@ -339,8 +339,9 @@ final class Journal {
         if(amount>0&&Double.isFinite(amount))data.limits.put(name,amount);else data.limits.remove(name);
         dirty=true;
     }
-    static String age(long when){
-        long sec=Math.max(0,System.currentTimeMillis()/1000-when);
+    static String age(long when){return age(when,System.currentTimeMillis()/1000);}
+    static String age(long when,long now){
+        long sec=Math.max(0,now-when);
         return sec<60?"now":sec<3600?sec/60+"m ago":sec<86400?sec/3600+"h ago":sec/86400+"d ago";
     }
 }

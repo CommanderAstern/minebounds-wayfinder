@@ -147,6 +147,18 @@ final class AtlasMarketTest {
             check(j.vendorProfit==2000,"flat amount persisted");
             var stack=new Journal.Offer("Villager Card",3,4000,1,1,false,"seen",125);
             check(Resale.below(j,stack,125),"exact 2,000 gems on a stack");
+            var vendor=Resale.valid(j,stack.name(),125);
+            var listing=new Journal.Offer(stack.name(),3,4000,1,1,false,"seen",125,"Seller");
+            var row=Menu.OfferRow.prepare(null,listing,vendor,350,true,184);
+            check(row.title().equals("1,333.33 each   x3  •  @Seller  /  +2,000 gross (33.3%)")&&row.tail().equals("Seen  now"),"market stack price and gross");
+            check(Menu.OfferRow.prepare(row,listing,vendor,350,true,184)==row,"reuse visible listing");
+            check(Menu.OfferRow.prepare(row,listing,vendor,350,true,185).tail().equals("Seen  1m ago"),"listing age updates");
+            check(!Menu.OfferRow.prepare(row,listing,vendor,210,true,184).title().contains("gross"),"narrow listing");
+            check(Menu.OfferRow.prepare(row,listing,vendor,350,false,184).title().endsWith("4,000 total"),"changed margin");
+            var better=new Resale.Quote("Collector",3000,184,"",false);
+            check(Menu.OfferRow.prepare(row,listing,better,350,true,184).title().contains("+5,000 gross"),"vendor payout refresh");
+            check(Menu.OfferRow.prepare(row,listing.missed(),vendor,350,false,184).tail().startsWith("Missed once"),"listing status refresh");
+            check(!Menu.OfferRow.prepare(row,stack,vendor,350,true,184).title().contains("Seller"),"seller refresh on scroll");
             check(!Resale.below(j,new Journal.Offer("Villager Card",3,4001,1,1,false,"seen",125),125),"one gem short despite high percentage");
             j.vendorMargin=34;check(!Resale.below(j,stack,125),"profit passes but margin fails");
             j.vendorMargin=0;

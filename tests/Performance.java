@@ -88,6 +88,26 @@ final class Performance {
             }
             return hash;
         });
+        long epoch=100000;
+        var quote=new Resale.Quote("Collector",2000,epoch,"",false);
+        var listings=new ArrayList<Journal.Offer>();
+        for(int i=0;i<20;i++)listings.add(new Journal.Offer("Pet Kibble",3,4000+257*i,i,1,
+            false,i%6==0?"missing":"seen",epoch-3800-i,"Seller"+i));
+        measure("1800 market frames",()->{
+            long hash=1;
+            var rows=new Menu.OfferRow[8];
+            for(int frame=0;frame<1800;frame++){
+                int first=frame/180,W=frame<900?350:220;
+                for(int slot=0;slot<8;slot++){
+                    var o=listings.get(first+slot);
+                    boolean below=Resale.meetsMinimums(quote,o,5,100);
+                    var line=Menu.OfferRow.prepare(rows[slot],o,quote,W,below,epoch+frame/60);
+                    rows[slot]=line;
+                    hash=31*hash+line.title().hashCode();hash=31*hash+line.tail().hashCode();
+                }
+            }
+            return hash;
+        });
         var index=new MapIndex(atlas,new Routes(atlas));
         var names=List.of("","m","mi","min","mine","mine a","cr","crys","crystal elk","skull","W25","iron");
         measure("120 map searches",()->{
