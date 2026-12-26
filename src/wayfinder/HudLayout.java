@@ -34,35 +34,48 @@ final class HudLayout {
         alerts.layout(w,h,alertWidth,17,quests.x,quests.y+size);
     }
     private long redraw;
-    private String balance="",remaining="",pace="",age="",shards="",target="";
+    private StatsRows rows;
+    record StatsRows(String title,String target,String balance,String remaining,String pace,String age,String shards,boolean capped){}
+    static StatsRows statsRows(MiningStats s,long time){
+        boolean full=s.ready()||s.prestige==40;
+        String title=s.prestige<0?"Mining":"P"+s.prestige+(full||s.rank.equals("?")?"":"  /  Rank "+s.rank);
+        String shards="Shards/h   "+s.shards.pace(time);
+        if(full){
+            String costLine=s.prestige==40?"Final prestige":s.prestige<0?"XP goal reached":
+                "P"+(s.prestige+1)+" cost   "+fmt(cost(s.prestige))+" gems";
+            return new StatsRows(title,s.prestige==40?"Max prestige":READY,
+                s.xp<0?"Waiting for XP":fmt(s.xp)+" XP",costLine,"Gems/h   "+s.gems.pace(time),"",shards,true);
+        }
+        double rate=s.rate();
+        return new StatsRows(title,s.prestige<0?"Stats":"P"+(s.prestige+1)+"   "+s.eta(),
+            s.xp<0?"Waiting for XP":small(s.xp)+(s.prestige<0?"":" / "+fmt(goal(s.prestige)))+" XP",
+            "Next rank   "+small(s.next)+" XP","XP/h   "+(rate<0?s.hint(time):small(rate)),
+            rate<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago",shards,false);
+    }
     void card(GuiGraphicsExtractor g,boolean preview){
         var s=wf.stats;
-        if(!wf.prefs.on("statsEnabled")||!preview&&(!wf.prefs.on("statsHud")||s.prestige<0||now()-s.seen>5000))return;
+        long time=now();
+        if(!wf.prefs.on("statsEnabled")||!preview&&(!wf.prefs.on("statsHud")||!s.visible(time)))return;
         int w=g.guiWidth(),h=g.guiHeight();
         stats.layout(w,h,177,79,w-183,Math.min(h-154,112));
         int x=stats.x,y=stats.y;
         var f=net.minecraft.client.Minecraft.getInstance().font;
         Obsidian.hud(g,x,y,177,79,back(palette.bg),palette.accent);
-        g.text(f,"P"+(s.prestige<0?"?":s.prestige)+"  /  Rank "+s.rank,x+7,y+5,palette.accent);
-        long time=now();
-        if(time>=redraw){
-            redraw=time+500;
-            target=s.prestige==40?"Max":s.prestige<0?"Stats":"P"+(s.prestige+1)+"   "+s.eta();
-            balance=s.xp<0?"Waiting for XP":small(s.xp)+" / "+(s.prestige==40?"Max":fmt(goal(s.prestige)))+" XP";
-            remaining="Next rank   "+small(s.next)+" XP";
-            pace="XP/h   "+(s.rate()<0?s.hint(time):small(s.rate()));
-            age=s.rate()<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago";
-            shards="Shards/h   "+s.shards.pace(time);
+        if(rows==null||time>=redraw||rows.capped!=(s.ready()||s.prestige==40)){
+            rows=statsRows(s,time);redraw=time+500;
         }
-        g.text(f,target,x+171-f.width(target),y+5,palette.gold);
-        double progress=goal(s.prestige)>0&&s.xp>=0?Math.min(1,s.xp/goal(s.prestige)):0;
+        int space=Math.max(0,160-f.width(rows.target));
+        String title=f.width(rows.title)<=space?rows.title:f.plainSubstrByWidth(rows.title,space);
+        g.text(f,title,x+7,y+5,palette.accent);
+        g.text(f,rows.target,x+171-f.width(rows.target),y+5,palette.gold);
+        double progress=s.progress();
         g.fill(x+7,y+18,x+171,y+21,palette.raised);
         g.fill(x+7,y+18,x+7+(int)(164*progress),y+21,palette.accent);
-        g.text(f,balance,x+7,y+25,palette.text);
-        g.text(f,remaining,x+7,y+38,palette.muted);
-        g.text(f,pace,x+7,y+51,palette.accent);
-        if(f.width(pace)+f.width(age)<=160)g.text(f,age,x+171-f.width(age),y+51,palette.muted);
-        g.text(f,shards,x+7,y+64,0xff8dd6ff);
+        g.text(f,rows.balance,x+7,y+25,palette.text);
+        g.text(f,rows.remaining,x+7,y+38,palette.muted);
+        g.text(f,rows.pace,x+7,y+51,palette.accent);
+        if(f.width(rows.pace)+f.width(rows.age)<=160)g.text(f,rows.age,x+171-f.width(rows.age),y+51,palette.muted);
+        g.text(f,rows.shards,x+7,y+64,0xff8dd6ff);
     }
 
     static final class Editor extends Screen {

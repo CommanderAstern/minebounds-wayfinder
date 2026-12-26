@@ -20,7 +20,8 @@ final class MiningStats {
     private static final String NUMBER="([0-9]{1,9}(?:,[0-9]{3}){0,2}(?:\\.[0-9]{1,3})?)";
     private static final Pattern TOTAL=Pattern.compile("^(?:•\\s*)?Total XP:\\s*"+NUMBER+"$");
     private static final Pattern NEXT=Pattern.compile("^(?:•\\s*)?XP to next rank:\\s*"+NUMBER+"$");
-    // The Exiles HUD uses a custom font. Only accept the mining icon and the two adjacent wallet slots.
+    static final String READY="Ready to prestige";
+    // The rank can change format independently of the wallet at the XP cap.
     private static final Pattern RANK=Pattern.compile("^([0-9]{1,2})-([A-Z])$");
     private static final String BAL="([0-9]{1,9}(?:\\.[0-9]{1,3})?[KMBT]?)";
     // Exiles changes the spacing glyphs as each currency's display width changes.
@@ -87,14 +88,22 @@ final class MiningStats {
     long seen,firstAt,sampled,infoUntil,requested,deadline;
     double xp=-1,next=-1,first=-1;
     boolean automatic,mined,pending;
+    private boolean confirmedReady,receivedTotal;
+    boolean ready(){return prestige!=40&&(confirmedReady||goal(prestige)>0&&xp>=goal(prestige));}
+    boolean visible(long t){return ready()||prestige==40||(prestige>=0||gems.balance>=0)&&t-seen<=5000;}
+    double progress(){return ready()||prestige==40?1:goal(prestige)>0&&xp>=0?Math.min(1,xp/goal(prestige)):0;}
     String status="";
     void clear(){
         prestige=-1;rank="?";seen=0;automatic=pending=false;requested=0;
         reset();
     }
     void reset(){
+        resetXp();gems.clear();shards.clear();
+    }
+    private void resetXp(){
+        confirmedReady=receivedTotal=pending=mined=false;
         table=null;firstAt=sampled=infoUntil=0;xp=next=first=-1;
-        mined=false;xpHistory.samples.clear();gems.clear();shards.clear();status="";
+        xpHistory.samples.clear();status="";
     }
     static double balance(String value){
         double mult=switch(value.charAt(value.length()-1)){
@@ -104,33 +113,44 @@ final class MiningStats {
     }
     boolean hud(String text,long t){
         int a=text.indexOf('\uefcc'),b=text.indexOf('\uefcd',a+1);
-        if(a<0||b<=a||b-a>48)return false;
-        StringBuilder label=new StringBuilder();
-        for(int i=a+1;i<b;i++){
-            char c=text.charAt(i);
-            if(c<'\ue000'||c>'\uf8ff')label.append(c);
-        }
-        var r=RANK.matcher(label);
-        if(!r.matches())return false;
-        int p=Integer.parseInt(r.group(1));
-        if(p>40)return false;
-        if(prestige>=0&&p!=prestige){reset();pending=false;}
-        if(!rank.equals(r.group(2))&&prestige>=0)next=-1;
-        table=null;prestige=p;rank=r.group(2);seen=t;
+        if(b<0)return false;
         int start=b+1;
-        while(start<text.length()&&text.charAt(start)>='\uf000'&&text.charAt(start)<='\uf8ff')start++;
-        var wallet=WALLET.matcher(text.substring(start));
-        if(wallet.find()){
+        while(start<text.length()&&text.charAt(start)>='\ue000'&&text.charAt(start)<='\uf8ff')start++;
+        var wallet=WALLET.matcher(text).region(start,text.length());
+        boolean balances=wallet.lookingAt();
+        boolean identified=false;
+        if(a>=0&&b-a<=48){
+            StringBuilder label=new StringBuilder();
+            for(int i=a+1;i<b;i++){
+                char c=text.charAt(i);
+                if(c<'\ue000'||c>'\uf8ff')label.append(c);
+            }
+            var r=RANK.matcher(label);
+            if(r.matches()){
+                int p=Integer.parseInt(r.group(1));
+                if(p>40)return false;
+                // Prestige restarts XP. Wallet gains still belong to this world session.
+                if((prestige>=0&&p!=prestige)||(prestige<0&&confirmedReady&&xp!=goal(p)))resetXp();
+                if(!rank.equals(r.group(2)))next=-1;
+                prestige=p;rank=r.group(2);identified=true;
+            }
+        }
+        // Require the wallet icon and both delimited amounts even if the
+        // mining label is missing. Never guess balances from plain numbers.
+        if(!identified&&!balances)return false;
+        if(!identified){rank="?";next=-1;}
+        if(balances){
             gems.sample(balance(wallet.group(1)),t);
             shards.sample(balance(wallet.group(2)),t);
         }
+        table=null;seen=t;
         return true;
     }
     void message(String message,long t){
         if(message.length()>1024||infoUntil<t&&!message.contains("XP Info"))return;
         for(String line:message.split("\\R",16)){
             String s=line.strip();
-            if(s.equals("XP Info")){infoUntil=t+3500;continue;}
+            if(s.equals("XP Info")){infoUntil=t+3500;receivedTotal=false;continue;}
             if(infoUntil==0||t>infoUntil)continue;
             var total=TOTAL.matcher(s);
             var remaining=NEXT.matcher(s);
@@ -139,19 +159,27 @@ final class MiningStats {
                 if(amount>100000000)continue;
                 if(first<0||amount<xp){first=amount;firstAt=t;xpHistory.samples.clear();}
                 xpHistory.record(t,amount);
+                receivedTotal=true;confirmedReady=false;
                 table=null;sampled=t;xp=amount;next=-1;pending=false;status="";
-            }else if(remaining.matches()&&xp>=0&&t-sampled<=3500){
+            }else if(receivedTotal&&(s.equals(READY)||s.equals("\u2022 "+READY))){
+                // At login the rank field may already be replaced. Only
+                // infer prestige for an exact, unique XP cap (30+ share one).
+                if(prestige<0)for(int p=0;p<XP.length-1;p++){
+                    if(xp==XP[p]){prestige=p;break;}
+                }
+                confirmedReady=prestige!=40;table=null;next=-1;infoUntil=0;
+            }else if(remaining.matches()&&receivedTotal){
                 table=null;next=Double.parseDouble(remaining.group(1).replace(",",""));infoUntil=0;
             }
         }
     }
     double gained(){return first<0?-1:Math.max(0,xp-first);}
     double rate(){return first<0?-1:xpHistory.hourly(firstAt,sampled,gained(),xp);}
-    double remaining(){return goal(prestige)>0&&xp>=0?Math.max(0,goal(prestige)-xp):-1;}
+    double remaining(){return ready()?0:goal(prestige)>0&&xp>=0?Math.max(0,goal(prestige)-xp):-1;}
     String eta(){
         if(prestige==40)return "Max prestige";
         if(remaining()<0)return "--";
-        if(remaining()==0)return "XP ready";
+        if(ready())return READY;
         if(rate()<=0)return "--";
         double seconds=3600*remaining()/rate();
         return seconds>=86400*365?"> 1 year":duration((long)Math.ceil(seconds));
@@ -181,8 +209,9 @@ final class MiningStats {
         boolean staleShards=shards.stale(t),staleGems=gems.stale(t);
         if(table!=null&&table.staleShards==staleShards&&table.staleGems==staleGems)return table;
         int goal=goal(prestige);
-        String title=prestige<0?"Waiting for Exiles":"P"+prestige+"  /  Rank "+rank;
-        String badge=prestige==40?"Max prestige":prestige<0?"":"P"+(prestige+1)+" XP ETA   "+eta();
+        String title=prestige<0?(ready()||gems.balance>=0?"Mining stats":"Waiting for Exiles"):
+            "P"+prestige+(ready()||rank.equals("?")?"":"  /  Rank "+rank);
+        String badge=prestige==40?"Max prestige":ready()?READY:prestige<0?"":"P"+(prestige+1)+" XP ETA   "+eta();
         String fee=prestige>=0&&prestige<40?"P"+(prestige+1)+" also needs "+fmt(cost(prestige))+" gems. ":"";
         var totals=List.of(fmt(xp),fmt(next),fmt(gained()),
             shards.balance<0?"--":small(shards.gains),gems.balance<0?"--":small(gems.gains));
@@ -197,13 +226,13 @@ final class MiningStats {
     }
     boolean due(long t){
         // Get a baseline before the first block. Further reads require mining activity.
-        return automatic&&!pending&&(xp<0||mined)&&prestige>=0&&t-seen<2500&&prestige<40
+        return automatic&&!pending&&(xp<0||mined)&&(prestige>=0||gems.balance>=0)&&t-seen<2500&&prestige<40
             &&remaining()!=0&&autoWait(t)==0;
     }
     String hint(long t){
         if(pending)return "Reading XP...";
         if(prestige==40)return "Max prestige";
-        if(remaining()==0)return "XP ready";
+        if(ready())return READY;
         if(automatic){
             if(xp>=0&&!mined)return "Mine to refresh";
             long wait=autoWait(t);
@@ -218,7 +247,7 @@ final class MiningStats {
         var mc=Minecraft.getInstance();
         if(!wf.prefs.on("statsEnabled")||!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
         if(pending||requested!=0&&t-requested<5000)return;
-        if(prestige<0||t-seen>3000){status="Waiting for the Exiles rank HUD";return;}
+        if(!ready()&&((prestige<0&&gems.balance<0)||t-seen>3000)){status="Waiting for the Exiles rank HUD";return;}
         if(wf.auctions.running||wf.sync.busy()){status="Wait for the current check to finish";return;}
         requested=t;deadline=t+8000;pending=true;mined=false;status="Reading /xpinfo...";
         mc.getConnection().sendCommand("xpinfo");

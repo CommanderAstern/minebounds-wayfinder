@@ -918,7 +918,6 @@ final class Menu extends Screen {
         text(g,p,a+6,y0+(bh-8)/2,palette.accent,half-8);
         text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,palette.gold,half-6);
         int rowHeight=Math.min(29,(bottom-y0-4*(bh+2)-16)/5);
-        int goal=MiningStats.goal(s.prestige);
         int b=y0+bh+2;
         for(int i=0;i<5;i++){
             for(int j=0;j<2;j++){
@@ -932,10 +931,10 @@ final class Menu extends Screen {
             }
             b+=rowHeight;
         }
-        double pct=s.xp>=0&&goal>0?Math.min(1,s.xp/goal):0;
+        double pct=s.progress();
         g.fill(a,b,a+span,b+2,palette.raised);g.fill(a,b,a+(int)(span*pct),b+2,palette.accent);
         b+=4;
-        String note=!s.status.isEmpty()?s.status:s.prestige<0?"Waiting for the Exiles rank HUD":
+        String note=!s.status.isEmpty()?s.status:!s.visible(t)?"Waiting for the Exiles rank HUD":
             s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
         text(g,note,a+3,b,palette.muted,span-6);b+=11;
         int third=span/3;

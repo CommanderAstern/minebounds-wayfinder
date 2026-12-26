@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.4
+WAYFINDER FOR MINEBOUNDS   /   1.9.5
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.4.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.5.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.4
+TOOLS IN 1.9.5
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
@@ -47,6 +47,10 @@ XP uses readings within that window up to the latest /xpinfo. Rates
 need two readings at least 15 seconds apart. Waiting for HUD means the
 wallet is unavailable. Changing the window makes no extra server requests.
 XP ETA is time to fill the final rank at that rate. You also need gems.
+At the XP cap the card shows Ready to prestige, gems/h and shards/h.
+Auto pauses XP reads until the next prestige. If you log in at the cap,
+run /xpinfo once to confirm it. Wallet tracking continues across prestige
+in the same world and waits for fresh balances when the HUD is missing.
 Costs and XP targets come from https://minebounds.com/wiki/ranks.
 Shard and gem gains count increases in the rounded Exiles HUD balances.
 These estimates include rewards and can miss gains spent between readings.

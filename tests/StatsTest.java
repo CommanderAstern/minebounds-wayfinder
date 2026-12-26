@@ -6,7 +6,54 @@ final class StatsTest {
     static String hud(int p,String shards){
         return "1.2x\uefcc\ue002"+p+"\uf002-\uf002P\uf070\uefcd\uf0641.7M\ue011"+shards+"\ue0118.52K";
     }
+    static void atCap(){
+        var s=new MiningStats();
+        String end="XP Info\n\u2022 Total XP: 629,408.00\n\u2022 Ready to prestige";
+        String wallet="\uefcd\uf0641.71M\ue0127.5K\ue0118.52K";
+        s.hud(hud(13,"6.5K"),1000);
+        s.automatic=true;
+        s.message("XP Info\nTotal XP: 599,789.37\nXP to next rank: 2,225.63",1000);
+        check(!s.ready()&&HudLayout.statsRows(s,1000).pace().startsWith("XP/h"),"normal XP card");
+        check(s.hud("\uefcc\ue00113-\ua90a"+wallet,61000),"wallet survives a changed rank label");
+        s.mined=true;
+        check(s.due(61000),"last XP check allowed on changed label");
+        s.message("XP Info",61000);
+        s.message("\u2022 Total XP: 629,408.00",61001);
+        s.message("\u2022 Ready to prestige",61002);
+        check(s.ready()&&s.progress()==1&&s.next<0&&s.remaining()==0,"P13 cap and no next rank");
+        check(s.table(61002).badge().equals("Ready to prestige"),"settings use ready badge");
+        var card=HudLayout.statsRows(s,61002);
+        check(card.capped()&&card.title().equals("P13")&&card.target().equals("Ready to prestige"),"ready header");
+        check(card.balance().equals("629,408 XP")&&card.remaining().contains("53,000"),"exact total and gem cost");
+        check(card.pace().equals("Gems/h   600.00K")&&card.shards().equals("Shards/h   60.00K"),"both wallet rates at cap");
+        check(s.visible(80000)&&HudLayout.statsRows(s,80000).pace().endsWith("Waiting for HUD"),"ready persists without invented rates");
+        check(!s.hud("7.5K\ue0118.52K\ue011",90000)&&!s.hud("\uefcd9K\ue011",90000),"reject unrelated and incomplete wallets");
+        check(s.hud(wallet.replace("7.5K","8K").replace("1.71M","1.72M"),121100),"recognize wallet alone");
+        check(s.shards.gains==1500&&s.gems.gains==20000&&!s.due(121100),"earn while XP checks paused");
+        s.hud(hud(14,"9K"),122000);
+        check(!s.ready()&&s.due(122000)&&s.xp<0&&s.shards.gains==2500&&s.gems.gains==20000,"resume XP without losing wallet history");
+        check(!HudLayout.statsRows(s,122000).capped(),"ordinary card returns");
+        s.clear();
+        s.message(end,130000);
+        check(s.prestige==13&&s.visible(140000)&&s.ready(),"login with cap reply before any HUD");
+        s.clear();
+        s.message("XP Info\nTotal XP: 1,999,999\nReady to prestige",141000);
+        check(s.ready()&&s.prestige<0&&s.visible(160000),"do not guess shared cap prestige");
+        s.hud(hud(40,"6K"),161000);
+        check(!s.ready()&&HudLayout.statsRows(s,161000).target().equals("Max prestige"),"final prestige is distinct");
+        s.clear();
+        s.message("Ready to prestige",200000);
+        s.message("XP Info\nTotal XP: 50",200010);
+        s.message("XP Info\nReady to prestige",200030);
+        check(!s.ready(),"reject stray ready text and stale totals");
+        s.message("XP Info\nTotal XP: 50",201000);
+        s.message("Ready to prestige",205000);
+        check(!s.ready(),"reject expired reply");
+        s.reset();
+        check(!s.visible(210000)&&s.shards.balance<0&&s.gems.balance<0,"explicit reset clears wallet");
+    }
     static void run() throws Exception {
+        atCap();
         var dir=Files.createTempDirectory("hud-");
         try{
             var prefs=new Prefs(dir);
@@ -132,7 +179,7 @@ final class StatsTest {
         s.message("XP Info\n• Total XP: 365,752.20\n• XP to next rank: 6,089.80",61002);
         check(s.rate()==60000&&s.gained()==1000&&s.eta().equals("4h 23m"),"two XP endpoints");
         s.message("XP Info\n• Total XP: 629,408",122000);
-        check(s.eta().equals("XP ready")&&!s.due(122001),"complete");
+        check(s.eta().equals("Ready to prestige")&&!s.due(122001),"complete");
         s.hud(hud(14,"5K"),123001);
         check(s.xp<0&&s.rate()<0&&s.next<0,"prestige resets rates");
         check(MiningStats.goal(0)==69999&&MiningStats.goal(39)==1999999&&MiningStats.goal(40)==0,"prestige boundaries");
