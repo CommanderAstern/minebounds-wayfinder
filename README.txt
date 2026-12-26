@@ -202,6 +202,10 @@ in Collector, Black Market or Rogue Banker tooltips. Visit the vendor, view item
 in your inventory or browse /ah to learn values. Vendor alerts work only
 as listings are read. They do not start automatic scans. Below vendor
 lists matches seen in the last 30 minutes. Quotes expire after a day.
+Vendor alerts and Below vendor skip damaged items. For gear with a known
+durability limit, Wayfinder must be able to verify full durability.
+Earlier scans stay in history. Refresh the listings to check their
+condition. Watchlist limits still apply regardless of durability.
 Settings > AH scan > Min profit margin sets a 0–99% minimum for vendor
 alerts and Below vendor. Use +/- 1 or 5 points, or click the percentage
 to reset. At 0%, any positive profit qualifies. At 10%, a stack worth

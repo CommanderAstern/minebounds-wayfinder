@@ -1,11 +1,90 @@
 package wayfinder;
 
 import java.util.*;
+import net.minecraft.network.chat.*;
+import net.minecraft.server.dialog.*;
+import net.minecraft.server.dialog.body.*;
+import net.minecraft.core.component.DataComponents;
 import java.nio.file.*;
 import wayfinder.Atlas.*;
 import static wayfinder.Verify.check;
 
 final class AtlasMarketTest {
+    static void durability(Path dir)throws Exception{
+        String blade="Antique Blade";
+        for(String line:List.of("749 Durability","ᴅᴜʀᴀʙɪʟɪᴛʏ: 749/750","Durability: 98%","0/750 Durability",
+            "Durability: ?","Durability: 0/0","Durability: 750/751","Durability: 74,9/750"))
+            check(!Durability.eligible(blade,0,750,List.of(line)),"worn or unclear "+line);
+        for(String line:List.of("750 Durability","750 / 750 Durability","Durability: 100%","Durability: 750 / 750"))
+            check(Durability.eligible(blade,0,0,List.of(line)),"full "+line);
+        check(!Durability.eligible(blade,0,0,List.of()),"missing weapon durability");
+        check(Durability.eligible(blade,0,750,List.of()),"native max");
+        check(!Durability.eligible(blade,1,750,List.of("750 Durability")),"native damage overrides tooltip");
+        check(Durability.eligible("Advanced Spellslinger",0,0,List.of("1,800 Durability","0 Charges")),"charges are separate");
+        check(Durability.eligible("Wicker Bow",0,0,List.of("∞ Durability")),"infinite durability");
+        check(!Durability.eligible("New gear",0,0,List.of("Durability: 5/10")),"new gear");
+        var wf=new Wayfinder();
+        Path path=dir.resolve("condition.json");
+        try{
+            wf.prefs=new Prefs(dir);
+            var j=wf.journal=new Journal(path);
+            String header="BROWSE\nMY LISTINGS\nSELL\n1/1\n";
+            String row="500\nAntique Blade\nby Player - just now";
+            var single=Journal.fields(header+row);
+            // Offline bootstrap has no server data pack to bind the paper component defaults.
+            var paper=net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(net.minecraft.world.item.Items.PAPER);
+            if(paper instanceof net.minecraft.core.Holder.Reference<?> ref&&!ref.areComponentsBound())
+                ref.bindComponents(net.minecraft.core.component.DataComponentMap.EMPTY);
+            var worn=JournalTest.itemTitle(blade).item().create();
+            worn.set(DataComponents.DAMAGE,1);
+            worn.set(DataComponents.LORE,new net.minecraft.world.item.component.ItemLore(
+                List.of(Component.literal("750 Durability"),Component.literal("Collector: ꑛ1500"))));
+            var page=new Durability.Page();
+            Resale.stack(wf,worn,100,page);
+            check(j.data.quotes.isEmpty(),"worn tooltip cannot teach quote");
+            Resale.learn(j,blade,new Resale.Quote("Collector",2000,100,"",false));
+            j.observe(single,101,page);
+            check(!j.bargain&&j.toast.isEmpty()&&!Resale.below(j,j.data.history.getFirst(),101),"no damaged deal");
+            check(j.data.history.size()==1,"retain normal history");
+            var body=Component.literal(row).withStyle(s->s.withHoverEvent(new HoverEvent.ShowText(
+                Component.literal("Antique Blade\n750 Durability\nCollector: ꑛ2,000"))))
+                .append(Component.literal("\n"+row.replace("500","450")).withStyle(s->s.withHoverEvent(
+                    new HoverEvent.ShowText(Component.literal("Antique Blade\n749 Durability\nCollector: ꑛ1,500")))));
+            var common=new CommonDialogData(Component.literal(header),Optional.empty(),false,false,null,
+                List.of(new PlainMessage(body,200)),List.of());
+            var dialog=new NoticeDialog(common,null);
+            var fields=Journal.fields(String.join("\n",DialogText.lines(dialog)));
+            var mixed=Resale.dialog(wf,dialog,true,102);
+            var offers=Journal.offers(fields,102,mixed);
+            check(offers.size()==2&&Resale.below(j,offers.getFirst(),102)&&!Resale.below(j,offers.getLast(),102),"separate identical names");
+            new Auctions.Pass().record(new Auctions.Page(1,1,false),offers,j,102);
+            check(j.bargain&&j.toast.contains("+1,500 gross")&&j.data.history.size()==2,"alert only for full item");
+            check(!j.data.history.getLast().missed().vendorEligible(),"preserve wear on missed listings");
+            check(Journal.offers(fields,103,page).stream().noneMatch(Journal.Offer::vendorEligible),"ambiguous hover count");
+            check(!Journal.offers(single,103,new Durability.Page()).getFirst().vendorEligible(),"no condition leak to next page");
+            var stackPage=new Durability.Page();
+            worn.set(DataComponents.DAMAGE,0);
+            for(int left:List.of(749,750)){
+                worn.set(DataComponents.LORE,new net.minecraft.world.item.component.ItemLore(
+                    List.of(Component.literal(left+" ᴅᴜʀᴀʙɪʟɪᴛʏ"))));
+                Resale.stack(wf,worn,103,stackPage);
+            }
+            var reversed=Journal.offers(fields,103,stackPage);
+            check(!Resale.below(j,reversed.getFirst(),103)&&Resale.below(j,reversed.getLast(),103),"custom item lore in reverse order");
+            j.flush(Runnable::run);
+            var saved=new Journal(path);
+            check(saved.data.history.size()==2&&saved.data.history.getFirst().vendorEligible()&&
+                !saved.data.history.getLast().vendorEligible(),"condition persists");
+            Files.writeString(path,Files.readString(path).replaceAll(",\"vendorEligible\":(true|false)",""));
+            var legacy=new Journal(path);
+            check(legacy.data.history.size()==2&&legacy.data.history.stream().noneMatch(Journal.Offer::vendorEligible),
+                "unverified legacy rows wait for rescan");
+            j.limit(blade,600);j.toast="";
+            j.observe(Journal.fields(header+row.replace("500","444")),103,page);
+            check(j.toast.contains("444 each")&&!j.toast.contains("gross"),"manual watchlist remains independent");
+            System.out.println("Vendor durability, mixed AH dialog, saved history and watchlist checks passed.");
+        }finally{wf.worker.shutdownNow();Files.deleteIfExists(path);}
+    }
     static void tileScheduling(Path dir,Ground ground){
         var map=new DetailMap(dir);
         map.base=ground;map.busy=true;map.refresh(true);
@@ -127,6 +206,7 @@ final class AtlasMarketTest {
                 check(Arrays.equals(pixels,detail.render(closeKey,size)),"stable terrain texture");
             }
             check(detail.source(5,0)==recorded,"cosmetic rendering preserves terrain");
+            durability(dir);
             var j=new Journal(dir.resolve("journal.json"));
             check(Journal.fields("\ue112  \u1d00\ue0ff\u0299\r\n \u2003\ua900A  B\u2003\uf8ff\ua45b45")
                 .equals(List.of("ab","A  B","45")),"decode small caps, spacers, icon ranges and whitespace");

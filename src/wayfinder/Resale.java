@@ -80,7 +80,7 @@ final class Resale {
         return meetsMinimums(valid(j,o.name(),now),o,j.vendorMargin,j.vendorProfit);
     }
     static boolean meetsMinimums(Quote q,Journal.Offer o,int percent,long minProfit){
-        if(q==null||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
+        if(q==null||!o.vendorEligible()||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
            q.unit>Long.MAX_VALUE/o.quantity()||percent<0||percent>99||minProfit<0)return false;
         return o.total()<=maxAsk(q.unit*o.quantity(),percent,minProfit);
     }
@@ -95,20 +95,24 @@ final class Resale {
         long payout=q.unit*o.quantity(),profit=payout-o.total();
         return "+"+Book.fmt(profit)+" gross ("+String.format(Locale.ROOT,"%.1f",100.0*profit/payout)+"%)";
     }
-    static void stack(Wayfinder wf,ItemStack stack,long time,boolean auction){
+    static void stack(Wayfinder wf,ItemStack stack,long time,Durability.Page page){
         if(stack.isEmpty())return;
-        var lore=stack.get(DataComponents.LORE);if(lore==null&&!auction)return;
+        var lore=stack.get(DataComponents.LORE);if(lore==null&&page==null)return;
         String name=name(stack.getHoverName().getString(128));
         if(name.isBlank()||name.length()>96)return;
-        if(auction)wf.art.remember(name,stack);
-        if(lore==null)return;
+        if(page!=null)wf.art.remember(name,stack);
+        int damage=stack.getOrDefault(DataComponents.DAMAGE,0);
+        if(page==null&&damage!=0)return;
         List<String> lines=new ArrayList<>();
-        for(var c:lore.lines()){
-            if(lines.size()>=64)break;
-            var raw=c.getString(256);
-            if(raw.indexOf('ꑛ')>=0||raw.indexOf('ꜱ')>=0||CANDIDATE.matcher(raw).find())lines.add(raw);
+        boolean complete=lore==null||lore.lines().size()<=64;
+        if(lore!=null&&complete)for(var c:lore.lines()){
+            var raw=c.getString(257);
+            if(raw.length()>256){complete=false;break;}
+            if(raw.indexOf('ꑛ')>=0||raw.indexOf('ꜱ')>=0||CANDIDATE.matcher(raw).find()||Durability.relevant(raw))lines.add(raw);
         }
-        if(lines.isEmpty())return;
+        boolean ok=complete&&Durability.eligible(name,damage,stack.getMaxDamage(),lines);
+        if(page!=null)page.add(name,ok);
+        if(!ok||lines.isEmpty())return;
         var model=stack.get(DataComponents.ITEM_MODEL);
         var value=quote(lines,model==null?"":model.toString(),time);
         if(value!=null){learn(wf.journal,name,value);wf.art.remember(name,stack);}
@@ -117,37 +121,49 @@ final class Resale {
         try{
             long time=System.currentTimeMillis()/1000;
             var bag=mc.player.getInventory();
-            for(int i=0;i<bag.getContainerSize();i++)stack(wf,bag.getItem(i),time,false);
+            for(int i=0;i<bag.getContainerSize();i++)stack(wf,bag.getItem(i),time,null);
             if(mc.gui.screen() instanceof AbstractContainerScreen<?> screen){
-                for(var slot:screen.getMenu().slots)if(slot.container!=bag)stack(wf,slot.getItem(),time,false);
+                for(var slot:screen.getMenu().slots)if(slot.container!=bag)stack(wf,slot.getItem(),time,null);
             }
         }catch(RuntimeException ex){wf.prefs.issue="Unsupported tooltip format";}
     }
-    static void dialog(Wayfinder wf,Dialog dialog,String raw,long time){
-        boolean auction=raw.contains("BROWSE")&&raw.contains("SELL");
+    static Durability.Page dialog(Wayfinder wf,Dialog dialog,boolean auction,long time){
+        var page=auction?new Durability.Page():null;
         try{
             // Decorative text spans can exhaust a shared budget before the
             // last card. Bound item and text tooltips independently.
             var items=Collections.newSetFromMap(new IdentityHashMap<HoverEvent,Boolean>());
             var texts=Collections.newSetFromMap(new IdentityHashMap<HoverEvent,Boolean>());
             for(var body:dialog.common().body()){
-                if(body instanceof ItemBody b)stack(wf,b.item().create(),time,auction);
-            }
-            for(var message:DialogText.messages(dialog.common().body())){
+                Component message;
+                if(body instanceof ItemBody b){
+                    stack(wf,b.item().create(),time,page);
+                    if(b.description().isEmpty())continue;
+                    message=b.description().get().contents();
+                }else if(body instanceof PlainMessage plain)message=plain.contents();
+                else continue;
                 message.visitUnbounded((style,span)->{
                     var h=style.getHoverEvent();
                     if(h instanceof HoverEvent.ShowItem item&&items.size()<512&&items.add(h))
-                        stack(wf,item.item().create(),time,auction);
+                        stack(wf,item.item().create(),time,page);
                     if(h instanceof HoverEvent.ShowText text&&texts.size()<128&&texts.add(h)){
-                        var rows=text.value().getString(4096).lines().toList();
-                        if(rows.size()>1){
-                            var q=quote(rows,"",time);
-                            if(q!=null)learn(wf.journal,name(rows.getFirst()),q);
-                        }
+                        tooltip(wf.journal,page,text.value().getString(4097),time);
                     }
                     return Optional.empty();
                 },Style.EMPTY);
             }
-        }catch(RuntimeException ex){wf.prefs.issue="Unsupported market tooltip";}
+        }catch(RuntimeException ex){
+            if(page!=null)page.failed=true;
+            wf.prefs.issue="Unsupported market tooltip";
+        }
+        return page;
+    }
+    static void tooltip(Journal journal,Durability.Page page,String text,long time){
+        var rows=text.lines().toList();
+        if(rows.size()<2)return;
+        var name=name(rows.getFirst());
+        boolean ok=text.length()<=4096&&Durability.eligible(name,0,0,rows);
+        if(page!=null)page.add(name,ok);
+        if(ok)learn(journal,name,quote(rows,"",time));
     }
 }

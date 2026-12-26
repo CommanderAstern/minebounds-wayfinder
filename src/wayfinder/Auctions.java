@@ -272,8 +272,7 @@ final class Auctions {
             waiting=false;
             if(single){
                 long time=System.currentTimeMillis();
-                var offers=Journal.offers(f,time/1000);
-                Resale.dialog(wf,dialog,raw,time/1000);
+                var offers=Journal.offers(f,time/1000,Resale.dialog(wf,dialog,true,time/1000));
                 pass.record(new Page(1,1,false),offers,wf.journal,time/1000);
                 wf.journal.banner="";
                 completed(time);
@@ -298,8 +297,7 @@ final class Auctions {
             }else{
                 if(!pass.accepts(p)){fail("Expected page "+pass.expected()+", received "+p.index);return true;}
                 clearing=false;seeking=0;
-                Resale.dialog(wf,dialog,raw,now/1000);
-                var offers=Journal.offers(f,now/1000);
+                var offers=Journal.offers(f,now/1000,Resale.dialog(wf,dialog,true,now/1000));
                 long sellers=f.stream().filter(v->Journal.SELLER.matcher(v).matches()).count();
                 if(sellers!=offers.size())pass.reliable=false;
                 pass.record(p,offers,wf.journal,now/1000);

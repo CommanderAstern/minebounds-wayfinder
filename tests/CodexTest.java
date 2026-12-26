@@ -99,6 +99,12 @@ final class CodexTest {
             }
         }
         var c=new Codex();
+        var maxima=new TreeMap<String,Integer>(String.CASE_INSENSITIVE_ORDER);
+        for(var e:c.entries.values())for(String fact:e.facts()){
+            if(fact.startsWith("Base Durability · ")&&!fact.endsWith("∞"))
+                maxima.put(e.name(),Integer.parseInt(fact.substring("Base Durability · ".length())));
+        }
+        check(!maxima.isEmpty()&&maxima.equals(Durability.MAX),"market durability table matches Codex");
         for(var camp:new Routes(new Atlas()).camps){
             var image=c.portraits.get(camp.name());
             check(image!=null&&image.tab()==2&&image.icon()>=0&&image.icon()<220,"missing map portrait "+camp.name());

@@ -11,7 +11,7 @@ jar=P('Wayfinder-1.9.5.jar')
 notes=P('README.txt')
 csvfile=P('MineBounds-Skulls.csv')
 # Package only reviewed paths. Never pick up scratch files from a developer checkout.
-classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView Crafting DetailMap DialogText EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
+classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView Crafting DetailMap DialogText Durability EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
 tests="""CodexTest AtlasMarketTest EchoMineTest ExtrasTest GuidanceTest JournalTest MarkerTest StatsTest Performance Verify""".split()
 tools="""Bake Glyphs""".split()
 textures={
@@ -24,7 +24,7 @@ textures={
  "wardenfall": "56250174354e7163cc3959d3f626b00cac79823e3884a6a0b844bba3a72fa440",
  "world": "b649cfa263c0fed07157dae0abd37e606f060d5d9570c1b5819e8228642ec77e"
 }
-resources=set("""fabric.mod.json wf-accents.gz wf-book.gz wf-codex.gz wf-ground.gz wf-mixins.json
+resources=set("""fabric.mod.json wf-accents.gz wf-book.gz wf-codex.gz wf-durability.tsv wf-ground.gz wf-mixins.json
 wf-places.tsv wf-relief.gz wf-timers.tsv wf-tint.gz assets/mb_wayfinder/lang/en_us.json""".split())
 for image in textures:
  resources.add('assets/mb_wayfinder/textures/'+image+'.png')

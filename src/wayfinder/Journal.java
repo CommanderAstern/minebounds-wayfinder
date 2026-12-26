@@ -19,7 +19,13 @@ final class Journal {
         boolean showBar(){return level<99||level==99&&!confirmed();}
         String count(){return fmt(total())+" / "+fmt(goal);}
     }
-    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
+    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy,boolean vendorEligible){
+        Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
+            this(name,quantity,total,seller,ordinal,own,state,seen,listedBy,!Durability.MAX.containsKey(name));
+        }
+        Offer checked(boolean ok){
+            return vendorEligible==ok?this:new Offer(name,quantity,total,seller,ordinal,own,state,seen,listedBy,ok);
+        }
         Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
             this(name,quantity,total,seller,ordinal,own,state,seen,"");
         }
@@ -38,7 +44,7 @@ final class Journal {
         }
         Offer missed(){
             if(own||state.equals("missing"))return this;
-            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen,listedBy);
+            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen,listedBy,vendorEligible);
         }
     }
     static class Data {
@@ -287,7 +293,8 @@ final class Journal {
             &&f.stream().anyMatch(s->s.regionMatches(true,0,"MY LISTINGS",0,11));
     }
     static boolean personal(List<String> f){return f.stream().anyMatch(s->s.regionMatches(true,0,"Your listings",0,13));}
-    static List<Offer> offers(List<String> f,long now){
+    static List<Offer> offers(List<String> f,long now){return offers(f,now,null);}
+    static List<Offer> offers(List<String> f,long now,Durability.Page page){
         var result=new ArrayList<Offer>();
         if(!browse(f))return result;
         var repeated=new HashMap<String,Integer>();
@@ -309,11 +316,13 @@ final class Journal {
             if(result.size()>=32)throw new IllegalArgumentException("Unexpected listing count");
             result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now,listedBy));
         }
+        if(page!=null)page.apply(result);
         return result;
     }
     void notify(String message){demoUntil=0;toast=message;until=System.currentTimeMillis()/1000+9;}
-    void observe(String raw,long now){
-        var f=fields(raw);banner="";bargain=false;
+    void observe(String raw,long now){observe(fields(raw),now,null);}
+    void observe(List<String> f,long now,Durability.Page page){
+        banner="";bargain=false;
         if(!data.quests.isEmpty()){
             String maxed=maxedEnchant(f);
             if(maxed!=null&&data.quests.containsKey(maxed)){
@@ -339,7 +348,7 @@ final class Journal {
             banner=next.name()+"  •  "+next.count()+" blocks  /  Synced";
             notify(next.name()+(next.ready()?" • Block goal met":" • "+next.count()+" blocks"));
         }
-        recordOffers(offers(f,now),now);
+        recordOffers(offers(f,now,page),now);
     }
     void recordOffers(List<Offer> offers,long now){
         if(offers.isEmpty())return;
@@ -351,7 +360,7 @@ final class Journal {
             if(old==null||PriceTrend.window(old.seen())!=PriceTrend.window(o.seen()))PriceTrend.add(data,o);
             if(resaleAlerts&&Resale.below(this,o,now)){
                 resale=o;
-                if(old==null||now-old.seen>=300)alert=o;
+                if(old==null||!old.vendorEligible||now-old.seen>=300)alert=o;
             }
             if(!o.own&&o.unit()<=data.limits.getOrDefault(o.name,-1d)){
                 if(match==null||o.unit()<match.unit())match=o;

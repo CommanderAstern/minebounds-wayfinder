@@ -239,8 +239,9 @@ public final class Wayfinder implements ClientModInitializer {
             try{
                 var dialog=DialogText.value(d);
                 var raw=String.join("\n",DialogText.lines(dialog));
-                Resale.dialog(this,dialog,raw,System.currentTimeMillis()/1000);
-                journal.observe(raw,System.currentTimeMillis()/1000);
+                long now=System.currentTimeMillis()/1000;
+                var fields=Journal.fields(raw);
+                journal.observe(fields,now,Resale.dialog(this,dialog,Journal.browse(fields),now));
                 mutations.dialog(d,journal);
             }catch(ReflectiveOperationException|RuntimeException ex){prefs.issue="Could not read this server menu";}
         }
