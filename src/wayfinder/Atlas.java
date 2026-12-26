@@ -167,43 +167,63 @@ final class Atlas {
         int estimate(int a,int b){return 10*(Math.abs(a%W-b%W)+Math.abs(a/W-b/W));}
         List<Point> route(Point from,Point dest){
             approximate=false;
-            var path=search(from,dest,false);
+            var path=search(from,dest,1,false);
             if(!path.isEmpty()||Thread.currentThread().isInterrupted())return path;
             approximate=true;
-            return search(from,dest,true);
+            path=search(from,dest,2,false);
+            if(!path.isEmpty()||Thread.currentThread().isInterrupted())return path;
+            // Retry failed estimates with a stronger goal bias. Settle each
+            // sample once and keep impassable cells excluded. A narrow pass
+            // may be easier to find from its other side on this undirected grid.
+            path=search(from,dest,4,false);
+            if(!path.isEmpty()||Thread.currentThread().isInterrupted())return path;
+            return search(dest,from,4,true);
         }
         // A fallback corridor can cross elevation breaks in the surface model.
         // It is never drawn as a collision-checked walking path.
-        List<Point> search(Point from,Point dest,boolean relaxed){
+        private final BitSet settled=new BitSet();
+        private List<Point> search(Point from,Point dest,int weight,boolean reverse){
             int start=approach(from),goal=approach(dest);if(start<0||goal<0)return List.of();
+            boolean relaxed=weight>1,retry=weight==4;
+            int budget=retry?64000:160000;
+            if(retry)settled.clear();
             used.clear();
             var q=queue;q.size=0;
             // The two low bits encode the incoming direction. With at most
             // 160,000 expansions and heights in 0..1023 the cost fits in 30 bits.
             q.add(start,1,0);page(start)[start&MASK]=1<<2;
             int best=start;
-            for(int loops=0;loops<160000&&q.size>0;loops++){
+            for(int loops=0;loops<budget&&q.size>0;loops++){
                 if((loops&255)==0&&Thread.currentThread().isInterrupted())return List.of();
                 int i=q.index[0],cost=q.cost[0];q.remove();
                 if((pages[i>>SHIFT][i&MASK]>>>2)!=cost)continue;
+                if(retry){
+                    if(settled.get(i))continue;
+                    settled.set(i);
+                }
                 if(estimate(i,goal)<estimate(best,goal))best=i;
                 if(i==goal)break;
                 for(int direction=0;direction<4;direction++){
                     int j=i+OFFSETS[direction];if(!valid(j)||Math.abs(j%W-i%W)>1)continue;
+                    if(retry&&settled.get(j))continue;
                     int slope=Math.abs(y(i)-y(j));if(slope>3&&!relaxed)continue;
                     int g=cost+10+slope*6+(slope>3?260:0)+((flags(j)&16)!=0?18:0);
                     int[] page=page(j);
                     int old=page[j&MASK]>>>2;
                     if(old==0||g<old){
                         page[j&MASK]=(g<<2)|direction;
-                        q.add(j,g,g+estimate(j,goal)*(relaxed?2:1));
+                        q.add(j,g,g+estimate(j,goal)*weight);
                     }
                 }
             }
-            if(center(best).dist(dest)>16)return List.of();
+            if(reverse?best!=goal:center(best).dist(dest)>16)return List.of();
             var path=new ArrayList<Point>();
-            for(int curr=best;curr!=start;curr-=OFFSETS[pages[curr>>SHIFT][curr&MASK]&3])path.add(center(curr));
-            Collections.reverse(path);
+            for(int curr=best;curr!=start;){
+                int parent=curr-OFFSETS[pages[curr>>SHIFT][curr&MASK]&3];
+                path.add(center(reverse?parent:curr));
+                curr=parent;
+            }
+            if(!reverse)Collections.reverse(path);
             return path;
         }
     }

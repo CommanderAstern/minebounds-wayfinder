@@ -221,6 +221,7 @@ class Verify {
             success.merge(p.layer(),1,Integer::sum);if(g.approximate)rough.merge(p.layer(),1,Integer::sum);
         }
         check(success.get("skull")==30,"all skulls");
+        check(success.get("mines")==26&&success.get("special")>=11,"surface fallback coverage");
         Collections.sort(ms);
         System.out.println("Approximate "+rough);System.out.println("\nSurface routes from Wardenfall "+success+" out of "+counts+" median="+ms.get(40)+"ms p95="+ms.get(ms.size()*95/100)+"ms");
         for(String f:List.of("timers.tsv","survey.gz","settings.properties"))Files.deleteIfExists(folder.resolve(f));Files.delete(folder);

@@ -305,12 +305,14 @@ A trader stop is a possible location, not a live sighting.
 
 Navigate starts walking guidance. Stop route clears it.
 
-On longer trips, the mint line shows walking steps checked in loaded
-terrain. Wayfinder searches ahead as you move. A thinner gold line
+The lavender line (mint in Classic) shows walking steps in loaded terrain.
+Wayfinder rechecks up to 12 steps ahead and can reconnect after a sidestep.
+When a block changes, the line stops at the last clear step while the
+planner searches again. A blocked pin can lead to a spot beside it. A thinner gold line
 shows the estimated surface route ahead. Purple estimates may cross
 steep drops or rooftops. If the atlas has no route, a straight purple
 line on the map shows only the direction to your destination.
-Follow the mint line when it turns away from the pin.
+Follow the checked trail when it turns away from the pin.
 Loaded terrain routes include ladders, one-block climbs, short jumps
 across a single shallow gap, and one-deep water over a solid floor.
 The HUD names upcoming ladders and jumps. The gold pin points toward

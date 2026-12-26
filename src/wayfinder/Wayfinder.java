@@ -493,7 +493,6 @@ public final class Wayfinder implements ClientModInitializer {
         var pos=mc.player.blockPosition();
         if(age%20==0&&prefs.num("echoMode",1,3)!=3)echo.sample(world,here(mc),EchoMine.now());
         if(age%3==0&&prefs.on("learn"))survey.sample(world,pos.getX()>>4,pos.getZ()>>4);
-        localLine=List.of();
         if(arrivedSkull!=null&&(hidden(arrivedSkull)||Routes.distance(here(mc),arrivedSkull.p())>6))arrivedSkull=null;
         if(dest==null)return;
         Point p=here(mc);
@@ -506,12 +505,23 @@ public final class Wayfinder implements ClientModInitializer {
             if(MapIndex.skull(target))arrivedSkull=target;
             return;
         }
-        World blocks=this::cell;
+        guide(p,this::cell,mc.player.onGround()||mc.player.onClimbable()||mc.player.isInWater());
+    }
+    // The same tick logic runs against loaded blocks and offline test worlds.
+    void guide(Point p,World blocks,boolean supported){
+        localLine=List.of();
         Pos at=Walk.standing(blocks,p);
-        boolean steady=mc.player.onGround()||mc.player.onClimbable()||mc.player.isInWater()||Walk.ladder(blocks,at);
+        boolean steady=supported||Walk.ladder(blocks,at);
         if(steady&&!path.isEmpty()){
-            path=Walk.follow(blocks,path,at);
-            if(path.isEmpty()){localComplete=false;localAge=-200;}
+            boolean atEnd=at.equals(path.getLast());
+            var aligned=Walk.follow(blocks,path,at);
+            path=Walk.checkedPrefix(blocks,aligned,12);
+            if(path.isEmpty()||path!=aligned){
+                localComplete=false;localAge=-200;
+                // A changed edge invalidates cached cells. Reaching the end
+                // of a temporary prefix can still leave useful work in flight.
+                if(!atEnd)search=null;
+            }
         }
         // A solved detour may temporarily take us farther from the pin than
         // the surface handoff radius. Stay on it until blocked or off course.
@@ -527,9 +537,12 @@ public final class Wayfinder implements ClientModInitializer {
             long deadline=System.nanoTime()+1_000_000;
             for(int k=0;k<20;k++){
                 if(search.advance(blocks,8)){
-                    var fresh=Walk.follow(blocks,search.path(),at);
-                    boolean solved=search.reached&&!search.intermediate;
-                    if(!fresh.isEmpty()&&(solved||path.size()<3||search.reached||
+                    var result=search.path();
+                    var aligned=Walk.follow(blocks,result,at);
+                    var fresh=Walk.checkedPrefix(blocks,aligned,12);
+                    boolean stale=fresh!=aligned||fresh.isEmpty()&&result.size()>1&&!result.getLast().equals(at);
+                    boolean solved=!stale&&search.reached&&!search.intermediate;
+                    if(!fresh.isEmpty()&&(path.size()<2||search.reached&&!stale||
                             Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
                         path=fresh;localComplete=solved;
                     }
@@ -537,7 +550,7 @@ public final class Wayfinder implements ClientModInitializer {
                         global=List.of();cursor=0;
                         if(task!=null){generation++;task.cancel(true);task=null;}
                     }
-                    search=null;localAge=age;
+                    search=null;localAge=stale?-200:age;
                     break;
                 }
                 if(System.nanoTime()>=deadline)break;
@@ -546,8 +559,8 @@ public final class Wayfinder implements ClientModInitializer {
         if(search!=null&&steady&&path.size()<7&&(age==localAge||age%4==0)){
             var preview=search.path();
             // Give moving players a first segment while A* explores a detour.
-            if(preview.size()>2&&(search.intermediate||Math.abs(preview.getLast().y()-search.start.y())>=3)){
-                var prefix=Walk.follow(blocks,preview,at);
+            if(preview.size()>2&&(search.intermediate||!search.layered||Math.abs(preview.getLast().y()-search.start.y())>=3)){
+                var prefix=Walk.checkedPrefix(blocks,Walk.follow(blocks,preview,at),12);
                 if(prefix.size()>path.size())path=prefix;
             }
         }
@@ -563,7 +576,7 @@ public final class Wayfinder implements ClientModInitializer {
             line.add(new Point(p.x(),p.y(),p.z()));
             for(int j=1;j<path.size();j++){
                 var next=path.get(j);
-                if(j<=6&&!Walk.valid(blocks,path.get(j-1),next))break;
+                if(!steady&&j<=12&&!Walk.valid(blocks,path.get(j-1),next))break;
                 line.add(next.surface(blocks));
             }
             localLine=line;

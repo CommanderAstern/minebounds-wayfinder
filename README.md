@@ -124,7 +124,9 @@ Press <kbd>M</kbd> or type `/wf`. Drag to pan, scroll to zoom and select **Fit**
 | Find the closest mapped Crystal Elk camp from Mine A | `/wf route A to mob Crystal Elk` |
 | Skip the starting mine or end guidance | `/wf skip` or `/wf stop` |
 
-**Read the trail.** Checked steps are mint in Classic and lavender in Amethyst. Gold estimates the route ahead. Rough routes (purple in Classic, pink in Amethyst) can cross obstacles. A straight line in that color gives only a bearing. Check the height difference and look for ladders. Guidance clears within two blocks of the target.
+**Read the trail.** Checked steps are lavender in Obsidian and Amethyst, and mint in Classic. Gold estimates the route ahead. Rough routes (purple in Classic, pink in Amethyst) can cross obstacles. A straight line in that color gives only a bearing. Check the height difference and look for ladders. Guidance clears within two blocks of the target.
+
+Wayfinder checks the next 12 steps against loaded blocks. If a block changes, the line stops before the obstruction while a new local path is calculated. Short sidesteps can reconnect to the trail. A blocked pin can lead to a walkable spot beside it. If only a bearing remains, check the elevation and wait for the next chunks to load.
 
 **Collectibles.** Under **Map → Collectibles**, the checkbox records a find and the eye hides a marker. Using a loaded plushie can mark it locally. Verify claims with `/collectables`. The list covers 30 Wardenfall spawn plushies.
 

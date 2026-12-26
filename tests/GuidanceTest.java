@@ -7,7 +7,39 @@ import static wayfinder.Verify.check;
 import java.nio.file.*;
 
 class GuidanceTest {
+    static void liveTrail(){
+        var wf=new Wayfinder();
+        try{
+            World floor=(x,y,z)->y<1?Cell.FLOOR:Cell.AIR;
+            var origin=new Point(.5,1,.5);
+            var goal=new Point(22.5,1,.5);
+            wf.origin=origin;wf.localAge=-200;
+            wf.dest=new Place("fixture","pin","Target",goal,"","",List.of(),List.of(),List.of(),List.of());
+            for(int i=0;i<10&&!wf.localComplete;i++){wf.age++;wf.guide(origin,floor,true);}
+            check(wf.localComplete&&wf.localLine.size()==23,"complete walking trail");
+            var drift=new Point(5.5,1,2.5);
+            wf.age++;wf.guide(drift,floor,true);
+            check(wf.localComplete&&wf.localLine.getFirst().equals(drift)&&wf.localLine.getLast().equals(goal),"live sidestep");
+            // A new solid wall cuts across a solved route. The old path
+            // must disappear beyond the obstruction on the very next tick.
+            World wall=(x,y,z)->x==10&&Math.abs(z)<5&&y>0?Cell.BLOCKED:floor.at(x,y,z);
+            wf.age++;wf.guide(drift,wall,true);
+            check(wf.localLine.size()>1&&wf.localLine.stream().noneMatch(q->q.x()==10.5&&Math.abs(Math.floor(q.z()))<5),"retain safe steps during repair");
+            for(int i=0;i<50&&!wf.localComplete;i++){wf.age++;wf.guide(drift,wall,true);}
+            check(wf.localComplete&&wf.localLine.getLast().equals(goal),"repaired before reaching wall");
+            var fixed=wf.path;
+            check(Walk.checkedPrefix(wall,fixed,fixed.size())==fixed,"entire repair is walkable");
+            for(int i=1;i<fixed.size()-1;i++){
+                var here=fixed.get(i).center();
+                wf.age++;wf.guide(here,wall,true);
+                check(wf.localComplete&&wf.localLine.getFirst().equals(here)&&wf.localLine.getLast().equals(goal),"stable moving detour");
+            }
+            wf.stop();
+            check(wf.localLine.isEmpty()&&wf.path.isEmpty()&&wf.search==null,"clear previous trail");
+        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+    }
     static void run()throws Exception{
+        liveTrail();
         var s=Stroke.begin(0,0,400,250);
         s.line(-100,125,600,125);
         check(s.n==4&&Math.abs(s.data[0])<.001&&Math.abs(s.data[2]-400)<.001,"long line clips");
@@ -89,7 +121,35 @@ class GuidanceTest {
             }
             World missing=(x,y,z)->x==5&&y==8?Cell.BLOCKED:shaft.at(x,y,z);
             check(Walk.climb(missing,new Pos(5,9,0),-1)==null,"blocked ladder step");
+            check(Walk.checkedPrefix(missing,r,r.size()).size()<r.size(),"broken rung invalidates old route");
         }
+        // A detour from a stale or partially unloaded trail must respect live
+        // collision information even when the original search reached its goal.
+        var straight=new Walk(pos.center(),new Point(22.5,1,.5));
+        while(!straight.advance(flat,8)){}
+        var steps=straight.path();
+        var drift=new Pos(5,1,2);
+        var joined=Walk.follow(flat,steps,drift);
+        check(!joined.isEmpty()&&joined.getFirst().equals(drift)&&joined.getLast().equals(steps.getLast()),"two block sidestep rejoins");
+        check(Walk.checkedPrefix(flat,joined,joined.size())==joined,"all connector edges checked");
+        World partition=(x,y,z)->z==1&&y>0?Cell.BLOCKED:flat.at(x,y,z);
+        check(Walk.follow(partition,steps,drift).isEmpty(),"no connector through wall");
+        check(Walk.follow(flat,steps,new Pos(5,6,2)).isEmpty(),"no rejoin across floors");
+        World changed=(x,y,z)->x==4&&z==0&&y>=1?Cell.BLOCKED:flat.at(x,y,z);
+        var safe=Walk.checkedPrefix(changed,steps,12);
+        check(safe.size()==4&&safe.getLast().x()==3,"keep only clear approach after world change");
+        var repair=new Walk(pos.center(),steps.getLast().center());
+        while(!repair.advance(changed,8)){}
+        var detour=repair.path();
+        check(repair.reached&&Walk.checkedPrefix(changed,detour,detour.size())==detour,"repair goes around changed block");
+        var blocked=new Walk(pos.center(),new Point(4.5,1,.5));
+        check(blocked.advance(changed,8)&&blocked.reached,"reach solid pin without exhausting search");
+        var stop=blocked.path().getLast();
+        check(stop.x()!=4&&Routes.distance(stop.surface(changed),blocked.target)<=2,"collision-free arrival by solid pin");
+        World unloaded=(x,y,z)->x>=7?Cell.BLOCKED:flat.at(x,y,z);
+        var frontier=Walk.checkedPrefix(unloaded,steps,12);
+        check(frontier.size()==7&&frontier.getLast().x()==6,"end before unloaded chunk");
+        check(Walk.checkedPrefix(flat,steps,12)==steps,"reuse when clear");
         World trench=(x,y,z)->y==(x==1?-2:0)?Cell.FLOOR:Cell.AIR;
         check(Walk.valid(trench,pos,new Pos(2,1,0)),"one block gap");
         for(Cell bad:List.of(Cell.BLOCKED,Cell.AIR,Cell.WATER)){

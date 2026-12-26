@@ -145,6 +145,34 @@ final class Walk {
         if((Math.abs(dx)==2&&dz==0)||(Math.abs(dz)==2&&dx==0))return b.equals(jump(w,a,dx/2,dz/2));
         return b.equals(step(w,a,dx,dz));
     }
+    // A player can sidestep farther than a single edge between search slices.
+    // Try a short connector before dropping the rest of a valid route. Keep
+    // this shortcut level so a nearby ladder on another floor cannot steal it.
+    private static List<Pos> reconnect(World w,List<Pos> route,Pos at){
+        for(int j=Math.min(14,route.size()-1);j>=1;j--){
+            Pos goal=route.get(j);
+            int dx=goal.x-at.x,dz=goal.z-at.z;
+            if(goal.y!=at.y||Math.max(Math.abs(dx),Math.abs(dz))!=2)continue;
+            for(int[] dir:DIR){
+                if(Math.abs(dx-dir[0])>1||Math.abs(dz-dir[1])>1)continue;
+                Pos via=step(w,at,dir[0],dir[1]);
+                if(via==null||via.y!=at.y||!valid(w,via,goal))continue;
+                var joined=new ArrayList<Pos>(route.size()-j+2);
+                joined.add(at);joined.add(via);joined.addAll(route.subList(j,route.size()));
+                return joined;
+            }
+        }
+        return List.of();
+    }
+    // Never rely on a search's cached collisions when adopting a path. A
+    // shortened prefix signals that we need to start planning again immediately.
+    static List<Pos> checkedPrefix(World w,List<Pos> route,int edges){
+        for(int j=1;j<route.size()&&j<=edges;j++){
+            if(!valid(w,route.get(j-1),route.get(j)))
+                return j==1?List.of():route.subList(0,j);
+        }
+        return route;
+    }
     static List<Pos> follow(World w,List<Pos> route,Pos at){
         if(route.size()<2)return List.of();
         // Rejoin a nearby segment if the player cut a corner while planning.
@@ -160,7 +188,8 @@ final class Walk {
                 }
             }
         }
-        if(from<0||from>=route.size()||!valid(w,at,route.get(from)))return List.of();
+        if(from<0)return reconnect(w,route,at);
+        if(from>=route.size()||!valid(w,at,route.get(from)))return List.of();
         if(exact==0)return route;
         if(exact>0)return route.subList(exact,route.size());
         var joined=new ArrayList<Pos>();joined.add(at);joined.addAll(route.subList(from,route.size()));
@@ -186,6 +215,18 @@ final class Walk {
         if(known!=null&&g>=known)return;
         costs.put(m,g);queue.add(new Node(m,g,g+h(m),n));
     }
+    private boolean atGoal(World w,Pos p){
+        double dx=p.x+.5-target.x(),dz=p.z+.5-target.z(),dy=p.y-target.y();
+        double horizontal=dx*dx+dz*dz;
+        if(intermediate)return horizontal<=2.25&&Math.abs(dy)<=6;
+        if(horizontal<.75*.75&&Math.abs(dy)<=1.1)return true;
+        // A pin can be embedded in a solid block or decoration. In that
+        // case aim for a reachable neighbour inside the 3D arrival radius.
+        if(p.equals(start)||horizontal>3.0625||Math.abs(dy)>1.5)return false;
+        Pos pin=Pos.of(target);
+        if(w.at(pin.x,pin.y,pin.z).clear()&&w.at(pin.x,pin.y+1,pin.z).clear())return false;
+        return Routes.distance(p.surface(w),target)<=1.75;
+    }
     boolean advance(World world,int budget){
         World w=cache(world);
         int cap=layered&&!intermediate?12000:2600;
@@ -194,8 +235,7 @@ final class Walk {
             if(costs.get(p)<n.g)continue;
             visits++;
             if(h(p)<h(best.p))best=n;
-            if(intermediate?p.center().dist(target)<=1.5&&Math.abs(p.y-target.y())<=6:
-                    p.center().dist(target)<.75&&Math.abs(p.y-target.y())<=1.1){
+            if(atGoal(w,p)){
                 best=n;reached=true;return true;
             }
             if(ladder(w,p)){

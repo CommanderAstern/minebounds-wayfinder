@@ -322,9 +322,11 @@ final class Menu extends Screen {
         long limit=System.nanoTime()+650000;
         do{
             if(!walkPreview.advance(wf::cell,8))continue;
-            var steps=walkPreview.path();walkPreview=null;
+            var steps=walkPreview.path();
+            boolean complete=walkPreview.reached;walkPreview=null;
             Point end=steps.getLast().surface(wf::cell);
-            if(steps.size()>1&&end.dist(selected.p())<2.5&&Math.abs(end.y()-selected.p().y())<3){
+            if(complete&&steps.size()>1&&Routes.arrived(end,selected)&&
+                    Walk.checkedPrefix(wf::cell,steps,steps.size())==steps){
                 var path=steps.stream().map(step->step.surface(wf::cell)).toList();
                 preview=new Routes.Preview(preview.from(),path,false,"Local walk  /  "+(path.size()-1)+" steps",true);
                 if(!manualCamera&&!drag)frameRoute();
@@ -348,7 +350,7 @@ final class Menu extends Screen {
         if(selected!=null){
             Point origin=from==null?Wayfinder.here(minecraft):from.p();
             preview=new Routes.Preview(origin,List.of(),false,"Planning…");
-            if(from==null&&origin.dist(selected.p())<=25&&wf.world!=null)
+            if(from==null&&origin.dist(selected.p())<=Walk.DIRECT&&wf.world!=null)
                 walkPreview=new Walk(origin,selected.p(),wf::cell);
             else due=System.nanoTime()+60_000_000L;
         }
