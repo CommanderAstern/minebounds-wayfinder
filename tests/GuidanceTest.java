@@ -69,6 +69,38 @@ class GuidanceTest {
             check(wf.localComplete&&wf.path.size()==15&&wf.global.isEmpty(),"new route prefers clear shortcut");
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
     }
+    static void changingGate(){
+        var wf=new Wayfinder();
+        try{
+            var start=new Point(.5,1,.5);
+            var goal=new Point(22.5,1,.5);
+            var pin=new Place("moving","pin","Gate",goal,"","",List.of(),List.of(),List.of(),List.of());
+            for(int sign:new int[]{-1,1})for(int span:new int[]{12,16,20,24}){
+                var changes=new HashMap<Pos,Cell>();
+                World world=(x,y,z)->y<1?Cell.FLOOR:x==12&&sign*z<=span?Cell.BLOCKED:
+                    changes.getOrDefault(new Pos(x,y,z),Cell.AIR);
+                var planner=new Walk(start,goal);
+                while(!planner.advance(world,160)){}
+                check(planner.reached,"solve changing gate before setting off");
+                wf.stop();wf.origin=start;wf.dest=pin;wf.path=planner.path();wf.localComplete=true;
+                Point player=start;
+                // Advance at two ticks per step. Place a curb between two
+                // new obstacles, each on the player's current trail.
+                for(int tick=0;tick<240&&!Routes.arrived(player,pin);tick++){
+                    if(tick==0||tick==10||tick==20){
+                        var block=wf.path.get(5);
+                        changes.put(block,tick==10?Cell.FLOOR:Cell.BLOCKED);
+                    }
+                    wf.age++;wf.guide(player,world,true);
+                    check(wf.localComplete&&wf.localLine.getLast().equals(goal),"continuous trail through consecutive changes");
+                    check(wf.path.getFirst().equals(Pos.of(player))&&Walk.checkedPrefix(world,wf.path,12)==wf.path,"live approach stays valid");
+                    check(new HashSet<>(wf.path).size()==wf.path.size(),"no cycles after repeated bypasses");
+                    if(tick%2==1)player=wf.path.get(1).center();
+                }
+                check(changes.size()==3&&Routes.arrived(player,pin),"arrive after all three changes");
+            }
+        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+    }
     static void surfaceEdges(Ground ground){
         Arrays.fill(ground.data,(byte)0);
         int w=Ground.W;
@@ -311,6 +343,7 @@ class GuidanceTest {
         liveTrail();
         distantGate(55,52,4);
         distantGate(35,40,2);
+        changingGate();
         var live=new Walk.LiveCells();
         int[] lookups={0};
         live.begin((x,y,z)->{lookups[0]++;return x<0?Cell.AIR:Cell.FLOOR;});
@@ -422,6 +455,13 @@ class GuidanceTest {
         check(Walk.maintain(sealed,steps,12).equals(safe),"never splice across a closed wall");
         World second=(x,y,z)->x==9?Cell.BLOCKED:changed.at(x,y,z);
         check(Walk.maintain(second,steps,12).equals(safe),"recheck the bypass beyond the first obstacle");
+        // The shortest path to the rejoin point (4,0) already passes
+        // through the next step (3,0). Do not send the player out and back.
+        var bend=List.of(pos,new Pos(0,1,1),new Pos(0,1,2),new Pos(1,1,2),new Pos(2,1,2),
+            new Pos(3,1,2),new Pos(4,1,2),new Pos(4,1,1),new Pos(4,1,0),new Pos(3,1,0),new Pos(3,1,-1));
+        World cornerCut=(x,y,z)->x==0&&z==2?Cell.BLOCKED:flat.at(x,y,z);
+        var cut=Walk.maintain(cornerCut,bend,12);
+        check(cut.size()==5&&cut.getLast().equals(bend.getLast())&&Walk.checkedPrefix(cornerCut,cut,12)==cut,"rejoin on first contact");
         var repair=new Walk(pos.center(),steps.getLast().center());
         while(!repair.advance(changed,8)){}
         var detour=repair.path();

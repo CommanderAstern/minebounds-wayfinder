@@ -224,8 +224,11 @@ final class Walk {
     // edge. Prefer a level anchor, but a sidestep can land on a curb or
     // one step below the trail. Require an exact walkable connection in 3D.
     private static List<Pos> bridge(World w,List<Pos> route,Pos at,int first){
+        return bridge(w,route,at,first,first+20);
+    }
+    private static List<Pos> bridge(World w,List<Pos> route,Pos at,int first,int last){
         int join=-1;
-        for(int j=Math.min(first+20,route.size()-1);j>=first;j--){
+        for(int j=Math.min(last,route.size()-1);j>=first;j--){
             Pos anchor=route.get(j);
             if(Math.abs(anchor.y-at.y)>1||Math.max(Math.abs(anchor.x-at.x),Math.abs(anchor.z-at.z))>6)continue;
             if(join>=0&&anchor.y!=at.y)continue;
@@ -238,6 +241,15 @@ final class Walk {
         var repair=new Walk(at.center(),anchor.center());
         if(!repair.advance(w,48,anchor)||!repair.reached)return List.of();
         var joined=repair.path();
+        // A shortcut around a bend can cross the retained trail before
+        // reaching its chosen anchor. Splice there to avoid a loop.
+        for(int i=0;i<joined.size()-1;i++){
+            int cross=route.lastIndexOf(joined.get(i));
+            if(cross<=join)continue;
+            joined.subList(i+1,joined.size()).clear();
+            join=cross;
+            break;
+        }
         joined.addAll(route.subList(join+1,route.size()));
         return joined;
     }
@@ -259,7 +271,9 @@ final class Walk {
         // Allow room to turn before an obstructed corner, still within
         // the six-block anchor radius and 48-node connector budget.
         int start=Math.max(0,safe.size()-4);
-        var bypass=bridge(w,route,safe.get(start),safe.size()+1);
+        // Across a hairpin, a visually close anchor can be many steps
+        // away on the other side of a wall. Rejoin just past the change.
+        var bypass=bridge(w,route,safe.get(start),safe.size()+1,start+8);
         if(bypass.isEmpty()||checkedPrefix(w,bypass,edges)!=bypass)return safe;
         if(start==0)return bypass;
         var joined=new ArrayList<Pos>(start+bypass.size());
