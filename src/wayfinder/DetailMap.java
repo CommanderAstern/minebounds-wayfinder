@@ -21,7 +21,14 @@ final class DetailMap {
     record Cached(Identifier image,long readyAt){
         double fade(long now){return Chart.smooth(0,240_000_000L,now-readyAt);}
     }
-    final LinkedHashMap<Key,Cached> cache=new LinkedHashMap<>(32,.75f,true);
+    // Only drawing a tile should keep it resident. Projecting a long route
+    // also samples tiles well beyond the edges of the current viewport.
+    final LinkedHashMap<Key,Cached> cache=new LinkedHashMap<>();
+    Cached visibleTile(Key k){
+        var tile=cache.get(k);
+        if(tile!=null)cache.putLast(k,tile);
+        return tile;
+    }
     final ExecutorService painter=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"Wayfinder relief");t.setDaemon(true);t.setPriority(3);return t;});
     volatile Ground base;
     byte[] rgb;
@@ -50,10 +57,21 @@ final class DetailMap {
     record Key(int x,int z,boolean tilted,boolean medium){
         Key(int x,int z,boolean tilted){this(x,z,tilted,false);}
     }
+    // Consecutive route points usually share a chunk and both zoom tiles.
+    // Reuse only their lookup keys. Data and fade state can change between frames.
+    private Integer lastChunk;
+    private Key lastMid,lastNear;
+    private static Key projectionKey(Key last,double u,double v,boolean medium){
+        int size=medium?MID:SIDE;
+        int x=(int)Math.floor(u/size),z=(int)Math.floor(v/size);
+        return last!=null&&last.x==x&&last.z==z?last:new Key(x,z,true,medium);
+    }
     int recorded(int x,int z){
         int dx=x-Ground.X,dz=z-Ground.Z;
         if(dx<0||dz<0||dx>=Ground.W*2||dz>=Ground.H*2)return 0;
-        var tile=chunks.get((dx>>4)+203*(dz>>4));
+        int id=(dx>>4)+203*(dz>>4);
+        if(lastChunk==null||lastChunk!=id)lastChunk=id;
+        var tile=chunks.get(lastChunk);
         return tile==null?0:tile[(dx&15)+16*(dz&15)];
     }
     String resolution(Chart c){
@@ -159,15 +177,26 @@ final class DetailMap {
         return h<=-64?y:y+view.centerHeight(ix,iz)-h;
     }
     double project(Chart c,double x,double z,double coarse){
+        if(cache.isEmpty())return coarse;
         int bx=(int)Math.floor(x),bz=(int)Math.floor(z);
-        int h=height(bx,bz,source(bx,bz),c.view());
+        int ix=(bx-Ground.X)>>1,iz=(bz-Ground.Z)>>1;
+        if(ix<0||iz<0||ix>=Ground.W||iz>=Ground.H)return coarse;
+        int local=chunks.isEmpty()?0:recorded(bx,bz);
+        // Public route samples sit exactly at grid centres. Without a local
+        // override the interpolated and detailed heights already agree.
+        if(local==0&&x==Ground.X+ix*2+1&&z==Ground.Z+iz*2+1)return coarse;
+        int packed=local!=0?local:sample(bx-Ground.X,bz-Ground.Z,null);
+        int h=height(bx,bz,packed,c.view());
         if(h<=-64)return coarse;
         double v=.36*x+.48*z-.52*(h-96);
+        if(v==coarse)return coarse;
         double u=c.view().u(x,z);
-        var mid=cache.get(new Key((int)Math.floor(u/MID),(int)Math.floor(v/MID),true,true));
+        lastMid=projectionKey(lastMid,u,v,true);
+        var mid=cache.get(lastMid);
         double weight=mid==null?0:c.detailWeight()*mid.fade(c.now());
         if(c.close()){
-            var near=cache.get(new Key((int)Math.floor(u/SIDE),(int)Math.floor(v/SIDE),true));
+            lastNear=projectionKey(lastNear,u,v,false);
+            var near=cache.get(lastNear);
             if(near!=null)weight+=(1-weight)*near.fade(c.now());
         }
         return coarse+(v-coarse)*weight;
@@ -367,7 +396,7 @@ final class DetailMap {
         for(int z=centerZ-3;z<=centerZ+3;z++)for(int x=centerX-3;x<=centerX+3;x++){
             int a=x*SIDE,b=z*SIDE;
             if(c.x(a+SIDE)<=c.left()||c.x(a)>=c.left()+c.w()||c.y(b+SIDE)<=c.top()||c.y(b)>=c.top()+c.h())continue;
-            Key k=new Key(x,z,c.view().tilted(),medium);var id=cache.get(k);
+            Key k=new Key(x,z,c.view().tilted(),medium);var id=visibleTile(k);
             if(id!=null)c.layer(graphics,id.image(),a,b,SIDE,SIDE,c.detailWeight()*id.fade(c.now()));
             else{
                 double d=Math.hypot(a+SIDE*.5-c.cx(),b+SIDE*.5-c.cz());
