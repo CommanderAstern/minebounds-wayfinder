@@ -400,6 +400,11 @@ close Minecraft and remove config/wayfinder/survey.gz and surface-v2.gz. Disable
 terrain to stop new sampling. Removing settings.properties also resets
 marks and preferences. Back up your files before resetting.
 
+LICENSE
+
+The MIT License covers Wayfinder's original code. See LICENSE in the JAR
+or ZIP. Third-party artwork and data remain subject to their own terms.
+
 SOURCES AND TESTING
 
 Public terrain and map locations    https://minebounds.com/worldmap

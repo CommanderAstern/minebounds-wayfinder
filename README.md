@@ -189,6 +189,10 @@ Open **Timers** or `/wf alerts` and select **Show all enabled timers** to see ev
 | A quest is missing | After joining, open its **Modify → Upgrades** screen again and check for a block requirement. |
 | A price chart has gaps | Browse more auction pages. Empty periods have no recorded samples. |
 
+### License
+
+Wayfinder’s original code is available under the [MIT License](LICENSE). Keep the copyright and license notice when redistributing the code or substantial portions of it. Third-party artwork, map data and other source material remain subject to their own terms. See the credits below.
+
 ### Local data and credits
 
 Keep `config/wayfinder/` and game logs private. They can identify your account, visited terrain, sellers and upgrade activity. Share the release files only. See the [player guide](README.txt) for reset instructions, scanner timing and other settings, including HUD placement, alert previews and the optional **ranka only mode** chat filter.

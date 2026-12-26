@@ -32,7 +32,7 @@ for image in ('world','ridge','region','wardenfall'):
  resources.add('assets/mb_wayfinder/textures/'+image+'.png.mcmeta')
 sources=(['src/wayfinder/'+n+'.java' for n in classes]+['tests/'+n+'.java' for n in tests]+
          ['tools/'+n+'.java' for n in tools]+['res/'+n for n in sorted(resources)])
-for path in [jar,notes,csvfile,P("Build.ps1"),*map(P,sources)]:
+for path in [jar,notes,csvfile,P("LICENSE"),P("Build.ps1"),*map(P,sources)]:
  assert path.is_file() and not path.is_symlink() and path.resolve()==P.cwd()/path,path
 def audit(z):
  assert len(z.namelist())==len(set(z.namelist())), "Duplicate archive entry"
@@ -56,11 +56,12 @@ with zipfile.ZipFile(jar) as z:
    assert n.split('$')[0].removesuffix('.class') in allowed and re.fullmatch(r'wayfinder/(?:mixin/)?[\w$]+\.class',n),n
   elif n.endswith('/'):
    assert n in {'assets/','assets/mb_wayfinder/','assets/mb_wayfinder/lang/','assets/mb_wayfinder/textures/','wayfinder/','wayfinder/mixin/','META-INF/'},n
-  else:assert n in resources or n=='META-INF/MANIFEST.MF',n
+  else:assert n in resources or n in ('META-INF/MANIFEST.MF','LICENSE'),n
  for n in allowed:assert n+'.class' in names,n
  for n in resources:assert z.read(n)==(P('res')/n).read_bytes(),n
  meta=json.loads(z.read('fabric.mod.json'))
  assert meta['version']=='1.9.5'
+ assert meta['license']=='MIT' and z.read('LICENSE')==P('LICENSE').read_bytes()
  assert 'wayfinder/mixin/AuctionMixin.class' in names and 'wf-mixins.json' in names
  assert 'wayfinder/mixin/QuestSoundMixin.class' in names and 'QuestSoundMixin' in json.loads(z.read('wf-mixins.json'))['client']
  assert not any('surface-v2' in k or 'journal-' in k for k in names)
@@ -84,11 +85,11 @@ shutil.copy2(jar,out/jar.name)
 release=out/'Wayfinder-1.9.5-Community.zip'
 source=out/'Wayfinder-1.9.5-Source.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:
- for f in (jar,notes,csvfile):z.write(f,f.name)
+ for f in (jar,notes,csvfile,P("LICENSE")):z.write(f,f.name)
  z.writestr('SHA256.txt',hashlib.sha256(jar.read_bytes()).hexdigest()+'  '+jar.name+'\n')
 with zipfile.ZipFile(source,'w',zipfile.ZIP_DEFLATED) as z:
  for name in sources:z.write(name)
- z.write('Build.ps1');z.write(notes)
+ z.write('Build.ps1');z.write(notes);z.write('LICENSE')
  z.writestr('BUILD.txt',r"""Extract the source, then open PowerShell in this folder on Windows.
 Start Minecraft 26.4.1 with Prism, Fabric Loader 0.20.1, Java 25 and Fabric API 0.170.0+26.4.1 once to populate local dependencies.
 Run the following with the path to that instance's Fabric API JAR.
@@ -106,7 +107,7 @@ The final Wayfinder-1.9.5.jar is copied beside Build.ps1. Game and Fabric binari
 """)
 for f in [release,source]:
  with zipfile.ZipFile(f) as z:
-  assert z.testzip() is None
+  assert z.testzip() is None and z.read('LICENSE')==P('LICENSE').read_bytes()
   audit(z);print(f.name,len(z.namelist()),f.stat().st_size)
 
 downloads=[out/jar.name,release,source]

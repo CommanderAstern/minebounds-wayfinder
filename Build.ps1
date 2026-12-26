@@ -38,7 +38,7 @@ foreach($lib in $ver.libraries){
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath $cp -d "$build\classes" (Get-ChildItem src/wayfinder/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Compile failed'}
 $jar="$build\Wayfinder-1.9.5.jar"
-& "$bin\jar.exe" --create --file $jar -C "$build\classes" . -C res .
+& "$bin\jar.exe" --create --file $jar -C "$build\classes" . -C res . -C . LICENSE
 if($LASTEXITCODE){throw 'JAR assembly failed'}
 & "$bin\javac.exe" -proc:none -encoding UTF-8 --release 25 -classpath "$jar;$cp" -d "$build\tests" (Get-ChildItem tests/*.java|ForEach-Object FullName)
 if($LASTEXITCODE){throw 'Test compile failed'}
