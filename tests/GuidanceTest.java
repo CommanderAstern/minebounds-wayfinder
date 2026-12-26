@@ -97,7 +97,30 @@ class GuidanceTest {
             check(wf.localLine.isEmpty()&&wf.path.isEmpty()&&wf.search==null,"clear previous trail");
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
     }
+    static void searchPages(){
+        Pos a=new Pos(-107,-24,-57);
+        World flat=(x,y,z)->y<a.y()?Cell.FLOOR:Cell.AIR;
+        for(int dx:new int[]{-1,1})for(int dz:new int[]{-1,1}){
+            Pos edge=new Pos(a.x()+40*dx,a.y(),a.z()+40*dz);
+            var path=new Walk(a.center(),edge.center());
+            while(!path.advance(flat,1)){}
+            check(path.reached&&path.path().size()==41&&path.path().getLast().equals(edge),"cost page boundary");
+            for(int side=0;side<2;side++){
+                int sx=a.x()+(side==0?dx:0),sz=a.z()+(side==1?dz:0);
+                for(Cell cell:new Cell[]{Cell.AIR,Cell.LADDER,Cell.FLOOR,Cell.BLOCKED}){
+                    World corner=(x,y,z)->x==sx&&z==sz&&y==a.y()?cell:flat.at(x,y,z);
+                    Pos goal=new Pos(a.x()+dx,a.y(),a.z()+dz);
+                    var search=new Walk(a.center(),goal.center());
+                    while(!search.advance(corner,2)){}
+                    var steps=search.path();
+                    check(search.reached&&steps.size()==(cell==Cell.AIR?2:3),"diagonal shoulder "+cell);
+                    check(Walk.checkedPrefix(corner,steps,steps.size())==steps,"every planned edge validates");
+                }
+            }
+        }
+    }
     static void run()throws Exception{
+        searchPages();
         liveTrail();
         var s=Stroke.begin(0,0,400,250);
         s.line(-100,125,600,125);

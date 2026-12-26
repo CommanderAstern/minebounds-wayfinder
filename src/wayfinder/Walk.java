@@ -18,7 +18,22 @@ final class Walk {
     }
     record Node(Pos p,int g,double f,Node parent){}
     private static final int[][] DIR={{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
-    private final Map<Pos,Integer> costs=new HashMap<>();
+    private static final int RANGE=40, WIDTH=RANGE*2+1, PAGES=(WIDTH+7)/8;
+    // Most searches visit one or two levels. Store g+1 in sparse 8x8 pages
+    // on those levels so an undiscovered cell needs no key or boxed cost.
+    private final int[][][] costs=new int[WIDTH][][];
+    private int[] costPage(int x,int y,int z){
+        int level=y-start.y+RANGE;
+        int[][] row=costs[level];
+        if(row==null)costs[level]=row=new int[PAGES*PAGES][];
+        int page=((x-start.x+RANGE)>>3)+PAGES*((z-start.z+RANGE)>>3);
+        int[] cells=row[page];
+        if(cells==null)row[page]=cells=new int[64];
+        return cells;
+    }
+    private int index(int x,int z){
+        return ((x-start.x+RANGE)&7)|(((z-start.z+RANGE)&7)<<3);
+    }
     private final PriorityQueue<Node> queue=new PriorityQueue<>(Comparator.comparingDouble(Node::f));
     final Pos start;
     final Point target;
@@ -72,7 +87,7 @@ final class Walk {
         this.intermediate=intermediate;
         this.start=Pos.of(from);this.target=target;
         layered=Math.abs(start.y-target.y())>=3;
-        best=new Node(start,0,h(start),null);queue.add(best);costs.put(start,0);
+        best=new Node(start,0,h(start),null);queue.add(best);costPage(start.x,start.y,start.z)[index(start.x,start.z)]=1;
     }
     double h(Pos p){
         double x=Math.abs(p.x+.5-target.x()),z=Math.abs(p.z+.5-target.z());
@@ -104,28 +119,36 @@ final class Walk {
             Pos a=step(w,p,dx,0),b=step(w,p,0,dz);
             if(a==null||b==null||a.y!=p.y||b.y!=p.y||ladder(w,a)||ladder(w,b))return null;
         }
+        int dy=landing(w,p,dx,dz);
+        return dy==NO_STEP?null:new Pos(p.x+dx,p.y+dy,p.z+dz);
+    }
+    // A legal step changes height by -1, 0 or 1. Callers check shoulders
+    // separately so the search can reuse its four cardinal results.
+    private static final int NO_STEP=2;
+    private static int landing(World w,Pos p,int dx,int dz){
+        boolean diagonal=dx!=0&&dz!=0;
         int x=p.x+dx,y=p.y,z=p.z+dz;
-        if(!w.at(x,y+1,z).clear())return null;
+        if(!w.at(x,y+1,z).clear())return NO_STEP;
         Cell body=w.at(x,y,z);
         if(body.floor()){
-            if(diagonal||w.at(p.x,y-1,p.z).inset()-body.inset()>.2)return null;
-            if(!w.at(x,y+2,z).clear()||!w.at(p.x,y+2,p.z).clear())return null;
-            return new Pos(x,y+1,z);
+            if(diagonal||w.at(p.x,y-1,p.z).inset()-body.inset()>.2)return NO_STEP;
+            if(!w.at(x,y+2,z).clear()||!w.at(p.x,y+2,p.z).clear())return NO_STEP;
+            return 1;
         }
         Cell floor=w.at(x,y-1,z);
         if(body==Cell.LADDER||body==Cell.AIR&&floor==Cell.LADDER)
-            return diagonal?null:new Pos(x,y,z);
+            return diagonal?NO_STEP:0;
         // Route at the waterline only in one-deep pools over a known full floor.
-        if(body!=Cell.AIR)return null;
-        if(floor.floor())return new Pos(x,y,z);
+        if(body!=Cell.AIR)return NO_STEP;
+        if(floor.floor())return 0;
         Cell below=w.at(x,y-2,z);
-        if(floor==Cell.WATER&&below==Cell.FLOOR)return new Pos(x,y,z);
-        if(diagonal)return null;
+        if(floor==Cell.WATER&&below==Cell.FLOOR)return 0;
+        if(diagonal)return NO_STEP;
         if(floor==Cell.AIR&&below==Cell.WATER&&w.at(x,y-3,z)==Cell.FLOOR)
-            return new Pos(x,y-1,z);
+            return -1;
         if(floor==Cell.AIR&&below.floor()&&below.inset()-w.at(p.x,y-1,p.z).inset()<=.2)
-            return new Pos(x,y-1,z);
-        return null;
+            return -1;
+        return NO_STEP;
     }
     static Pos jump(World w,Pos p,int dx,int dz){
         if(Math.abs(dx)+Math.abs(dz)!=1)return null;
@@ -228,12 +251,18 @@ final class Walk {
         }
         return "";
     }
-    void offer(Node n,Pos m,int cost){
-        if(m==null||Math.abs(m.x-start.x)>40||Math.abs(m.z-start.z)>40||Math.abs(m.y-start.y)>40)return;
+    private void offer(Node n,Pos m,int cost){
+        if(m!=null)offer(n,m.x,m.y,m.z,cost);
+    }
+    private void offer(Node n,int x,int y,int z,int cost){
+        if(Math.abs(x-start.x)>RANGE||Math.abs(z-start.z)>RANGE||Math.abs(y-start.y)>RANGE)return;
         int g=n.g+cost;
-        Integer known=costs.get(m);
-        if(known!=null&&g>=known)return;
-        costs.put(m,g);queue.add(new Node(m,g,g+h(m),n));
+        int[] page=costPage(x,y,z);
+        int i=index(x,z);
+        if(page[i]!=0&&page[i]<=g+1)return;
+        page[i]=g+1;
+        Pos m=new Pos(x,y,z);
+        queue.add(new Node(m,g,g+h(m),n));
     }
     private boolean atGoal(World w,Pos p){
         double dx=p.x+.5-target.x(),dz=p.z+.5-target.z(),dy=p.y-target.y();
@@ -253,7 +282,7 @@ final class Walk {
         int cap=layered&&!intermediate?12000:2600;
         while(budget-->0&&!queue.isEmpty()&&visits<cap){
             Node n=queue.remove();Pos p=n.p;
-            if(costs.get(p)<n.g)continue;
+            if(costPage(p.x,p.y,p.z)[index(p.x,p.z)]<n.g+1)continue;
             visits++;
             if(h(p)<h(best.p))best=n;
             if(exact==null?atGoal(w,p):exact.equals(p)){
@@ -263,10 +292,24 @@ final class Walk {
                 offer(n,climb(w,p,1),14);
                 offer(n,climb(w,p,-1),14);
             }
-            for(int[] d:DIR){
-                Pos m=step(w,p,d[0],d[1]);
-                if(m!=null)offer(n,m,(m.y!=p.y?16:d[0]*d[1]!=0?14:10)+(w.at(m.x,m.y-1,m.z)==Cell.WATER?10:0));
-                if((m==null||m.y<p.y)&&d[0]*d[1]==0)offer(n,jump(w,p,d[0],d[1]),28);
+            // DIR lists the four cardinal steps first. Only level, non-ladder
+            // landings can support the diagonal moves that follow them.
+            int clear=0;
+            for(int i=0;i<DIR.length;i++){
+                int dx=DIR[i][0],dz=DIR[i][1];
+                boolean diagonal=i>=4;
+                if(diagonal){
+                    int needed=(dx>0?1:2)|(dz>0?4:8);
+                    if((clear&needed)!=needed)continue;
+                }
+                int dy=landing(w,p,dx,dz);
+                if(dy!=NO_STEP){
+                    int x=p.x+dx,y=p.y+dy,z=p.z+dz;
+                    Cell floor=w.at(x,y-1,z);
+                    if(!diagonal&&dy==0&&floor!=Cell.LADDER&&w.at(x,y,z)!=Cell.LADDER)clear|=1<<i;
+                    offer(n,x,y,z,(dy!=0?16:diagonal?14:10)+(floor==Cell.WATER?10:0));
+                }
+                if(!diagonal&&(dy==NO_STEP||dy<0))offer(n,jump(w,p,dx,dz),28);
             }
         }
         return queue.isEmpty()||visits>=cap;
