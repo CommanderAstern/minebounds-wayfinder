@@ -1138,7 +1138,7 @@ final class Menu extends Screen {
     void zoom(double z){zoom(z,0,0);}
     void zoom(double factor,double a,double b){
         manualCamera=true;anchorX=a;anchorY=b;
-        targetZoom=Math.clamp((targetZoom>0?targetZoom:zoom)*factor,.008,9.);
+        targetZoom=Math.clamp((targetZoom>0?targetZoom:zoom)*factor,.008,Chart.MAX_ZOOM);
         zoomTick=System.nanoTime();
         if(!prefs.on("motion"))applyZoom(targetZoom);
     }

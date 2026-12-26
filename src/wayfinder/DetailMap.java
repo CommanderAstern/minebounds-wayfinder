@@ -194,10 +194,10 @@ final class DetailMap {
         lastMid=projectionKey(lastMid,u,v,true);
         var mid=cache.get(lastMid);
         double weight=mid==null?0:c.detailWeight()*mid.fade(c.now());
-        if(c.close()){
+        if(weight<1&&c.close()){
             lastNear=projectionKey(lastNear,u,v,false);
             var near=cache.get(lastNear);
-            if(near!=null)weight+=(1-weight)*near.fade(c.now());
+            if(near!=null)weight+=(1-weight)*c.closeWeight()*near.fade(c.now());
         }
         return coarse+(v-coarse)*weight;
     }
@@ -390,6 +390,7 @@ final class DetailMap {
     }
     Key drawLayer(Chart c,GuiGraphicsExtractor graphics,boolean medium){
         int SIDE=medium?MID:DetailMap.SIDE;
+        double opacity=medium?c.detailWeight():c.closeWeight();
         int centerX=(int)Math.floor(c.cx()/SIDE),centerZ=(int)Math.floor(c.cz()/SIDE);
         Key missing=null;
         double best=Double.POSITIVE_INFINITY;
@@ -397,7 +398,7 @@ final class DetailMap {
             int a=x*SIDE,b=z*SIDE;
             if(c.x(a+SIDE)<=c.left()||c.x(a)>=c.left()+c.w()||c.y(b+SIDE)<=c.top()||c.y(b)>=c.top()+c.h())continue;
             Key k=new Key(x,z,c.view().tilted(),medium);var id=visibleTile(k);
-            if(id!=null)c.layer(graphics,id.image(),a,b,SIDE,SIDE,c.detailWeight()*id.fade(c.now()));
+            if(id!=null)c.layer(graphics,id.image(),a,b,SIDE,SIDE,opacity*id.fade(c.now()));
             else{
                 double d=Math.hypot(a+SIDE*.5-c.cx(),b+SIDE*.5-c.cz());
                 if(d<best){best=d;missing=k;}

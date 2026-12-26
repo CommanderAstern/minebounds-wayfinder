@@ -459,6 +459,24 @@ class GuidanceTest {
         check(viewport.projectedY(x+.5,z+.5)==baked,"reloaded tile starts at zero opacity");
         map.cache.put(key,new DetailMap.Cached(null,0));
         check(Math.abs(viewport.projectedY(x+.5,z+.5)-fine)<1e-6,"same key sees replacement tile");
+        // A near tile can outlive the medium one after panning. Its opacity
+        // and the pin height must track each other in both zoom directions.
+        for(int width:new int[]{600,1920,3840})for(int direction:new int[]{1,-1}){
+            double previous=direction==1?0:1;
+            for(int n=0;n<=850;n++){
+                double zoom=direction==1?.5+n/100.:9-n/100.;
+                var c=new Chart(0,0,width,width*9/16,0,0,zoom,view,map,viewport.now());
+                double alpha=c.closeWeight(),step=(alpha-previous)*direction;
+                check(step>=0&&step<.02,"smooth near texture threshold");
+                check(Math.abs(c.projectedY(x+.5,z+.5)-(baked+(fine-baked)*alpha))<1e-6,"near-only pin registration");
+                previous=alpha;
+            }
+            check(previous==(direction==1?1:0),"near zoom endpoints");
+        }
+        var blend=new Chart(0,0,600,360,0,0,3.55,view,map,viewport.now());
+        map.cache.put(key,new DetailMap.Cached(null,blend.now()-120_000_000L));
+        check(Math.abs(blend.projectedY(x+.5,z+.5)-(baked+(fine-baked)*.25))<1e-6,"tile age and zoom combined");
+        map.cache.put(key,new DetailMap.Cached(null,0));
         Point center=ground.center(i);
         int chunkKey=(x-Ground.X)/16+203*((z-Ground.Z)/16);
         int[] replacement=new int[256];

@@ -14,7 +14,17 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         double t=Math.clamp((value-a)/(b-a),0,1);return t*t*(3-2*t);
     }
     double detailStart(){return Math.max(.53,Math.max(w/(5.*DetailMap.MID),h/(4.*DetailMap.MID)));}
-    boolean close(){return zoom>=Math.max(3.15,Math.max(w/(5.*DetailMap.SIDE),h/(4.*DetailMap.SIDE)));}
+    static final double MAX_ZOOM=9;
+    double closeStart(){return Math.max(3.15,Math.max(w/(5.*DetailMap.SIDE),h/(4.*DetailMap.SIDE)));}
+    boolean close(){return zoom>=closeStart();}
+    // A cached tile has already finished its time fade. Blend it again by
+    // scale so reversing the zoom cannot switch an entire layer in one step.
+    double closeWeight(){
+        double start=closeStart();
+        if(zoom<start)return 0;
+        if(zoom>=MAX_ZOOM)return 1;
+        return smooth(start,Math.min(start+.8,MAX_ZOOM),zoom);
+    }
     double detailWeight(){double a=detailStart();return smooth(a,a+.8,zoom);}
     double projectedY(double x,double z){
         double base=view.v(x,z);
