@@ -23,7 +23,10 @@ Both modes release detail textures after three seconds of map inactivity.
 When you return, detailed tiles reload over the overview.
 
 STYLE
-Open M > Settings > Map & HUD. Choose Obsidian (default), Classic or Amethyst.
+Open M > Settings. Hover over a category icon for its name and purpose.
+Interface includes Map & HUD and Codex. Tracking includes Stats, Mutations,
+Echo and AH scan. Extras includes Fun and Dev.
+Open Map & HUD. Choose Obsidian (default), Classic or Amethyst.
 In Obsidian, click a map filter or the search box to open the destination
 list. The icon rail switches screens. Compact windows use horizontal tabs.
 The menu, Codex and HUD change immediately. The choice saves locally

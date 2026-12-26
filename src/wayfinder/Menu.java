@@ -16,7 +16,38 @@ final class Menu extends Screen {
     static final String[] PLANNER={"Levels","Mutations","Build","Progress"};
     static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
     int marketFilter,trendRange;
-    int settingsPage;
+    enum SettingPage {
+        MAP("Map & HUD","map","Style, layout, terrain and collectibles"),
+        CODEX("Codex","bookshelf","Inventory browser, width and shortcuts"),
+        STATS("Stats","experience_bottle","XP, shards, gems and prediction window"),
+        MUTATIONS("Mutations","enchanted_book","Upgrade progress and confirmation"),
+        ECHO("Echo","echo_shard","Echo Mine direction and countdown"),
+        MARKET("AH scan","gold_ingot","Scan schedule, alerts and profit limits"),
+        FUN("Fun","firework_rocket","Local chat filters"),
+        DEV("Dev","redstone","Preview watchlist and vendor alerts");
+        static final SettingPage[] ALL=values();
+        final String label,icon,hint;
+        SettingPage(String label,String icon,String hint){this.label=label;this.icon=icon;this.hint=hint;}
+    }
+    // The selector and content share a layout with the editable profit field.
+    // Compact tabs keep their positions when switching sections.
+    record SettingsGrid(int left,int top,int span,int room){
+        int side(){return span>=444&&room>=176?Math.clamp(span/4,114,166):0;}
+        int contentX(){return left+(side()==0?0:side()+8);}
+        int contentY(){return top+(side()==0?24:0);}
+        int half(){return (span-(contentX()-left)-2)/2;}
+        int row(int count){return Math.min(35,(room-(contentY()-top)-15)/count);}
+        int heading(){return room>=216?15:4;}
+        int pitch(){return Math.min(36,(room-3*heading())/SettingPage.ALL.length);}
+        int navY(int i){return side()==0?top:top+pitch()*i+heading()*(i<2?1:i<6?2:3);}
+        int navX(int i){return side()>0?left:left+78+(span-78)*i/SettingPage.ALL.length;}
+        int navWidth(int i){return side()>0?side():navX(i+1)-navX(i)-2;}
+        int navHeight(){return side()>0?pitch()-2:20;}
+        int profitX(){return contentX()+half()+8;}
+        int profitY(){return contentY()+4*row(8)+(row(8)-10)/2;}
+    }
+    SettingPage settingsPage=SettingPage.MAP;
+    SettingsGrid grid;
     EditBox profitBox;
     boolean invalidProfit;
     double targetZoom,anchorX,anchorY;
@@ -216,7 +247,7 @@ final class Menu extends Screen {
             int cap=w>480?98:66;
             if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?palette.gold:palette.text,w-160-cap);
             if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip=scan.hint();
-            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",palette.selected,palette.accent,()->{tab(5);settingsPage=1;});
+            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",palette.selected,palette.accent,()->{tab(5);settingsPage=SettingPage.MARKET;});
         }
     }
     int layer;
@@ -441,7 +472,7 @@ final class Menu extends Screen {
         this.wf=wf;prefs=wf.prefs;this.tab=tab;
         wf.survey.detail.refresh(prefs.on("lowPower"));
         if(tab==0){this.tab=2;selected=wf.dest;}
-        if(tab==11){this.tab=5;settingsPage=7;}
+        if(tab==11){this.tab=5;settingsPage=SettingPage.STATS;}
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
@@ -465,13 +496,13 @@ final class Menu extends Screen {
 
         if(tab>=7){toolsInit();return;}
         if(tab==5){
-            int half=(w-12)/2,r=auctionRow();
-            profitBox=new EditBox(font,x+5+half+8,body+5*r+(r-10)/2,half-90,11,
+            grid=new SettingsGrid(x+5,body,w-10,bottom-body);
+            profitBox=new EditBox(font,grid.profitX(),grid.profitY(),grid.half()-90,11,
                 Component.literal("Minimum profit per listing in gems"));
             profitBox.setBordered(false);profitBox.setMaxLength(16);
             profitBox.setHint(Component.literal("Gems"));
             profitBox.setValue(Long.toString(prefs.vendorProfit()));
-            profitBox.setVisible(settingsPage==1);
+            profitBox.setVisible(settingsPage==SettingPage.MARKET);
             invalidProfit=false;
             profitBox.setResponder(value->invalidProfit=false);
             addRenderableWidget(profitBox);
@@ -515,7 +546,7 @@ final class Menu extends Screen {
         camera(frame);
     }
     void select(Place p){drawer=false;cancelPlan();selected=p;blockPage=0;details=false;fit();}
-    void tab(int n){drawer=false;settingsPage=0;walkPreview=null;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
+    void tab(int n){drawer=false;settingsPage=SettingPage.MAP;walkPreview=null;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
     void text(GuiGraphicsExtractor g,String s,int a,int b,int color,int limit){
         g.text(font,font.plainSubstrByWidth(s,Math.max(1,limit)),a,b,color);
     }
@@ -535,8 +566,11 @@ final class Menu extends Screen {
         var hit=new Hit(a,b,width,height,toggle);
         buttons.add(hit);
         Obsidian.button(g,a,b,width,height,palette.panel,hit.at(g.mouseX(),g.mouseY()));
+        toggleLabel(g,a,b,width,height,title,on,6);
+    }
+    private void toggleLabel(GuiGraphicsExtractor g,int a,int b,int width,int height,String title,boolean on,int pad){
         int mid=b+height/2;
-        text(g,title,a+6,mid-4,on?palette.text:palette.muted,width-36);
+        text(g,title,a+pad,mid-4,on?palette.text:palette.muted,width-pad-30);
         g.fill(a+width-25,mid-4,a+width-6,mid+4,on?palette.color(palette.selected,palette.primary):palette.raised);
         int k=a+width-(on?14:24);
         g.fill(k,mid-3,k+7,mid+3,on?palette.color(palette.accent,palette.text):palette.color(palette.muted,0x969696));
@@ -755,7 +789,6 @@ final class Menu extends Screen {
         text(g,sync?(palette==Theme.CLASSIC?"Mint":"Lavender")+" = adjusted   /   Reset to wiki":shown+"   /   Estimates   /   Open counts down to close",a+2,bottom-10,palette.muted,w-78);
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",palette.selected,palette.accent,()->sync=!sync);
     }
-    int auctionRow(){return Math.min(35,(bottom-body-15)/9);}
     void saveProfit(String input){
         try{
             long amount=Prefs.parseProfit(input);
@@ -767,17 +800,17 @@ final class Menu extends Screen {
     }
     void auctionSettings(GuiGraphicsExtractor g,int a,int half,int r){
         Auctions scan=wf.auctions;
-        int t=body+r,right=a+half+2;
+        int t=grid.contentY(),right=a+half+2,span=half*2+2;
         button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.text,scan::toggle);
         boolean busy=scan.running||scan.manual;
-        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all in background",palette.selected,palette.accent,()->{
+        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":half<165?"Scan all":"Scan all in background",palette.selected,palette.accent,()->{
             if(busy)scan.cancel();else scan.start();
         });
         t+=r;
         button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",palette.raised,palette.text,scan::changeMode);
         button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",palette.raised,palette.text,scan::cycleInterval);
         t+=r;
-        switcher(g,a,t,half,r-2,"Scan progress & summary","ahSummary");
+        switcher(g,a,t,half,r-2,half<190?"Scan summary":"Scan progress & summary","ahSummary");
         switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
         t+=r;
         int margin=journal().vendorMargin;
@@ -795,7 +828,7 @@ final class Menu extends Screen {
         String example=half>250?"Vendor pays "+Book.fmt(payout)+"   /   Max ask  "+Book.fmt(cap):Book.fmt(payout)+"  /  Max "+Book.fmt(cap);
         text(g,example,right+6,t+(r-10)/2,palette.gold,half-12);
         if(g.mouseY()>=t&&g.mouseY()<t+r-2&&g.mouseX()>=a&&g.mouseX()<right+half)
-            g.setTooltipForNextFrame(Component.literal("Gross profit as % of vendor payout. Applies to alerts and Below vendor. Click the percentage to reset."),g.mouseX(),g.mouseY());
+            settingHelp(g,"Gross profit as % of vendor payout. Applies to alerts and Below vendor. Click the percentage to reset.");
         t+=r;
         g.fill(a,t,a+half,t+r-2,palette.panel);
         String label=(half>=210?"Min profit per listing   ":"Min profit  ")+Book.fmt(profit)+" gems";
@@ -804,23 +837,23 @@ final class Menu extends Screen {
         button(g,right+half-78,t,40,r-2,"Set",palette.primary,palette.onPrimary(),()->saveProfit(profitBox.getValue()));
         button(g,right+half-36,t,36,r-2,"Off",palette.panel,palette.gold,()->saveProfit("0"));
         if(g.mouseX()>=a&&g.mouseX()<a+half&&g.mouseY()>=t&&g.mouseY()<t+r-2)
-            g.setTooltipForNextFrame(Component.literal("Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit."),g.mouseX(),g.mouseY());
+            settingHelp(g,"Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit.");
         t+=r;
-        g.fill(a,t,a+w-10,t+2*r-2,palette.panel);
-        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?palette.gold:palette.accent,w-24);
-        String last=scan.finished==0?"No completed scan this session":"Last scan "+Journal.age(scan.finished);
+        g.fill(a,t,a+span,t+2*r-2,palette.panel);
+        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?palette.gold:palette.accent,span-14);
+        String last=scan.finished==0?"No scan yet this session":"Last scan "+Journal.age(scan.finished);
         String info=scan.pass.page+" / "+scan.pass.total+" pages   •   "+scan.pass.summary()+"   •   "+last;
-        text(g,info,a+6,t+r+(r-8)/2,palette.text,w-24);
+        text(g,info,a+6,t+r+(r-8)/2,palette.text,span-14);
         t+=2*r;
-        if(scan.refresh())button(g,a,t,half,r-2,"Market",palette.selected,palette.accent,()->tab(9));
+        if(scan.refresh())action(g,a,t,half,r-2,"gold_ingot","Market",palette.selected,palette.accent,()->tab(9));
         else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",palette.raised,palette.text,scan::cycleDelay);
-        button(g,right,t,half,r-2,"Reset timing",palette.raised,palette.text,()->{
+        action(g,right,t,half,r-2,"clock","Reset timing",palette.raised,palette.text,()->{
             prefs.set("ahPageDelay",1);prefs.set("ahInterval",1);scan.timingChanged();
             if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
         });
         t+=r;
-        text(g,scan.hint(),a+4,t+3,palette.gold,w-18);
-        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,palette.muted,w-18);
+        text(g,scan.refresh()?"Read one /ah page and keep the search filters":scan.hint(),a+4,t+3,palette.gold,span-8);
+        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,palette.muted,span-8);
     }
     void setMargin(int percent){
         journal().vendorMargin=Math.clamp(percent,0,99);
@@ -847,20 +880,29 @@ final class Menu extends Screen {
                 button(g,x0,y1,half,step-2,"",palette.panel,palette.text,()->opt.next(prefs));
                 String value=opt.value(prefs);
                 int len=font.width(value);
-                text(g,opt.label,x0+5,y1+(step-10)/2,palette.text,half-len-14);
+                String icon=switch(opt){
+                    case BACKGROUND->"glass";case FRAMES->"item_frame";case NAMES->"name_tag";
+                    case PINS->"book";case TIPS->"paper";case HINTS->"glowstone_dust";
+                    case SORT->"chest";case START->"compass";case QUERY->"spyglass";
+                    case WHEEL->"minecart";case RIGHT->"carrot_on_a_stick";case KEYS->"tripwire_hook";
+                };
+                boolean art=half>=font.width(opt.label)+len+36;
+                if(art)settingIcon(g,icon,x0+4,y1+(step-2)/2,step-2);
+                int pad=art?24:5;
+                text(g,opt.label,x0+pad,y1+(step-10)/2,palette.text,half-len-pad-9);
                 text(g,value,x0+half-len-6,y1+(step-10)/2,palette.accent,len);
             }
         }
-        text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,palette.muted,w-19);
+        text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,palette.muted,half*2-7);
     }
     void statsSettings(GuiGraphicsExtractor g,int a,int half,int r){
         var s=wf.stats;
         long t=MiningStats.now();
-        int y0=body+r,span=half*2+2,bh=Math.min(24,r)-2;
+        int y0=grid.contentY(),span=half*2+2,bh=Math.min(24,r)-2;
         if(!prefs.on("statsEnabled")){
             g.fill(a,y0,a+span,y0+bh,palette.panel);
             text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,palette.muted,span-12);
-            button(g,a,y0+bh+2,span,bh,"Enable stats",palette.selected,palette.accent,()->prefs.set("statsEnabled",true));
+            action(g,a,y0+bh+2,span,bh,"experience_bottle","Enable stats",palette.selected,palette.accent,()->prefs.set("statsEnabled",true));
             g.enableScissor(a,y0+2*bh+4,a+span,bottom);
             int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,palette.text);
             line=wrapped(g,"Manual mode uses two /xpinfo readings at least 15 seconds apart. Use Read XP before and after mining.",a+5,line+6,span-10,palette.muted);
@@ -886,6 +928,7 @@ final class Menu extends Screen {
             for(int j=0;j<2;j++){
                 int l=a+j*(half+2);
                 String value=j==0?values[i]:nums[i];
+                if(half<170&&value.equals("Waiting for HUD"))value="Waiting";
                 int tx=l+half-6-font.width(value);
                 g.fill(l,b,l+half,b+rowHeight-1,i%2==0?palette.panel:palette.bg);
                 text(g,j==0?labels[i]:right[i],l+5,b+(rowHeight-8)/2,palette.muted,tx-l-7);
@@ -900,12 +943,12 @@ final class Menu extends Screen {
             s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
         text(g,note,a+3,b,palette.muted,span-6);b+=11;
         int third=span/3;
-        button(g,a,b,third-2,bh,"Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
+        action(g,a,b,third-2,bh,"experience_bottle","Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
         button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?palette.selected:palette.raised,palette.text,()->s.automatic=!s.automatic);
         button(g,a+2*third,b,span-2*third,bh,"Reset session",palette.raised,palette.text,()->s.reset());
         b+=bh+2;
         button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),palette.raised,palette.accent,()->prefs.toggle("statsHud"));
-        button(g,a+third,b,third-2,bh,"Arrange HUD",palette.raised,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        action(g,a+third,b,third-2,bh,"item_frame","Arrange HUD",palette.raised,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
         button(g,a+2*third,b,span-2*third,bh,"Disable stats",palette.raised,palette.muted,()->{prefs.set("statsEnabled",false);s.clear();});
         b+=bh+2;
         button(g,a,b,span,bh,"Prediction window   /   "+s.windowLabel()+"   >",palette.raised,palette.accent,()->s.cycleWindow(prefs));
@@ -937,35 +980,108 @@ final class Menu extends Screen {
             g.fill(l+22,mid-d/2,l+22+d,mid-d/2+d,choice.gold);
         }
     }
-    void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/(settingsPage==0?8:7));
-        profitBox.setVisible(settingsPage==1);
-        String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex","Stats"};
-        for(int i=0;i<pages.length;i++){
-            int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
-            String name=font.width(pages[i])<=end-left-6?pages[i]:switch(i){case 0->"HUD";case 1->"AH";case 2->"Quests";default->pages[i];};
-            button(g,left,body,end-left-2,r-2,name,settingsPage==i?palette.selected:palette.panel,settingsPage==i?palette.accent:palette.muted,()->settingsPage=k);
+    private String lastHelp="";
+    private int helpWidth;
+    private List<net.minecraft.util.FormattedCharSequence> helpLines=List.of();
+    private void settingHelp(GuiGraphicsExtractor g,String message){
+        int cap=Math.min(216,width/2-22);
+        if(cap!=helpWidth||!message.equals(lastHelp)){
+            helpWidth=cap;
+            lastHelp=message;
+            helpLines=font.split(Component.literal(message),cap);
         }
-        if(settingsPage==7){statsSettings(g,a,half,r);return;}
-        if(settingsPage==6){codexSettings(g,a,half,body+r);return;}
-        if(settingsPage==1){auctionSettings(g,a,half,r);return;}
-        if(settingsPage==5){
-            int t=body+r,mode=prefs.num("echoMode",1,3),height=EchoMine.position(prefs);
+        g.setTooltipForNextFrame(helpLines,g.mouseX(),g.mouseY());
+    }
+    private void settingIcon(GuiGraphicsExtractor g,String icon,int l,int mid,int height){
+        if(height>=18){item(g,icon,l,mid-8);return;}
+        g.pose().pushMatrix();
+        g.pose().translate(l+2,mid-6);
+        g.pose().scale(.75f,.75f);
+        item(g,icon,0,0);
+        g.pose().popMatrix();
+    }
+    private void action(GuiGraphicsExtractor g,int l,int t,int width,int h,String icon,String label,int bg,int fg,Runnable run){
+        int space=font.width(label)+20;
+        if(space>width-6){button(g,l,t,width,h,label,bg,fg,run);return;}
+        button(g,l,t,width,h,"",bg,fg,run);
+        int start=l+(width-space)/2;
+        settingIcon(g,icon,start,t+h/2,h);
+        text(g,label,start+20,t+(h-8)/2,fg,space-20);
+    }
+    void settingsNav(GuiGraphicsExtractor g){
+        if(grid.side()==0){
+            text(g,settingsPage.label,grid.left()+3,grid.top()+6,palette.accent,72);
+        }else{
+            int edge=grid.left()+grid.side()+3;
+            g.fill(edge,grid.top(),edge+1,bottom,palette.raised);
+        }
+        for(var page:SettingPage.ALL){
+            int i=page.ordinal(),l=grid.navX(i),t=grid.navY(i),width=grid.navWidth(i),h=grid.navHeight();
+            if(grid.side()>0&&grid.heading()>4){
+                String header=switch(page){case MAP->"Interface";case STATS->"Tracking";case FUN->"Extras";default->null;};
+                if(header!=null)text(g,header,l+5,t-12,palette.muted,width-10);
+            }
+            boolean selected=page==settingsPage;
+            Hit hit=new Hit(l,t,width,h,()->{
+                settingsPage=page;
+                profitBox.setVisible(page==SettingPage.MARKET);
+            });
+            buttons.add(hit);
+            boolean hover=hit.at(g.mouseX(),g.mouseY());
+            Obsidian.row(g,l,t,width,h,selected,hover);
+            if(selected){
+                if(grid.side()>0)g.fill(l,t+3,l+2,t+h-3,palette.accent);
+                else g.fill(l+2,t+h-2,l+width-2,t+h,palette.accent);
+            }
+            int mid=t+h/2;
+            if(grid.side()>0){
+                item(g,page.icon,l+6,mid-8);
+                text(g,page.label,l+28,mid-4,selected?palette.accent:palette.text,width-32);
+            }else item(g,page.icon,l+(width-16)/2,mid-8);
+            if(hover)settingHelp(g,page.label+"  •  "+page.hint);
+        }
+    }
+    private void settingToggle(GuiGraphicsExtractor g,int l,int t,int width,int h,String name,String icon,String key,String help){
+        boolean on=prefs.on(key);
+        Hit hit=new Hit(l,t,width,h,()->{
+            prefs.toggle(key);
+            if(key.equals("lowPower"))wf.survey.detail.refresh(prefs.on(key));
+            if(key.equals("skullsVisible"))wf.checkTarget();
+        });
+        buttons.add(hit);
+        boolean hover=hit.at(g.mouseX(),g.mouseY());
+        Obsidian.button(g,l,t,width,h,palette.panel,hover);
+        int mid=t+h/2;
+        boolean art=width>=font.width(name)+57;
+        if(art)settingIcon(g,icon,l+5,mid,h);
+        toggleLabel(g,l,t,width,h,name,on,art?25:6);
+        if(hover)settingHelp(g,help);
+    }
+    void settings(GuiGraphicsExtractor g){
+        int a=grid.contentX(),half=grid.half(),t=grid.contentY(),span=half*2+2;
+        int r=grid.row(switch(settingsPage){case MAP,MARKET,STATS->8;default->6;});
+        profitBox.setVisible(settingsPage==SettingPage.MARKET);
+        settingsNav(g);
+        if(settingsPage==SettingPage.STATS){statsSettings(g,a,half,r);return;}
+        if(settingsPage==SettingPage.CODEX){codexSettings(g,a,half,t);return;}
+        if(settingsPage==SettingPage.MARKET){auctionSettings(g,a,half,r);return;}
+        if(settingsPage==SettingPage.ECHO){
+            int mode=prefs.num("echoMode",1,3),height=EchoMine.position(prefs);
             button(g,a,t,half,r-2,"Echo Mine   "+EchoMine.MODES[mode-1],mode==3?palette.raised:palette.selected,palette.accent,()->prefs.set("echoMode",mode%3+1));
             button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],palette.raised,palette.text,()->prefs.set("echoHeight",height%EchoMine.HEIGHTS.length+1));
             long now=EchoMine.now();
             int id=wf.echo.target(now),seconds=wf.echo.remaining(now);
             String state=id==0?"Waiting for Echo Shifted":"Echo "+id+(seconds>0?"   /   "+EchoMine.clock(seconds)+" max":"   /   Loaded blocks only");
-            text(g,state,a+6,t+r+(r-8)/2,palette.accent,w-24);
-            g.enableScissor(a,t+2*r,a+w-10,bottom-r);
-            int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,w-24,palette.text);
-            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. Est. marks an unconfirmed island until the next shift.",a+6,next+5,w-24,palette.muted);
+            text(g,state,a+6,t+r+(r-8)/2,palette.accent,span-14);
+            g.enableScissor(a,t+2*r,a+span,bottom-r);
+            int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,span-14,palette.text);
+            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. Est. marks an unconfirmed island until the next shift.",a+6,next+5,span-14,palette.muted);
             g.disableScissor();
-            button(g,a,bottom-r,w-10,r-2,"Preview Echo HUD   /   12s",palette.selected,palette.accent,()->{wf.echo.preview();onClose();});
+            action(g,a,bottom-r,span,r-2,"echo_shard","Preview Echo HUD   /   12s",palette.selected,palette.accent,()->{wf.echo.preview();onClose();});
             return;
         }
-        if(settingsPage==2){
-            int t=body+r,W=w-10;
+        if(settingsPage==SettingPage.MUTATIONS){
+            int W=span;
             switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
             int pos=prefs.num("questOffset",3,4);
             button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],palette.raised,palette.accent,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
@@ -976,41 +1092,48 @@ final class Menu extends Screen {
             int next=wrapped(g,"Each break adds one to the estimate. Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,palette.text);
             wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,palette.muted);
             g.disableScissor();
-            button(g,a+half+2,bottom-r,half,r-2,"View progress",palette.selected,palette.accent,()->tab(8));
+            action(g,a+half+2,bottom-r,half,r-2,"enchanted_book","View progress",palette.selected,palette.accent,()->tab(8));
             return;
         }
-        if(settingsPage==3){
-            switcher(g,a,body+r,w-10,r-2,"ranka only mode","rankaOnly");
-            wrapped(g,"Hide new MEMBER chat messages on this client. Other ranks and server notifications stay visible.",a+6,body+2*r+6,w-25,palette.muted);
+        if(settingsPage==SettingPage.FUN){
+            switcher(g,a,t,span,r-2,"ranka only mode","rankaOnly");
+            wrapped(g,"Hide new MEMBER chat messages on this client. Other ranks and server notifications stay visible.",a+6,t+r+6,span-15,palette.muted);
             return;
         }
-        if(settingsPage==4){
-            text(g,"Preview market alerts",a+6,body+r+(r-8)/2,palette.accent,w-18);
-            button(g,a,body+2*r,half,r-2,"Watchlist alert",palette.raised,palette.text,()->{journal().simulate(false);onClose();});
-            button(g,a+half+2,body+2*r,half,r-2,"Below vendor alert",palette.selected,palette.accent,()->{journal().simulate(true);onClose();});
-            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,body+3*r+6,w-25,palette.muted);
+        if(settingsPage==SettingPage.DEV){
+            text(g,"Preview market alerts",a+6,t+(r-8)/2,palette.accent,span-8);
+            action(g,a,t+r,half,r-2,"spyglass","Watchlist alert",palette.raised,palette.text,()->{journal().simulate(false);onClose();});
+            action(g,a+half+2,t+r,half,r-2,"emerald","Below vendor alert",palette.selected,palette.accent,()->{journal().simulate(true);onClose();});
+            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,t+2*r+6,span-15,palette.muted);
             return;
         }
-        // The home page uses the same row pitch for its tabs and style choices.
-        String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Hide on use","Auto next skull","Mutation overlay"};
-        String[] keys={"markers","mini","learn","coverage","motion","nearby","click","advance","mutationHud"};
-        for(int i=0;i<keys.length;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
-        button(g,a+half+2,body+5*r,half,r-2,"Timers & alerts >",palette.raised,palette.accent,()->tab(4));
-        int third=(w-8)/3;
-        button(g,a,body+r*6,third-2,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
-        button(g,a+third,body+r*6,third-2,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
-        int power=a+third*2;
-        switcher(g,power,body+r*6,third-2,r-2,"Low power",prefs.on("lowPower"),()->{
-            prefs.toggle("lowPower");
-            wf.survey.detail.refresh(prefs.on("lowPower"));
-        });
-        if(g.mouseX()>=power&&g.mouseX()<power+third-2&&g.mouseY()>=body+r*6&&g.mouseY()<body+r*7)
-            tip="Smaller terrain textures, simple pins and no map motion. Keeps block data.";
-        themeChoice(g,a,body+7*r,third-2,r-2,Theme.CLASSIC);
-        themeChoice(g,a+third,body+7*r,third-2,r-2,Theme.AMETHYST);
-        themeChoice(g,a+2*third,body+7*r,third-2,r-2,Theme.OBSIDIAN);
+        int right=a+half+2,third=(span+2)/3;
+        action(g,a,t,half,r-2,"item_frame","Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        action(g,right,t,half,r-2,"bell","Timers & alerts",palette.raised,palette.accent,()->tab(4));
+        t+=r;
+        themeChoice(g,a,t,third-2,r-2,Theme.CLASSIC);
+        themeChoice(g,a+third,t,third-2,r-2,Theme.AMETHYST);
+        themeChoice(g,a+2*third,t,span-2*third,r-2,Theme.OBSIDIAN);
+        t+=r;
+        settingToggle(g,a,t,half,r-2,"Map motion","feather","motion","Animate map zoom and effects. Low power pauses decorative motion.");
+        settingToggle(g,right,t,half,r-2,"Low power","redstone_torch","lowPower","Use smaller textures and simpler pins. Recorded terrain keeps its full detail.");
+        t+=r;
+        text(g,"Map & terrain",a+6,t+(r-9)/2,palette.gold,half-12);
+        text(g,"Collectibles",right+6,t+(r-9)/2,palette.gold,half-12);
+        t+=r;
+        settingToggle(g,a,t,half,r-2,"3D markers","compass","markers","Draw the walking trail and destination marker in the world.");
+        settingToggle(g,right,t,half,r-2,"Skull pins","skeleton_skull","skullsVisible","Show the collectible layer. Hiding it also stops navigation to a skull.");
+        t+=r;
+        settingToggle(g,a,t,half,r-2,"Minimap","filled_map","mini","Show a small map while navigating.");
+        settingToggle(g,right,t,half,r-2,"Nearby skulls","spyglass","nearby","Show nearby collectible markers when 3D markers and skull pins are on.");
+        t+=r;
+        settingToggle(g,a,t,half,r-2,"Learn terrain","grass_block","learn","Save local surface detail as you travel.");
+        settingToggle(g,right,t,half,r-2,"Hide on use","brush","click","Mark a collectible as found when you use it.");
+        t+=r;
+        settingToggle(g,a,t,half,r-2,"Map coverage","glass","coverage","Highlight terrain coverage on the map.");
+        settingToggle(g,right,t,half,r-2,"Auto next skull","ender_eye","advance","After collecting a skull, guide me to the next one.");
         String note=prefs.issue+wf.survey.error+journal().issue;
-        text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?palette.muted:palette.gold,w-14);
+        text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?palette.muted:palette.gold,span-4);
     }
     void zoom(double z){zoom(z,0,0);}
     void zoom(double factor,double a,double b){

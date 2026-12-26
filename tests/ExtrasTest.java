@@ -5,7 +5,29 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 
 final class ExtrasTest {
+    private static void settingsLayout(){
+        var icons=new HashSet<String>();
+        for(var page:Menu.SettingPage.ALL)
+            Verify.check(icons.add(page.icon)&&!page.hint.isBlank(),"distinct settings icon and help");
+        for(int span:new int[]{298,320,406,443,444,560,800,1149})for(int height:new int[]{177,200,215,216,260,360,600}){
+            var ui=new Menu.SettingsGrid(11,52,span,height);
+            int right=ui.left()+span,bottom=ui.top()+height;
+            int half=ui.half(),row=ui.row(8);
+            Verify.check(ui.contentX()+2*half+2<=right&&ui.contentY()+8*row+15<=bottom&&row>=17,"settings body");
+            for(int i=0;i<Menu.SettingPage.ALL.length;i++){
+                int end=ui.navX(i)+ui.navWidth(i),base=ui.navY(i)+ui.navHeight();
+                Verify.check(end<=right&&base<=bottom&&ui.navWidth(i)>=18&&ui.navHeight()>=16,"selector bounds");
+                Verify.check(end<=ui.contentX()||base<=ui.contentY(),"settings and navigation separate");
+                if(i>0)Verify.check(ui.navX(i)>=ui.navX(i-1)+ui.navWidth(i-1)||
+                        ui.navY(i)>=ui.navY(i-1)+ui.navHeight(),"distinct category hit boxes");
+            }
+            int input=ui.contentY()+4*row;
+            Verify.check(ui.profitX()>ui.contentX()+half&&ui.profitX()+half-90<=ui.contentX()+2*half-78&&
+                ui.profitY()>=input&&ui.profitY()+11<=input+row-2,"profit field clear of actions");
+        }
+    }
     static void run()throws Exception{
+        settingsLayout();
         Verify.check(Auctions.matches("ɴᴇxᴛ ᴘᴀɢᴇ\nPage 2 of 319",false,2),"next page");
         Verify.check(Auctions.matches("ᴄʟᴇᴀʀ ꜱᴇᴀʀᴄʜ\nreset",true,1),"clear search");
         Verify.check(!Auctions.matches("Buy\nPage 2 of 319",false,2)&&!Auctions.matches("Next page\nPage 3 of 319",false,2),"bad links");

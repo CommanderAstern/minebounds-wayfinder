@@ -37,6 +37,8 @@ Both modes release zoom textures after the map has been idle for three seconds. 
 
 Obsidian is the default when you have no saved style. Change it under **M → Settings → Map & HUD**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
 
+Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Tracking**, choose **Stats**, **Mutations**, **Echo** or **AH scan**. **Extras** contains **Fun** and **Dev**. On small screens, hover over the row of icons to see each section’s name and purpose.
+
 - **Explore.** Click the map search box or a category to open the location list. Close it with the minus button. Right-click a result or the terrain to preview a route. The bottom panel shows the destination, distance and **Navigate**. Select **Blocks** for mine contents. Routes start at your position. Select **Set origin** in the mine list for a different starting point, then click the **From** label to clear it.
 - **Plan.** Review slot costs under **Enchants → Mutations**. The checkboxes change your local plan. Review asking prices and their history under **Auction House → Prices**.
 - **Craft.** Press **E** to open the Codex. Recipe pins, bookmarks and HUD opacity carry over. You can switch back to Classic or Amethyst at any time.
