@@ -90,7 +90,9 @@ final class Marker {
             clip.set((float)(next.x()-eye.x),(float)(next.y()+.35-eye.y),(float)(next.z()-eye.z),1);
             projection.transform(clip);
             var turn=project(clip.x,clip.y,clip.w,w,h);
-            if(turn!=null&&(ladder||turn.edge())){
+            // Looking level over a short approach can clip every ground
+            // segment even while the slightly raised turn marker is visible.
+            if(turn!=null&&(ladder||turn.edge()||stroke.n==0)){
                 String label=ladder?(wf.path.get(rung+1).y()<wf.path.get(rung).y()?"Ladder down":"Ladder up"):"Trail";
                 int x=turn.x(),y=turn.y()-15;
                 if(ladder&&rung==0){

@@ -35,6 +35,65 @@ class GuidanceTest {
                 check(wf.localComplete&&wf.localLine.getFirst().equals(here)&&wf.localLine.getLast().equals(goal),"stable moving detour");
             }
             wf.stop();
+            // Walk across multiple rolling legs, including diagonal drift,
+            // a sudden obstruction at the next step and an airborne tick.
+            var far=new Point(152.5,1,.5);
+            wf.origin=origin;wf.planned=wf.age+2000;wf.localAge=-200;
+            wf.dest=new Place("long","pin","Long",far,"","",List.of(),List.of(),List.of(),List.of());
+            for(int i=0;i<12&&wf.path.isEmpty();i++){wf.age++;wf.guide(origin,floor,true);}
+            var stable=wf.path;
+            for(int i=0;i<60;i++){
+                wf.age++;wf.guide(origin,floor,true);
+                check(wf.path==stable&&wf.search==null,"stationary leg retained");
+            }
+            var player=new Point(5.5,1,5.5);
+            wf.age++;wf.guide(player,floor,true);
+            check(wf.path.getLast().equals(stable.getLast())&&wf.path.getFirst().equals(Pos.of(player)),"salvage after wide sidestep");
+            var blocked=wf.path.get(1);
+            World obstruction=(x,y,z)->x==blocked.x()&&z==blocked.z()&&y>=1?Cell.BLOCKED:floor.at(x,y,z);
+            wf.age++;wf.guide(player,obstruction,true);
+            check(!wf.path.contains(blocked)&&wf.path.getLast().equals(stable.getLast()),"immediate obstacle bypass");
+            for(int n=0;n<190&&!Routes.arrived(player,wf.dest);n++){
+                for(int tick=0;tick<3;tick++){
+                    wf.age++;wf.guide(player,obstruction,tick!=1);
+                    check(wf.localLine.size()>1&&wf.localLine.getFirst().equals(player),"continuous handoff at "+player);
+                    check(Walk.checkedPrefix(obstruction,wf.path,wf.path.size())==wf.path,"no invalid splice");
+                }
+                player=wf.path.get(1).center();
+            }
+            check(Routes.arrived(player,wf.dest),"rolling route arrives");
+            wf.stop();
+
+            // The only exit from this pocket initially leads away from the pin.
+            World pocket=(x,y,z)->y>=1&&(x==3&&Math.abs(z)<=10||x>=-9&&x<=3&&Math.abs(z)==10)
+                ?Cell.BLOCKED:floor.at(x,y,z);
+            wf.origin=origin;wf.localAge=-200;
+            wf.dest=new Place("turn","pin","Exit",goal,"","",List.of(),List.of(),List.of(),List.of());
+            for(int i=0;i<150&&!wf.localComplete;i++){wf.age++;wf.guide(origin,pocket,true);}
+            check(wf.localComplete&&wf.path.stream().anyMatch(q->q.x()<=-10),"route backs out of U-shaped dead end");
+            player=origin;
+            for(int i=0;i<120&&!Routes.arrived(player,wf.dest);i++){
+                wf.age++;wf.guide(player,pocket,true);
+                check(wf.localComplete&&wf.localLine.size()>1,"retain detour even outside direct radius");
+                player=wf.path.get(1).center();
+            }
+            check(Routes.arrived(player,wf.dest),"pocket exit arrives");
+            wf.stop();
+
+            // Lose the next chunk, retain only verified steps, then recover
+            // without reselecting the destination once blocks return.
+            wf.origin=origin;wf.localAge=-200;
+            wf.dest=new Place("chunk","pin","Chunk",goal,"","",List.of(),List.of(),List.of(),List.of());
+            for(int i=0;i<20&&!wf.localComplete;i++){wf.age++;wf.guide(origin,floor,true);}
+            World missing=(x,y,z)->x>=16?Cell.BLOCKED:floor.at(x,y,z);
+            player=new Point(10.5,1,.5);
+            for(int i=0;i<5;i++){
+                wf.age++;wf.guide(player,missing,true);
+                check(wf.localLine.size()>1&&wf.localLine.stream().noneMatch(q->q.x()>=16),"keep loaded approach only");
+            }
+            for(int i=0;i<200&&!wf.localComplete;i++){wf.age++;wf.guide(player,floor,true);}
+            check(wf.localComplete&&wf.path.getLast().center().equals(goal),"restore after chunk reload");
+            wf.stop();
             check(wf.localLine.isEmpty()&&wf.path.isEmpty()&&wf.search==null,"clear previous trail");
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
     }

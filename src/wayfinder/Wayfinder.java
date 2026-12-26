@@ -98,9 +98,9 @@ public final class Wayfinder implements ClientModInitializer {
             if(id==generation&&!Thread.currentThread().isInterrupted())Minecraft.getInstance().execute(()->{
                 if(id==generation){
                     global=new ArrayList<>(route);cursor=0;
-                    if(!route.isEmpty()){
-                        search=null;localAge=-200;
-                    }
+                    // A surface estimate guides the next handoff. An in-flight
+                    // search may already have found a usable local passage.
+                    if(!route.isEmpty()&&search==null)localAge=-200;
                     roughRoute=rough;
                     status=route.isEmpty()?"Local only":rough?"Approx.":"Surface";
                     if(route.isEmpty()&&p.dist(goal)>120&&!advised){
@@ -517,7 +517,8 @@ public final class Wayfinder implements ClientModInitializer {
             var aligned=Walk.follow(blocks,path,at);
             path=Walk.checkedPrefix(blocks,aligned,12);
             if(path.isEmpty()||path!=aligned){
-                localComplete=false;localAge=-200;
+                localComplete=false;
+                if(search==null||!atEnd)localAge=-200;
                 // A changed edge invalidates cached cells. Reaching the end
                 // of a temporary prefix can still leave useful work in flight.
                 if(!atEnd)search=null;
@@ -525,10 +526,12 @@ public final class Wayfinder implements ClientModInitializer {
         }
         // A solved detour may temporarily take us farther from the pin than
         // the surface handoff radius. Stay on it until blocked or off course.
-        if(search!=null&&steady&&path.isEmpty()&&search.start.center().dist(p)>8){
+        if(search!=null&&steady&&path.isEmpty()&&Routes.distance(search.start.center(),p)>16){
             search=null;localAge=-200;
         }
-        if(!localComplete&&steady&&search==null&&age-localAge>=12){
+        // Keep a usable leg stable. Start the next one before this one runs
+        // out, or right away if the live checks cut it short.
+        if(!localComplete&&steady&&search==null&&age-localAge>=12&&(path.size()<=13||localAge<0)){
             if(global.isEmpty()&&p.dist(dest.p())>Walk.DIRECT&&age-planned>100&&p.dist(origin)>15){origin=p;plan(p);}
             Point to=aim(p);
             search=Walk.leg(p,to,dest.p(),blocks);localAge=age;
@@ -542,7 +545,7 @@ public final class Wayfinder implements ClientModInitializer {
                     var fresh=Walk.checkedPrefix(blocks,aligned,12);
                     boolean stale=fresh!=aligned||fresh.isEmpty()&&result.size()>1&&!result.getLast().equals(at);
                     boolean solved=!stale&&search.reached&&!search.intermediate;
-                    if(!fresh.isEmpty()&&(path.size()<2||search.reached&&!stale||
+                    if(!fresh.isEmpty()&&(path.size()<2||solved||
                             Routes.distance(fresh.getLast().center(),search.target)<Routes.distance(path.getLast().center(),search.target))){
                         path=fresh;localComplete=solved;
                     }
