@@ -322,7 +322,10 @@ final class CodexView {
         if(library)g.fill(0,0,w,h,palette.color(0xed060f19,0x0a0a0a));
         else if(selected!=null)g.fill(0,0,w,h,palette.color(0x9a040911,0x000000));
         panelW=library?Math.min(w-rail-14,Math.max(250,center)):Math.min(center,w-2*rail-8);
-        panelH=Math.min(390,h-16);panelY=(h-panelH)/2;
+        panelH=Math.min(390,h-16);
+        if(Obsidian.active()&&selected!=null&&!reading&&!map&&!uses&&selected.category().equals("Recipe"))
+            panelH=Math.min(panelH,195+Math.max(1,rows.size())*26);
+        panelY=(h-panelH)/2;
         panelX=library?Math.max(4,(w-rail-panelW)/2):(w-panelW)/2;
         if(library&&w-rail-panelW>110)panelX=Math.min(w-rail-panelW-7,panelX+46);
         drawIndex(g);
@@ -364,6 +367,7 @@ final class CodexView {
         }
     }
     private static void box(GuiGraphicsExtractor g,int x,int y,int w,int h,int border,int fill){
+        if(Obsidian.active()){Obsidian.panel(g,x,y,w,h,fill,border);return;}
         g.fill(x,y,x+w,y+h,border);g.fill(x+1,y+1,x+w-1,y+h-1,fill);
     }
     private void text(GuiGraphicsExtractor g,String s,int x,int y,int c,int limit){
@@ -380,7 +384,7 @@ final class CodexView {
     }
     private void button(GuiGraphicsExtractor g,int x,int y,int width,int height,String label,int bg,int fg,Runnable run){
         boolean over=hit(x,y,width,height,font.width(label)>width-4?label:"",null,run);
-        g.fill(x,y,x+width,y+height,over?palette.hover:bg);
+        Obsidian.button(g,x,y,width,height,bg,over);
         String value=font.plainSubstrByWidth(label,Math.max(1,width-2));
         g.centeredText(font,value,x+width/2,y+(height-8)/2,fg);
     }
@@ -399,9 +403,9 @@ final class CodexView {
             return;
         }
         boolean over=hit(x,y,width,height,"",null,run);
-        g.fill(x,y,x+width,y+height,over?palette.hover:bg);
+        Obsidian.button(g,x,y,width,height,bg,over);
         int left=x+(width-font.width(label)-11)/2;
-        pushpin(g,left,y+(height-9)/2,fg);
+        pushpin(g,left,y+(height-9)/2,Obsidian.active()?palette.gold:fg);
         g.text(font,label,left+11,y+(height-8)/2,fg);
     }
     private void field(GuiGraphicsExtractor g,int x,int y,int width,int id,String placeholder){
@@ -436,7 +440,10 @@ final class CodexView {
         boolean hot=hit(x,y,width,height,tooltip,e,()->open(e,false));
         if(hot&&tipMode==0&&e.tab()==0)preview=e;
         boolean active=e==selected;
-        if(library||frames||hot||active)
+        if(Obsidian.active()&&!library&&!hot&&!active&&!label){
+            if(pin||frames)Obsidian.panel(g,x,y,width,height,palette.panel,0xff524761);
+            else if(Codex.background(wf.prefs)!=0)g.fill(x,y,x+width,y+height,0x4810091d);
+        }else if(library||frames||hot||active)
             box(g,x,y,width,height,active||hot?palette.accent:palette.color(0xff314859,0x414141),active?palette.selected:hot?palette.hover:palette.color(0xff1d3042,palette.raised));
         else if(pin)g.fill(x,y,x+width,y+height,palette.color(0x990b1621,palette.bg));
         int size=!library&&e.tab()==0&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
@@ -453,8 +460,14 @@ final class CodexView {
         if(width<46)return;
         if(!library&&saved.isEmpty())return;
         int top=dock.top();
-        width=Math.min(width,library?197:120);
-        text(g,"★ Bookmarks",7,top+8,palette.gold,width);
+        boolean strip=Obsidian.active()&&!library;
+        width=strip?(saved.size()>(dock.height()-56)/25?50:25):Math.min(width,library?197:120);
+        if(strip){
+            int high=Math.min(dock.height()-4,27+25*Math.min(saved.size(),(dock.height()-56)/25));
+            top+=Math.max(0,(dock.height()-high)/2);
+            Obsidian.frame(g,3,top,width+4,high,palette.bg);
+            g.centeredText(font,"★",5+width/2,top+7,palette.gold);
+        }else text(g,"★ Bookmarks",7,top+8,palette.gold,width);
         int cols=Math.max(1,width/23),size=width/cols;
         pinCapacity=cols*Math.max(1,(dock.height()-56)/size);
         bookmarkPage=Math.min(bookmarkPage,Math.max(0,(saved.size()-1)/pinCapacity));
@@ -466,8 +479,8 @@ final class CodexView {
             tile(g,book.entries.get(name),6+(idx%cols)*size,top+23+(idx/cols)*size,size-2,size-2,false,true);
         }
         if(saved.size()>pinCapacity){
-            button(g,6,top+dock.height()-32,19,14,"<",palette.panel,palette.accent,()->bookmarkPage=Math.max(0,bookmarkPage-1));
-            button(g,27,top+dock.height()-32,19,14,">",palette.panel,palette.accent,()->bookmarkPage++);
+            button(g,6,dock.top()+dock.height()-32,19,14,"<",palette.panel,palette.accent,()->bookmarkPage=Math.max(0,bookmarkPage-1));
+            button(g,27,dock.top()+dock.height()-32,19,14,">",palette.panel,palette.accent,()->bookmarkPage++);
         }
         if(library&&width>86&&option(Option.HINTS)==0)text(g,"Use Save in the popup",6,h-13,palette.muted,width);
     }
@@ -481,7 +494,7 @@ final class CodexView {
     }
     private void drawGear(GuiGraphicsExtractor g,int x,int y){
         boolean hot=hit(x,y,18,14,"Codex settings",null,()->settings=!settings);
-        g.fill(x,y,x+18,y+14,hot?palette.hover:settings?palette.selected:palette.raised);
+        Obsidian.button(g,x,y,18,14,settings?palette.selected:palette.raised,hot);
         int ink=hot||settings?palette.accent:palette.text;
         // Pixel gear, independent of the server font's Unicode coverage.
         for(int i=0;i<GEAR.length;i++)for(int j=0;j<9;j++)
@@ -522,9 +535,12 @@ final class CodexView {
     }
     private void drawIndex(GuiGraphicsExtractor g){
         int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
-        if(library)g.fill(left,base,w,end,palette.color(0xf50e1b29,palette.bg));
+        if(Obsidian.active()){
+            int face=library?palette.bg:Codex.background(wf.prefs);
+            if(face!=0)Obsidian.frame(g,left,base,rail,end-base,face);
+        }else if(library)g.fill(left,base,w,end,palette.color(0xf50e1b29,palette.bg));
         else if(Codex.background(wf.prefs)!=0)g.fill(left,base,w,end,Codex.background(wf.prefs));
-        g.fill(left,base,w,base+1,palette.primary);
+        if(!Obsidian.active())g.fill(left,base,w,base+1,palette.primary);
         text(g,"CODEX",x+2,base+7,palette.accent,46);
         int space=width-(library?89:110);
         if(space>=24){
@@ -540,11 +556,11 @@ final class CodexView {
         });
         for(int i=0;i<3;i++){
             int k=i,a=x+i*width/3,b=x+(i+1)*width/3;
-            button(g,a,base+21,b-a-1,16,Codex.TABS[i],tab==i?palette.selected:palette.panel,tab==i?palette.accent:palette.text,()->{
+            button(g,a,base+21,b-a-1,16,Codex.TABS[i],tab==i?(Obsidian.active()?palette.primary:palette.selected):palette.panel,tab==i&&!Obsidian.active()?palette.accent:palette.text,()->{
                 tab=k;category=0;search="";savedOnly=false;filter();closeDetails();
                 if(library&&!results.isEmpty())open(results.getFirst(),false);
             });
-            if(tab==i)g.fill(a,base+36,b-1,base+37,palette.primary);
+            if(tab==i&&!Obsidian.active())g.fill(a,base+36,b-1,base+37,palette.primary);
         }
         String[] categories=Codex.FILTER[tab];
         int perLine=width<(tab==0?210:156)?3:categories.length;
@@ -633,9 +649,12 @@ final class CodexView {
         int accent=e.tab()==1||e.category().startsWith("Shop")?palette.gold:e.tab()==2||e.category().equals("Drops")?palette.color(0xffc6a7ff,0xffa4d8):palette.accent;
         // Shield the inventory and any covered tiles even between mouse moves.
         hit(panelX,panelY,panelW,panelH,"",null,()->{});
-        g.fill(panelX-2,y-2,panelX+panelW+2,y+panelH+2,palette.color(0x92020a10,0x000000));
-        box(g,panelX,y,panelW,panelH,palette.color(0xff426276,0x575757),palette.bg);
-        g.fill(panelX,y,panelX+panelW,y+2,accent);
+        if(Obsidian.active())Obsidian.frame(g,panelX,y,panelW,panelH,palette.bg);
+        else{
+            g.fill(panelX-2,y-2,panelX+panelW+2,y+panelH+2,palette.color(0x92020a10,0x000000));
+            box(g,panelX,y,panelW,panelH,palette.color(0xff426276,0x575757),palette.bg);
+            g.fill(panelX,y,panelX+panelW,y+2,accent);
+        }
         button(g,x,y+5,17,14,"<",palette.panel,palette.muted,this::previous);
         text(g,reading?"ITEM INFO":map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
         boolean pinned=saved.contains(e.name());
@@ -656,7 +675,7 @@ final class CodexView {
             var dest=p.place(e.name());
             var pt=dest.p();
             int a=bottom-49;
-            g.fill(x,a,right,a+29,palette.panel);
+            Obsidian.panel(g,x,a,width,29,palette.panel,0xff574967);
             int len=width-(count>1?75:6);
             text(g,p.label(),x+5,a+4,palette.text,len-4);
             text(g,pt.coords(),x+5,a+16,palette.muted,len-4);
@@ -705,7 +724,7 @@ final class CodexView {
             if(recipe){
                 var craft=wf.crafting();
                 boolean tracked=craft.quantity(e.name())>0;
-                pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?palette.selected:palette.raised,palette.accent,()->{
+                pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?palette.selected:Obsidian.active()?palette.primary:palette.raised,Obsidian.active()?palette.text:palette.accent,()->{
                     craft.set(e.name(),tracked?0:qty);
                     if(pinnedFilter())filter();
                 });
@@ -738,11 +757,11 @@ final class CodexView {
                 int count=held.getOrDefault(row.target(),0);
                 boolean gems=row.label().equals("Gems");
                 cost=gems?String.format(Locale.ROOT,"%,d",want):count+" / "+want;
-                if(!gems&&count>=want)tone=palette.accent;
+                if(!gems&&count>=want)tone=Obsidian.active()?0xff96e88f:palette.accent;
             }
             String tip=row.label()+"  "+row.info()+"  "+cost;
             boolean hot=hit(x,at,width-3,rowH-1,tip,target,()->follow(row));
-            g.fill(x,at,right-3,at+rowH-1,hot?palette.hover:palette.raised);
+            Obsidian.button(g,x,at,width-3,rowH-1,palette.raised,hot);
             int label=x+5;
             if(target!=null){
                 art(g,target,label,at+(rowH-17)/2,17);

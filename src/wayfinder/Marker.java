@@ -154,7 +154,7 @@ final class Marker {
         int tw=Math.max(mc.font.width(label),mc.font.width(distance));
         int lx=Math.clamp(x-tw/2,5,w-tw-5),ly=y<66?y+11:y-31;
         ly=Math.clamp(ly,4,h-24);
-        g.fill(lx-4,ly-3,lx+tw+4,ly+21,layout.back(palette.color(0x151425,palette.bg)));
+        Obsidian.hud(g,lx-4,ly-3,tw+8,24,layout.back(palette.color(0x151425,palette.bg)),0);
         g.text(mc.font,label,lx+(tw-mc.font.width(label))/2,ly,palette.color(0xffedfafb,palette.text));
         g.text(mc.font,distance,lx+(tw-mc.font.width(distance))/2,ly+11,accent);
     }

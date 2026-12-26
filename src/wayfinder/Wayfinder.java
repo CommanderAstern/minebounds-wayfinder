@@ -251,8 +251,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(i>=box.first()+box.rows())break;
             if(i++<box.first())continue;
             int color=q.confirmed()?palette.gold:palette.accent;
-            g.fill(a,b,a+width,b+32,layout.back(palette.color(0xe50d1924,palette.bg)));
-            g.fill(a,b,a+2,b+32,color);
+            Obsidian.hud(g,a,b,width,32,layout.back(palette.color(0xe50d1924,palette.bg)),color);
             int l=a+6;
             var icon=UpgradeLayout.icons.get(q.name());
             if(icon!=null&&width>=163){Menu.sprite(g,icon,l,b+5,16);l+=21;}
@@ -593,7 +592,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(topEcho)size=Math.min(size,(w-EchoMine.WIDTH)/2-11);
             if(prefs.on("mini")){
                 int x=w-size-6,y=6;
-                g.fill(x-2,y-2,x+size+2,y+size+2,layout.back(palette.color(0xe3091721,palette.bg)));
+                Obsidian.hud(g,x-2,y-2,size+4,size+4,layout.back(palette.color(0xe3091721,palette.bg)),0);
                 Chart.mini(g,this,x,y,size,p,dest);
             }
             int space=Math.min(w-12,255);
@@ -602,7 +601,7 @@ public final class Wayfinder implements ClientModInitializer {
             int tw=mc.font.width(distance);
             String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());
             int top=Math.max(32,h-184);
-            g.fill(5,top,space+5,top+26,layout.back(palette.color(0xe20d1924,palette.bg)));g.fill(5,top,7,top+26,palette.color(0xff6fe9c3,palette.primary));
+            Obsidian.hud(g,5,top,space,26,layout.back(palette.color(0xe20d1924,palette.bg)),palette.color(0xff6fe9c3,palette.primary));
             g.text(mc.font,mc.font.plainSubstrByWidth(title,space-tw-14),10,top+4,palette.color(0xffedfafb,palette.text));
             g.text(mc.font,distance,space-tw,top+4,palette.color(0xff71f1c5,palette.accent));
             g.text(mc.font,mc.font.plainSubstrByWidth(detail,space-10),10,top+15,palette.color(0xffa3b9c8,palette.muted));
@@ -612,18 +611,43 @@ public final class Wayfinder implements ClientModInitializer {
         if(prefs.on("timers")){
             int cap=Math.min(prefs.num("rows",2,6),Math.max(1,(h/2-19)/12));
             if(topEcho)cap=Math.min(cap,EchoMine.timerLimit(h,warning));
-            for(int i=0;i<Math.min(cap,clocks.size());i++){
+            int n=Math.min(cap,clocks.size());
+            boolean paired=Obsidian.active()&&n==2&&w>=620;
+            if(paired){
+                int total=0;
+                for(int i=0;i<2;i++){
+                    var c=clocks.get(i);
+                    total+=mc.font.width(c.mine().name()+"  "+c.text())+31;
+                }
+                paired=total<=w-228;
+                if(paired){
+                    int l=(w-total)/2;
+                    Obsidian.hud(g,l,y,total,20,layout.back(palette.bg),0);
+                    for(int i=0;i<2;i++){
+                        var c=clocks.get(i);
+                        if(i!=0)g.fill(l,y+4,l+1,y+16,palette.muted);
+                        Obsidian.socket(g,l+7,y+5,true,!c.open());
+                        l+=20;
+                        g.text(mc.font,c.mine().name(),l,y+6,palette.text);
+                        l+=mc.font.width(c.mine().name()+"  ");
+                        g.text(mc.font,c.text(),l,y+6,c.open()?palette.accent:palette.gold);
+                        l+=mc.font.width(c.text())+11;
+                    }
+                    y+=21;
+                }
+            }
+            for(int i=0;!paired&&i<n;i++){
                 var r=clocks.get(i);int color=r.open()?palette.color(0xff72efbf,palette.accent):palette.color(0xffffce88,palette.gold);
                 int room=w/2-10;
                 String line=mc.font.plainSubstrByWidth(r.mine().name()+"  "+r.text(),room);
                 int half=mc.font.width(line)/2+4;
-                g.fill(w/2-half,y,w/2+half,y+12,layout.back(palette.color(0xdb0b1721,palette.bg)));
+                Obsidian.hud(g,w/2-half,y,2*half,12,layout.back(palette.color(0xdb0b1721,palette.bg)),0);
                 g.centeredText(mc.font,line,w/2,y+2,color);y+=13;
             }
         }
         if(warning){
             int half=mc.font.width(notice)/2+5;
-            g.fill(w/2-half,y,w/2+half,y+14,layout.back(palette.selected));
+            Obsidian.hud(g,w/2-half,y,half*2,14,layout.back(palette.selected),0);
             g.centeredText(mc.font,notice,w/2,y+3,palette.accent);
             y+=15;
         }

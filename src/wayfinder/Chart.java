@@ -175,12 +175,12 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         int v=b-top<54?b+9:b-size-11;
         v=Math.clamp(v,top+22,top+h-14);
         if(v<top+43&&u<left+27)u=left+27;
-        g.fill(u-4,v-3,u+width+4,v+11,palette.color(0xf10a1725,palette.bg));
-        g.fill(u-4,v-3,u-2,v+11,done?0xff98a2b3:palette.worldRoute());
+        Obsidian.hud(g,u-4,v-3,width+8,14,palette.color(0xf10a1725,palette.bg),done?0xff98a2b3:palette.worldRoute());
         g.text(font,label,u,v,done?0xff98a2b3:palette.color(0xffffe3a0,palette.gold));
     }
     void compass(GuiGraphicsExtractor g,boolean mini){
         int size=mini?16:h<90?20:26,a=left+size/2+3,b=top+size/2+3;
+        if(Obsidian.active()&&!mini&&w==g.guiWidth())a=left+w-47;
         icon(g,view.tilted()?19:20,a,b,size);
         if(!mini&&h>96&&w>=191){
             int xx=view.tilted()?a+14:a+13;
@@ -223,6 +223,10 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             if(!mini&&zoom>=1.9&&Routes.mob(place)&&wf.art.mob(g,place,a-7,b-7,14))continue;
             int glyph=symbol(place);
             boolean full=!mini&&(zoom>1.15||pins.size()<10||zoom>.38&&pins.size()<=40);
+            if(Obsidian.active()&&full&&(glyph==29||glyph==28)){
+                Obsidian.mapIcon(g,glyph,a,b);
+                continue;
+            }
             icon(g,full?glyph:glyph==26||glyph==29?21:glyph==30?22:glyph,a,b,full?12:6);
         }
         if(plan!=null&&plan.from().dist(here)>=.5)icon(g,27,px(plan.from()),py(plan.from()),14);

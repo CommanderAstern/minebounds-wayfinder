@@ -27,7 +27,15 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New in 1.8.6
+## Obsidian in 1.9.0
+
+Choose **M → Settings → Map & HUD → Obsidian**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
+
+- **Explore.** Click the map search box or a category to open the location list. Close it with the minus button. Right-click a result or the terrain to preview a route. The bottom panel shows the destination, distance and **Navigate**. Select **Blocks** for mine contents. Routes start at your position. Select **Set origin** in the mine list for a different starting point, then click the **From** label to clear it.
+- **Plan.** Review slot costs under **Enchants → Mutations**. The checkboxes change your local plan. Review asking prices and their history under **Auction House → Prices**.
+- **Craft.** Press **E** to open the Codex. Recipe pins, bookmarks and HUD opacity carry over. You can switch back to Classic or Amethyst at any time.
+
+## Classic and Amethyst
 
 - **Choose a style.** Press **M → Settings → Map & HUD** and select **Classic** or **Amethyst**. Classic keeps the original navy and mint. Amethyst uses charcoal panels, violet controls and lavender labels. Switch instantly across the menu, Codex and HUD. Your choice stays on this device. Map terrain, item textures and HUD opacity stay the same.
 

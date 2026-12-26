@@ -109,6 +109,33 @@ final class CodexTest {
                 check(Set.of(style.localRoute(),style.worldRoute(),style.roughRoute()).size()==3,"distinct routes");
                 check(style.color(0x59091420,style.bg)>>>24==0x59,"preserve alpha");
             }
+            Theme.OBSIDIAN.select(p);
+            Theme.palette=Theme.CLASSIC;
+            var obs=new Prefs(path);
+            Theme.load(obs);
+            check(Obsidian.active()&&Codex.background(obs)==0x9913111e,"Obsidian style reload and opacity");
+            check(Obsidian.wide(480,256)&&!Obsidian.wide(479,256)&&!Obsidian.wide(480,255),"compact layout thresholds");
+            check(Obsidian.alpha(Theme.palette.bg,0)==0x13111e&&Obsidian.alpha(Theme.palette.bg,128)==0x8013111e,"transparent bevels");
+            check(HudLayout.savedOpacity(obs)==37&&"1:Charred Ballista".equals(obs.values.getProperty("craftBatches")),"Obsidian preserves pins and HUD");
+            for(int width:new int[]{480,512,640,854,1280,1920,2560}){
+                int dock=Obsidian.dockWidth(width);
+                check((width-dock)/2>=48,"dock side clearance");
+                for(boolean hasButton:List.of(false,true)){
+                    var d=new Obsidian.Dock(dock,hasButton);
+                    check(d.primary()+88==dock-8,"right inset");
+                    if(hasButton)check(d.actions()+58+6==d.primary(),"action gutter");
+                    for(int distanceWidth:new int[]{12,26,38,55}){
+                        int max=d.titleLimit(distanceWidth);
+                        check(max>0&&d.distanceX(max)+distanceWidth<=d.actions()-12,"name and distance fit");
+                        check(d.textLeft()+Math.min(6,(d.textRight()-d.textLeft()-22)/18)*18+22<=d.textRight(),"materials fit");
+                    }
+                }
+            }
+            for(int height:new int[]{256,270,360,480,684,1080}){
+                int top=Obsidian.railTop(height),last=top+4*Obsidian.RAIL_STEP+Obsidian.RAIL_SIZE;
+                check(top>49&&last<height-50&&Math.abs(top-(height-last))<=1,"rail alignment");
+                check(Obsidian.RAIL_LEFT+Obsidian.RAIL_SIZE+3<Obsidian.panelLeft()-5,"toolbar clears directory");
+            }
             p.set("theme","unknown");
             Theme.load(p);
             check(Theme.palette==Theme.CLASSIC,"unknown style fallback");

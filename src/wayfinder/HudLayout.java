@@ -42,8 +42,7 @@ final class HudLayout {
         stats.layout(w,h,177,79,w-183,Math.min(h-154,112));
         int x=stats.x,y=stats.y;
         var f=net.minecraft.client.Minecraft.getInstance().font;
-        g.fill(x,y,x+177,y+79,back(palette.bg));
-        g.fill(x,y,x+2,y+79,palette.accent);
+        Obsidian.hud(g,x,y,177,79,back(palette.bg),palette.accent);
         g.text(f,"P"+(s.prestige<0?"?":s.prestige)+"  /  Rank "+s.rank,x+7,y+5,palette.accent);
         long time=now();
         if(time>=redraw){

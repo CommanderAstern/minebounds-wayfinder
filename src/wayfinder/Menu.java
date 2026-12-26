@@ -34,8 +34,149 @@ final class Menu extends Screen {
           net.minecraft.resources.Identifier.withDefaultNamespace(k)).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance());
         g.item(icon,x,y);
     }
-    void navigation(GuiGraphicsExtractor g){
+    boolean wideStyle(){return Obsidian.wide(width,height);}
+    boolean floatingMap(){return inMap()&&wideStyle()&&!expanded;}
+    boolean drawer;
+    EditBox mapSearch;
+    int dockWidth(){return Obsidian.dockWidth(width);}
+    boolean covered(double u,double v){
+        if(u>=x&&u<x+rail+10&&v>=5&&v<(drawer?bottom+4:49))return true;
+        if(selected!=null&&Math.abs(u-width/2.)<dockWidth()/2.+2&&v>=height-51)return true;
+        if(details&&u>=x&&u<width-63&&v>=49&&v<bottom)return true;
+        for(var hit:buttons)if(hit.at(u,v))return true;
+        return false;
+    }
+    void toolRail(GuiGraphicsExtractor g){
+        int l=Obsidian.RAIL_LEFT,t=Obsidian.railTop(height);
+        Obsidian.frame(g,l-3,t-3,31,144,palette.bg);
+        buttons.add(new Hit(l-3,t-3,31,144,()->{}));
         for(int i=0;i<ORDER.length;i++){
+            int id=ORDER[i],b=t+Obsidian.RAIL_STEP*i;
+            boolean active=group()==id;
+            button(g,l,b,Obsidian.RAIL_SIZE,Obsidian.RAIL_SIZE,"",active?palette.selected:palette.panel,palette.text,()->{
+                if(!active)tab(id);
+                else if(inMap()){drawer=!drawer;details=false;}
+            });
+            if(i==4)Obsidian.gear(g,l+8,b+8);
+            else item(g,NAV[i],l+5,b+5);
+            if(g.mouseX()>=l&&g.mouseX()<l+Obsidian.RAIL_SIZE&&g.mouseY()>=b&&g.mouseY()<b+Obsidian.RAIL_SIZE)tip=GROUPS[i];
+        }
+    }
+    void openAtlas(GuiGraphicsExtractor g){
+        chart=new Chart(0,0,width,height,cx,cz,zoom,view(),wf.survey.detail);
+        chart.paint(g,wf,selected,list,false,preview);
+        g.nextStratum();
+        toolRail(g);
+        int a=x+5;
+        if(drawer)Obsidian.frame(g,x,5,rail+10,bottom-1,palette.bg);
+        Obsidian.panel(g,a,8,rail-22,20,palette.bg,0xff8c7ca4);
+        button(g,a+rail-20,8,20,20,drawer?"-":"+",palette.panel,palette.text,()->{drawer=!drawer;details=false;});
+        String[] labels={"All","Mines","Skulls "+wf.skulls.stream().filter(wf::found).count()+"/30","Places"};
+        int[] order={0,2,1,3},edges={0,15,37,69,90};
+        for(int i=0;i<4;i++){
+            int k=order[i],u=a+edges[i]*rail/100,v=a+edges[i+1]*rail/100;
+            String label=i==2&&font.width(labels[i])>v-u-6?"Skulls":labels[i];
+            button(g,u,30,v-u-2,17,label,layer==k?palette.selected:palette.panel,layer==k?palette.accent:palette.text,()->{
+                if(layer==k){drawer=!drawer;details=false;setFocused(null);return;}
+                layer=k;drawer=true;cancelPlan();query="";offset=0;selected=null;details=false;rebuildWidgets();
+            });
+        }
+        button(g,a+rail*9/10,30,rail-rail*9/10,17,"",palette.panel,palette.text,()->{
+            prefs.toggle("skullsVisible");wf.checkTarget();if(wf.hidden(selected))cancelPlan();
+        });
+        eyeIcon(g,a+rail*95/100,38,prefs.on("skullsVisible"));
+        if(drawer)directory(g);
+        int end=width-9;
+        button(g,end-19,8,19,18,"X",palette.panel,palette.text,this::onClose);
+        if(wf.dest!=null)button(g,end-121,8,63,18,"Stop route",palette.raised,palette.gold,wf::stop);
+        if(wf.queued!=null)button(g,end-201,8,78,18,"Skip start",palette.raised,palette.gold,()->{wf.launch(wf.queued);onClose();});
+        if(from!=null)originChip(g,end-144,32,144,17);
+        int v=height/2-60;
+        button(g,end-26,v,26,22,"+",palette.panel,palette.text,()->zoom(1.5));
+        button(g,end-26,v+24,26,22,"-",palette.panel,palette.text,()->zoom(1/1.5));
+        button(g,end-37,v+50,37,18,view().tilted()?"2.5D":"Flat",palette.panel,palette.accent,()->{prefs.toggle("relief");fit();});
+        button(g,end-37,v+71,37,18,"World",palette.panel,palette.text,this::worldView);
+        button(g,end-37,v+92,37,18,"Fit",palette.panel,palette.text,this::fit);
+        if(selected!=null){
+            button(g,end-46,v+113,46,18,"Inspect",palette.panel,palette.text,()->{
+                targetZoom=0;manualCamera=true;drawer=details=false;
+                cx=view().u(selected.p());cz=view().v(selected.p());zoom=Math.clamp(height/58.,3.,7.);
+            });
+            if(details&&Routes.mine(selected)){
+                Obsidian.frame(g,x,49,width-x-63,bottom-49,palette.bg);
+                blocks(g,x+4,width-x-71);
+            }
+            destinationDock(g);
+        }
+        if(!drag&&!covered(g.mouseX(),g.mouseY())){
+            var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf);
+            if(hover!=null)tip=hover.label()+"   /   Right-click for route";
+        }
+    }
+    net.minecraft.world.item.ItemStack blockIcon(String block){
+        return icons.computeIfAbsent(block,k->{
+            var id=net.minecraft.resources.Identifier.withDefaultNamespace(k.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","_"));
+            return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance();
+        });
+    }
+    net.minecraft.world.item.ItemStack mineIcon(Place p){
+        var cached=mineIcons.get(p.id());
+        if(cached!=null)return cached;
+        String block=p.blocks().getLast();
+        String name=p.name().toLowerCase(Locale.ROOT);
+        for(String material:p.blocks()){
+            String key=material.toLowerCase(Locale.ROOT).split(" ",2)[0];
+            if(key.length()>=4&&name.contains(key)){block=material;break;}
+        }
+        var icon=blockIcon(block);
+        mineIcons.put(p.id(),icon);
+        return icon;
+    }
+    void destinationDock(GuiGraphicsExtractor g){
+        Place p=selected;
+        int d=dockWidth(),a=(width-d)/2,b=height-49;
+        Obsidian.frame(g,a,b,d,42,palette.bg);
+        Obsidian.panel(g,a+5,b+5,32,32,palette.selected,0xffa471bf);
+        boolean mine=Routes.mine(p);
+        if(!wf.art.mob(g,p,a+8,b+8,26)){
+            if(mine&&!p.blocks().isEmpty()){
+                g.pose().pushMatrix();g.pose().translate(a+9,b+9);g.pose().scale(1.5f,1.5f);
+                g.item(mineIcon(p),0,0);g.pose().popMatrix();
+            }else Chart.icon(g,chart.symbol(p),a+21,b+21,22);
+        }
+        var layout=new Obsidian.Dock(d,preview!=null||mine);
+        int left=a+layout.textLeft(),end=a+layout.textRight();
+        String dist=Math.round((from==null?Wayfinder.here(minecraft):from.p()).dist(p.p()))+" m";
+        String label=MapIndex.skull(p)?"Skull "+p.name():p.name();
+        int max=layout.titleLimit(font.width(dist));
+        if(font.width(label)>max)label=font.plainSubstrByWidth(label,max-font.width("…"))+"…";
+        text(g,label,left,b+8,palette.text,max);
+        int dx=a+layout.distanceX(font.width(label));
+        g.fill(dx-8,b+8,dx-7,b+16,palette.hover);
+        text(g,dist,dx,b+8,palette.accent,end-dx);
+        if(preview!=null)text(g,preview.caption()+"  /  From "+Routes.shortName(from),left,b+24,palette.accent,end-left);
+        else if(mine&&!p.blocks().isEmpty()){
+            int n=Math.min(p.blocks().size(),Math.min(6,(end-left-22)/18));
+            for(int i=0;i<n;i++){
+                String name=p.blocks().get(i);int u=left+i*18;
+                g.item(blockIcon(name),u,b+20);
+                if(g.mouseX()>=u&&g.mouseX()<u+18&&g.mouseY()>=b+19&&g.mouseY()<b+38)tip=name;
+            }
+            if(n<p.blocks().size())text(g,"+"+(p.blocks().size()-n),left+n*18+3,b+24,palette.muted,end-left-n*18-3);
+        }else text(g,p.p().coords()+"  /  "+p.type(),left,b+24,palette.muted,end-left);
+        if(g.mouseY()>=b&&g.mouseY()<b+42&&g.mouseX()>=a&&g.mouseX()<end&&tip.isEmpty())tip=p.label()+"   "+p.p().coords();
+        int secondary=a+layout.actions(),primary=a+layout.primary();
+        if(preview!=null)button(g,secondary,b+9,58,24,"Clear",palette.panel,palette.muted,()->{cancelPlan();fit();});
+        else if(mine)button(g,secondary,b+9,58,24,details?"Map":"Blocks",palette.panel,palette.accent,()->{details=!details;drawer=false;blockPage=0;});
+        if(wf.hidden(p))button(g,primary,b+9,88,24,"Show pin",palette.selected,palette.text,()->{
+            if(!prefs.on("skullsVisible"))prefs.set("skullsVisible",true);
+            if(wf.hidden(p))wf.eye(p);
+        });
+        else button(g,primary,b+9,88,24,"Navigate",palette.primary,palette.text,this::beginRoute);
+    }
+    void navigation(GuiGraphicsExtractor g){
+        if(wideStyle())toolRail(g);
+        else for(int i=0;i<ORDER.length;i++){
             int id=ORDER[i],a=x+5+(w-8)*i/ORDER.length,b=x+5+(w-8)*(i+1)/ORDER.length,t=y+23;
             boolean active=id==group();
             String title=GROUPS[i];
@@ -58,7 +199,7 @@ final class Menu extends Screen {
             int id=switch(group()){case 7->i==3?8:7;default->9;};
             String label=group()==7?PLANNER[i]:MARKETS[i];
             boolean active=id==tab&&(id!=7||section==i)&&(id!=9||marketFilter==i);
-            button(g,l,y+45,r-l-2,15,label,active?palette.raised:palette.bg,active?palette.gold:palette.muted,()->{
+            button(g,l,y+(wideStyle()?33:45),r-l-2,wideStyle()?20:15,label,active?(wideStyle()?palette.selected:palette.raised):palette.bg,active?(wideStyle()?palette.text:palette.gold):palette.muted,()->{
                 if(active)return;
                 if(id==9){marketFilter=k;offset=detailPage=0;toolsFilter();}
                 else if(id==7){if(tab!=7)tab(7);section=k;detailPage=0;}
@@ -67,9 +208,9 @@ final class Menu extends Screen {
         }
         if(tab==9){
             var scan=wf.auctions;
-            int left=x+5,t=y+63;
+            int left=x+5,t=y+(wideStyle()?57:63);
             button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.muted,scan::toggle);
-            button(g,left+74,t,66,16,scan.action(),palette.panel,palette.gold,()->{
+            button(g,left+74,t,66,16,scan.action(),wideStyle()?palette.primary:palette.panel,wideStyle()?palette.text:palette.gold,()->{
                 if(scan.running||scan.manual)scan.cancel();else scan.start();
             });
             int cap=w>480?98:66;
@@ -90,7 +231,7 @@ final class Menu extends Screen {
         else for(int i=-5;i<=5;i++)g.fill(x+i,y+i-1,x+i+1,y+i+1,palette.gold);
     }
     void layers(GuiGraphicsExtractor g){
-        int a=x+5,b=y+45,available=w-10,side=Math.min(146,available/4);
+        int a=x+5,b=y+45,available=w-10,side=from==null?0:Math.min(146,available/4);
         int right=a+available-side-20;
         int units=right-a;
         int[] edges={0,16,52,75,100};
@@ -106,12 +247,18 @@ final class Menu extends Screen {
         button(g,right,b,17,15,"",palette.raised,palette.text,()->{prefs.toggle("skullsVisible");wf.checkTarget();if(wf.hidden(selected))cancelPlan();});
         eyeIcon(g,right+8,b+7,prefs.on("skullsVisible"));
         if(g.mouseX()>=right&&g.mouseX()<right+17&&g.mouseY()>=b&&g.mouseY()<b+15)tip=prefs.on("skullsVisible")?"Hide all collectible pins":"Show collectible pins";
-        String origin=from==null?"Here":Routes.shortName(from);
-        button(g,right+20,b,side,15,"From "+origin+(from!=null?"  x":""),palette.raised,palette.gold,()->{
-            if(from!=null){from=null;if(preview!=null)plan();else fit();}
-            else if(Routes.mine(selected))setFrom(selected);
-            else {layer=MapIndex.MINES;query="";selected=null;cancelPlan();rebuildWidgets();}
+        if(from!=null)originChip(g,right+20,b,side,15);
+    }
+    void originChip(GuiGraphicsExtractor g,int l,int t,int width,int height){
+        String title="From "+Routes.shortName(from);
+        button(g,l,t,width,height,"",palette.panel,palette.gold,()->{
+            from=null;
+            if(preview!=null)plan();else fit();
         });
+        text(g,title,l+6,t+(height-8)/2,palette.gold,width-24);
+        text(g,"x",l+width-12,t+(height-8)/2,palette.text,9);
+        if(g.mouseX()>=l&&g.mouseX()<l+width&&g.mouseY()>=t&&g.mouseY()<t+height)
+            tip="Clear start at "+from.name()+" and route from your position";
     }
     final Wayfinder wf;
     final Prefs prefs;
@@ -142,7 +289,7 @@ final class Menu extends Screen {
         buttons.add(h);
         boolean over=h.at(g.mouseX(),g.mouseY());
         if(over)tip=(folded?"Expand ":"Collapse ")+category.title;
-        g.fill(a,b,a+rail,b+row-1,over?palette.hover:palette.raised);
+        Obsidian.button(g,a,b,rail,row-1,palette.raised,over);
         int mid=b+row/2;
         for(int i=0;i<4;i++){
             int dy=Math.abs(3-i*2);
@@ -192,7 +339,7 @@ final class Menu extends Screen {
     void route(Place p){
         if(p==null||wf.hidden(p))return;
         if(p==from)from=null;
-        selected=p;details=false;blockPage=0;
+        drawer=false;selected=p;details=false;blockPage=0;
         if(list.contains(p))reveal(p);
         plan();
     }
@@ -213,11 +360,14 @@ final class Menu extends Screen {
     }
     boolean expanded;
     Relief view(){return Relief.view(prefs.on("relief"));}
-    int mapW(){return expanded?width-12:w-rail-15;}
-    int mapH(){return expanded?height-40:bottom-top()-42;}
+    int mapW(){return floatingMap()?width:expanded?width-12:w-rail-15;}
+    int mapH(){return floatingMap()?height:expanded?height-40:bottom-top()-42;}
     void camera(Relief.Bounds frame){
         targetZoom=0;cx=frame.centerX();cz=frame.centerY();zoom=frame.scale(mapW(),mapH());
-        if(mapH()<100)cz-=4/zoom;
+        if(floatingMap()){
+            zoom=frame.scale(width-108,height-114);
+            cz+=5/zoom;
+        }else if(mapH()<100)cz-=4/zoom;
     }
     void frameRoute(){
         var frame=new Relief.Bounds(view());
@@ -293,8 +443,18 @@ final class Menu extends Screen {
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
+        drag=false;
         w=Math.min(1160,width-12);h=Math.min(670,height-12);x=(width-w)/2;y=(height-h)/2;
         body=y+(tab==4||tab==5?46:tab==9?82:64);bottom=y+h-5;rail=Math.clamp((int)(w*.39),114,237);
+        if(wideStyle()){
+            x=Obsidian.panelLeft();y=13;
+            w=width-x-15;h=height-26;
+            body=y+(tab==4||tab==5?34:tab==9?78:57);bottom=y+h-7;
+            rail=Math.clamp(w*29/100,135,260);
+            if(inMap()){
+                x=Obsidian.panelLeft()-5;y=5;body=30;w=width-x-6;bottom=height-57;rail=Math.clamp(width/4,196,246);
+            }
+        }
         row=h>=280?28:18;rows=Math.max(1,(bottom-top()-39)/row);
         if(expanded){
             if(layer==1&&query.isBlank()&&preview==null&&!manualCamera)skullView();else fit();
@@ -315,11 +475,11 @@ final class Menu extends Screen {
             addRenderableWidget(profitBox);
         }
         if(inMap()){
-            EditBox field=new EditBox(font,x+11,top()+5,rail-(layer==0?32:12),12,Component.literal("Filter locations"));
+            EditBox field=new EditBox(font,x+11,wideStyle()?14:top()+5,rail-(wideStyle()?32:layer==0?32:12),12,Component.literal("Filter locations"));
             field.setBordered(false);field.setHint(Component.literal(rail<155?"Find...":"Mine, block, mob or skull..."));
             field.setMaxLength(64);field.setTextColor(palette.text);field.setValue(query);
-            field.setResponder(s->{cancelPlan();query=s;offset=0;selected=null;details=false;filter();});
-            addRenderableWidget(field);filter();
+            field.setResponder(s->{if(wideStyle())drawer=true;cancelPlan();query=s;offset=0;selected=null;details=false;filter();});
+            mapSearch=addRenderableWidget(field);filter();
             if(layer==1&&query.isBlank()&&preview==null&&mapH()>135)skullView();
             else if(layer==0&&from==null&&preview==null&&query.isBlank()&&wf.dest==null){
                 var hero=Wayfinder.here(minecraft);
@@ -352,15 +512,15 @@ final class Menu extends Screen {
         if(selected!=null)frame.add(selected.p());
         camera(frame);
     }
-    void select(Place p){cancelPlan();selected=p;blockPage=0;details=false;fit();}
-    void tab(int n){settingsPage=0;walkPreview=null;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
+    void select(Place p){drawer=false;cancelPlan();selected=p;blockPage=0;details=false;fit();}
+    void tab(int n){drawer=false;settingsPage=0;walkPreview=null;targetZoom=0;wf.cancelPreview();preview=null;due=0;tab=n;details=false;blockPage=0;section=0;detailPage=0;detailMax=0;selected=null;offset=0;query="";chart=null;rebuildWidgets();}
     void text(GuiGraphicsExtractor g,String s,int a,int b,int color,int limit){
         g.text(font,font.plainSubstrByWidth(s,Math.max(1,limit)),a,b,color);
     }
     void button(GuiGraphicsExtractor g,int a,int b,int wide,int high,String title,int bg,int fg,Runnable fn){
         Hit hit=new Hit(a,b,wide,high,fn);buttons.add(hit);
         boolean over=hit.at(g.mouseX(),g.mouseY());
-        g.fill(a,b,a+wide,b+high,over?(bg==palette.primary?palette.primaryHover:palette.hover):bg);
+        Obsidian.button(g,a,b,wide,high,bg,over);
         String s=font.plainSubstrByWidth(title,wide-4);
         g.text(font,s,a+(wide-font.width(s))/2,b+(high-8)/2,fg,false);
     }
@@ -368,7 +528,7 @@ final class Menu extends Screen {
         boolean on=prefs.on(key);
         var hit=new Hit(a,b,width,height,()->{prefs.toggle(key);wf.refresh(System.currentTimeMillis()/1000);if(!prefs.on(key))wf.until=0;});
         buttons.add(hit);
-        g.fill(a,b,a+width,b+height,hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.panel);
+        Obsidian.button(g,a,b,width,height,palette.panel,hit.at(g.mouseX(),g.mouseY()));
         int mid=b+height/2;
         text(g,title,a+6,mid-4,on?palette.text:palette.muted,width-36);
         g.fill(a+width-25,mid-4,a+width-6,mid+4,on?palette.color(palette.selected,palette.primary):palette.raised);
@@ -384,46 +544,72 @@ final class Menu extends Screen {
         }
         updateZoom();
         if(expanded){bigMap(g);return;}
+        if(floatingMap()){
+            openAtlas(g);
+            finish(g);
+            return;
+        }
         g.fill(0,0,width,height,palette.color(0x9e030912,0x000000));
-        g.fill(x-1,y-1,x+w+1,y+h+1,palette.color(0xff345160,0x484848));g.fill(x,y,x+w,y+h,palette.bg);
-        g.fill(x,y,x+w,y+1,palette.primary);
-        for(int i=-5;i<=5;i++){
-            int r=5-Math.abs(i);
-            g.fill(x+12-r,y+12+i,x+13+r,y+13+i,i<0?palette.accent:palette.color(0xff369989,palette.primary));
+        if(wideStyle()){
+            Obsidian.frame(g,x,y,w,h,palette.bg);
+            int id=group()==7?1:group()==9?2:group()==4?3:4;
+            if(id==4)Obsidian.gear(g,x+12,y+11);else item(g,NAV[id],x+9,y+7);
+            String heading=id==2?"Auction House":GROUPS[id];
+            g.pose().pushMatrix();
+            g.pose().translate(x+32,y+9);
+            g.pose().scale(1.5f,1.5f);
+            g.text(font,heading,0,0,palette.text);
+            g.pose().popMatrix();
+            if(wf.queued!=null)button(g,x+w-180,y+6,80,18,"Skip start",palette.raised,palette.gold,()->{wf.launch(wf.queued);onClose();});
+            if(wf.dest!=null)button(g,x+w-96,y+6,66,18,"Stop route",palette.raised,palette.gold,wf::stop);
+            button(g,x+w-26,y+6,20,18,"X",palette.panel,palette.text,this::onClose);
+        }else{
+            g.fill(x-1,y-1,x+w+1,y+h+1,palette.color(0xff345160,0x484848));g.fill(x,y,x+w,y+h,palette.bg);
+            g.fill(x,y,x+w,y+1,palette.primary);
+            for(int i=-5;i<=5;i++){
+                int r=5-Math.abs(i);
+                g.fill(x+12-r,y+12+i,x+13+r,y+13+i,i<0?palette.accent:palette.color(0xff369989,palette.primary));
+            }
+            g.fill(x+11,y+11,x+14,y+14,palette.bg);
+            text(g,"WAYFINDER",x+23,y+8,palette.text,70);
+            long count=wf.skulls.stream().filter(wf::found).count();
+            int center=x+w/2;
+            if(inMap()&&layer==1&&wf.queued==null){
+                text(g,count+" / 30 skulls",center-36,y+6,palette.gold,80);
+                g.fill(center-36,y+17,center+29,y+19,palette.raised);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,palette.gold);
+            }else if(w>390&&wf.queued==null){
+                String heading=group()==2?(wf.dest!=null?"To "+Routes.destination(wf.dest):"World atlas"):tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":tab==8?journal().data.quests.size()+" tracked upgrades":journal().data.loadouts.size()+" / 61 mutation sets read";
+                g.centeredText(font,font.plainSubstrByWidth(heading,w-188),center,y+8,palette.muted);
+            }
+            if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",palette.raised,palette.gold,()->{wf.launch(wf.queued);onClose();});
+            if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",palette.raised,palette.gold,wf::stop);
+            button(g,x+w-22,y+4,17,15,"X",palette.panel,palette.text,this::onClose);
         }
-        g.fill(x+11,y+11,x+14,y+14,palette.bg);
-        text(g,"WAYFINDER",x+23,y+8,palette.text,70);
-        long count=wf.skulls.stream().filter(wf::found).count();
-        int center=x+w/2;
-        if(inMap()&&layer==1&&wf.queued==null){
-            text(g,count+" / 30 skulls",center-36,y+6,palette.gold,80);
-            g.fill(center-36,y+17,center+29,y+19,palette.raised);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,palette.gold);
-        }else if(w>390&&wf.queued==null){
-            String heading=group()==2?(wf.dest!=null?"To "+Routes.destination(wf.dest):"World atlas"):tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":tab==8?journal().data.quests.size()+" tracked upgrades":journal().data.loadouts.size()+" / 61 mutation sets read";
-            g.centeredText(font,font.plainSubstrByWidth(heading,w-188),center,y+8,palette.muted);
-        }
-        if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",palette.raised,palette.gold,()->{wf.launch(wf.queued);onClose();});
-        if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",palette.raised,palette.gold,wf::stop);
-        button(g,x+w-22,y+4,17,15,"X",palette.panel,palette.text,this::onClose);
         navigation(g);
         if(tab>=7)tools(g);else if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
+        finish(g);
+    }
+    private void finish(GuiGraphicsExtractor g){
         super.extractRenderState(g);
         if(!tip.isEmpty()){
+            tip=font.plainSubstrByWidth(tip,width-16);
             int tw=font.width(tip),tx=Math.clamp(g.mouseX()+6,6,width-tw-6),ty=Math.min(height-16,g.mouseY()+14);
             g.fill(tx-4,ty-3,tx+tw+4,ty+11,palette.bg);text(g,tip,tx,ty,palette.gold,tw);
         }
     }
-    void atlas(GuiGraphicsExtractor g){
+    void directory(GuiGraphicsExtractor g){
         int a=x+5,b=top();
-        g.fill(a,b,a+rail,b+17,palette.panel);g.fill(a,b+16,a+rail,b+17,palette.hover);
-        if(sidebar.grouped&&!list.isEmpty()){
-            boolean closed=sidebar.folded.containsAll(sidebar.headers.keySet());
-            button(g,a+rail-18,b,18,17,closed?"+":"-",palette.raised,palette.accent,()->{
-                sidebar.folded.clear();
-                if(!closed)sidebar.folded.addAll(sidebar.headers.keySet());
-                sidebar.build(list,true);offset=0;
-            });
-            if(g.mouseX()>=a+rail-18&&g.mouseX()<a+rail&&g.mouseY()>=b&&g.mouseY()<b+17)tip=closed?"Expand all categories":"Collapse all categories";
+        if(!wideStyle()){
+            g.fill(a,b,a+rail,b+17,palette.panel);g.fill(a,b+16,a+rail,b+17,palette.hover);
+            if(sidebar.grouped&&!list.isEmpty()){
+                boolean closed=sidebar.folded.containsAll(sidebar.headers.keySet());
+                button(g,a+rail-18,b,18,17,closed?"+":"-",palette.raised,palette.accent,()->{
+                    sidebar.folded.clear();
+                    if(!closed)sidebar.folded.addAll(sidebar.headers.keySet());
+                    sidebar.build(list,true);offset=0;
+                });
+                if(g.mouseX()>=a+rail-18&&g.mouseX()<a+rail&&g.mouseY()>=b&&g.mouseY()<b+17)tip=closed?"Expand all categories":"Collapse all categories";
+            }
         }
         b+=20;Point me=from!=null?from.p():Wayfinder.here(minecraft);
         if(list.isEmpty())text(g,"No matches",a+5,b+4,palette.muted,rail-8);
@@ -435,8 +621,7 @@ final class Menu extends Screen {
             boolean skull=MapIndex.skull(p),found=wf.found(p),hidden=wf.hidden(p);
             Hit hit=new Hit(a,b,rail,row-1,()->select(p));buttons.add(hit);
             boolean hover=hit.at(g.mouseX(),g.mouseY());
-            g.fill(a,b,a+rail,b+row-1,p==selected?palette.selected:hover?palette.hover:palette.panel);
-            if(p==selected)g.fill(a,b,a+2,b+row-1,palette.accent);
+            Obsidian.row(g,a,b,rail,row-1,p==selected,hover);
             int l=a+5,r=a+rail-5,mid=b+row/2;
             String label=p.label();
             if(hover)tip=hidden?"Hidden on map":"Right-click to preview route";
@@ -461,21 +646,31 @@ final class Menu extends Screen {
             }else{
                 if(Routes.mine(p)&&rail<173&&p.layer().equals("mines"))label=p.type().substring(5)+"  "+p.name();
                 if(row>=25&&rail>=143){
-                    if(!wf.art.mob(g,p,l,mid-8,16))Chart.icon(g,Routes.mine(p)?29:Routes.mob(p)?30:p.layer().equals("flight")?28:21,l+8,mid,13);
+                    if(wideStyle()&&Routes.mine(p)&&!p.blocks().isEmpty())g.item(mineIcon(p),l,mid-8);
+                    else if(!wf.art.mob(g,p,l,mid-8,16))Chart.icon(g,Routes.mine(p)?29:Routes.mob(p)?30:p.layer().equals("flight")?28:21,l+8,mid,13);
                     l+=20;
                 }
             }
-            String dist=Math.round(me.dist(p.p()))+"m";
-            int tw=font.width(dist);text(g,label,l,b+4,hidden?palette.muted:palette.text,r-l-tw-4);
-            text(g,dist,r-tw,b+4,p==selected?palette.accent:palette.muted,tw);
+            String dist=Math.round(me.dist(p.p()))+(wideStyle()?" m":"m");
+            int tw=font.width(dist),textY=b+(row>=25?4:(row-8)/2);
+            int pad=wideStyle()?4:0;
+            text(g,label,l,textY,hidden?palette.muted:palette.text,r-l-tw-4-pad);
+            text(g,dist,r-tw-pad,textY,p==selected?palette.accent:palette.muted,tw);
             if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,palette.muted,r-l);
         }
         int page=bottom-16;
         button(g,a,page,19,16,"<",palette.raised,palette.text,()->scroll(-Math.max(1,rows-(sidebar.grouped?1:0))));
         button(g,a+rail-19,page,19,16,">",palette.raised,palette.text,()->scroll(Math.max(1,rows-(sidebar.grouped?1:0))));
-        if(Routes.mine(selected))button(g,a+21,page,rail-42,16,"Set origin",palette.panel,palette.accent,()->setFrom(selected));
+        if(Routes.mine(selected)){
+            button(g,a+21,page,rail-42,16,"Set origin",palette.panel,palette.accent,()->{drawer=false;setFrom(selected);});
+            if(g.mouseX()>=a+21&&g.mouseX()<a+rail-21&&g.mouseY()>=page&&g.mouseY()<page+16)
+                tip="Start a route at "+selected.name()+" instead of your position";
+        }
         else if(layer==1)button(g,a+21,page,rail-42,16,"Nearest",palette.panel,palette.gold,()->{wf.nearest();onClose();});
         else g.centeredText(font,list.isEmpty()?"0":sidebar.grouped?list.size()+" results":(offset+1)+" / "+list.size(),a+rail/2,page+4,palette.muted);
+    }
+    void atlas(GuiGraphicsExtractor g){
+        directory(g);
         int l=x+rail+10,wide=mapW();
         if(details&&Routes.mine(selected))blocks(g,l,wide);else map(g,l,top());
         if(selected==null)return;
@@ -694,11 +889,11 @@ final class Menu extends Screen {
     }
     private void themeChoice(GuiGraphicsExtractor g,int x,int y,int width,int height,Theme choice){
         boolean chosen=palette==choice;
-        Hit hit=new Hit(x,y,width,height,()->choice.select(prefs));
+        Hit hit=new Hit(x,y,width,height,()->{choice.select(prefs);rebuildWidgets();});
         buttons.add(hit);
         boolean over=hit.at(g.mouseX(),g.mouseY());
         int mid=y+height/2;
-        g.fill(x,y,x+width,y+height,chosen?choice.selected:over?choice.hover:choice.panel);
+        Obsidian.panel(g,x,y,width,height,chosen?choice.selected:over?choice.hover:choice.panel,chosen?choice.accent:0xff524760);
         if(chosen||over)g.fill(x,y,x+3,y+height,choice.primary);
         String title=width>=145?"Style   "+choice.label:choice.label;
         int swatches=width>=124?38:0;
@@ -773,8 +968,10 @@ final class Menu extends Screen {
         button(g,a+half+2,body+r*6,half,r-2,"Timer rows  "+cap,palette.selected,palette.accent,()->prefs.set("rows",cap%6+1));
         button(g,a,body+r*7,half,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
         button(g,a+half+2,body+r*7,half,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
-        themeChoice(g,a,body+8*r,half,r-2,Theme.CLASSIC);
-        themeChoice(g,a+half+2,body+8*r,half,r-2,Theme.AMETHYST);
+        int third=(w-8)/3;
+        themeChoice(g,a,body+8*r,third-2,r-2,Theme.CLASSIC);
+        themeChoice(g,a+third,body+8*r,third-2,r-2,Theme.AMETHYST);
+        themeChoice(g,a+2*third,body+8*r,third-2,r-2,Theme.OBSIDIAN);
         String note=prefs.issue+wf.survey.error+journal().issue;
         text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?palette.muted:palette.gold,w-14);
     }
@@ -802,6 +999,10 @@ final class Menu extends Screen {
         if(drag)return true;
         if(tab==8){detail(dy>0?-1:1);return true;}
         if(tab>=7&&u>=x+rail+10){detail(dy>0?-2:2);return true;}
+        if(floatingMap()&&covered(u,v)){
+            if(drawer&&u>=x&&u<x+rail+10)scroll(dy>0?-2:2);
+            return true;
+        }
         if(chart!=null&&chart.inside(u,v)){
             zoom(Math.pow(1.25,dy),u-chart.left()-chart.w()/2,v-chart.top()-chart.h()/2);
         }else scroll(dy>0?-2:2);
@@ -810,12 +1011,13 @@ final class Menu extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
         if(inMap()&&e.isRightMouse()){
             drag=false;
-            if(!expanded&&e.x()>=x+5&&e.x()<x+5+rail&&e.y()>=top()+20&&e.y()<top()+20+rows*row){
+            if(!expanded&&(!floatingMap()||drawer)&&e.x()>=x+5&&e.x()<x+5+rail&&e.y()>=top()+20&&e.y()<top()+20+rows*row){
                 var line=sidebar.at(offset,(int)((e.y()-top()-20)/row),rows);
                 if(line!=null&&line.place()!=null)route(line.place());
                 return true;
             }
             if(chart!=null&&chart.inside(e.x(),e.y())){
+                if(floatingMap()&&covered(e.x(),e.y()))return true;
                 for(var h:buttons)if(h.at(e.x(),e.y()))return true;
                 Place p=chart.hit(e.x(),e.y(),list,wf);
                 if(selected!=null&&!wf.hidden(selected)&&Math.abs(e.x()-chart.px(selected.p()))<9&&Math.abs(e.y()-chart.py(selected.p())+7)<12)p=selected;
@@ -830,6 +1032,14 @@ final class Menu extends Screen {
         for(int i=buttons.size()-1;i>=0;i--){
             Hit hit=buttons.get(i);
             if(hit.at(e.x(),e.y())){setFocused(null);hit.fn.run();return true;}
+        }
+        if(floatingMap()){
+            if(mapSearch.isMouseOver(e.x(),e.y())){
+                drawer=true;details=false;
+                return super.mouseClicked(e,dbl);
+            }
+            if(covered(e.x(),e.y()))return true;
+            drawer=details=false;
         }
         if(chart!=null&&chart.inside(e.x(),e.y())){
             setFocused(null);targetZoom=0;drag=true;moved=false;
@@ -864,7 +1074,7 @@ final class Menu extends Screen {
     String choice="",feedback="";
     List<String> options=List.of();
     final Map<String,List<Journal.Offer>> groups=new LinkedHashMap<>();
-    final Map<String,net.minecraft.world.item.ItemStack> icons=new HashMap<>();
+    final Map<String,net.minecraft.world.item.ItemStack> icons=new HashMap<>(),mineIcons=new HashMap<>();
     Journal journal(){return wf.journal;}
     void toolsInit(){
         if(tab==8)return;
@@ -908,13 +1118,12 @@ final class Menu extends Screen {
     void tools(GuiGraphicsExtractor g){
         if(tab==8){tracker(g);return;}
         int a=x+5,l=x+rail+10,W=mapW();
-        g.fill(a,body,a+rail,body+17,palette.panel);g.fill(a,body+16,a+rail,body+17,palette.hover);
+        Obsidian.panel(g,a,body,rail,17,palette.panel,0xff746282);if(!Obsidian.active())g.fill(a,body+16,a+rail,body+17,palette.hover);
         for(int i=offset;i<Math.min(options.size(),offset+rows);i++){
             String name=options.get(i);int t=body+20+(i-offset)*row;
             boolean selected=name.equals(choice),marked=tab==7?inBuild(name):journal().data.limits.containsKey(name);
             Hit hit=new Hit(a,t,rail,row-1,()->choose(name));buttons.add(hit);
-            g.fill(a,t,a+rail,t+row-1,selected?palette.selected:hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.panel);
-            if(selected)g.fill(a,t,a+2,t+row-1,palette.accent);
+            Obsidian.row(g,a,t,rail,row-1,selected,hit.at(g.mouseX(),g.mouseY()));
             int pad=6;
             if(tab==7){
                 int side=row>=25?20:14;
@@ -996,7 +1205,7 @@ final class Menu extends Screen {
             weight+=entry.weight();sum+=plannedCost(entry);
         }
         if(bottom-b>186){
-            g.fill(a,b,a+W,b+40,palette.panel);
+            Obsidian.panel(g,a,b,W,40,palette.panel,0xff504660);
             sprite(g,e,a+5,b+4,32);
             text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,palette.text,W-49);
             text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,palette.muted,W-49);
@@ -1037,7 +1246,9 @@ final class Menu extends Screen {
             int available=set==null?5:set.level();
             for(var m:e.mutations())if(prefs.values.containsKey("mut."+choice+"."+m.name()))used+=trait(m).cost();
             for(int i=0;i<5;i++){
-                int u=l+i*10;g.fill(u,b+3,u+8,b+11,i<used?(i>=available?0xfff08d70:palette.accent):i<available?palette.hover:palette.color(0xff293142,0x333333));
+                int u=l+i*10;
+                if(Obsidian.active()){Obsidian.socket(g,u,b+2,i<used,i>=available);continue;}
+                g.fill(u,b+3,u+8,b+11,i<used?(i>=available?0xfff08d70:palette.accent):i<available?palette.hover:palette.color(0xff293142,0x333333));
                 if(i>=available&&i>=used)g.fill(u+2,b+6,u+6,b+8,palette.muted);
             }
             text(g,"Plan  "+used+"/5"+(set==null?"":"     Equipped  "+set.used()+"/"+available),l+55,b+3,used>available?palette.gold:palette.accent,W-65);
@@ -1053,6 +1264,29 @@ final class Menu extends Screen {
                 String k="mut."+choice+"."+m.name();boolean checked=prefs.values.containsKey(k);
                 int t=b;
                 String title=m.name();
+                if(Obsidian.active()&&W>=210){
+                    int lines=Math.max(1,font.split(Component.literal(trait.effect()),W-42).size());
+                    int high=25+12*lines;
+                    int visible=Math.max(startY,t),last=Math.min(bottom-19,t+high);
+                    var hit=new Hit(a,visible,W,last-visible,()->prefs.set(k,checked?null:"1"));
+                    if(last>visible)buttons.add(hit);
+                    Obsidian.row(g,a,t,W,high,checked,hit.at(g.mouseX(),g.mouseY()));
+                    if(trait.equipped())g.fill(a+1,t+5,a+3,t+high-5,palette.gold);
+                    var art=wf.mutations.artwork.get(choice+"/"+title);
+                    if(art!=null)g.item(art,a+8,t+(high-16)/2);
+                    else item(g,mutationIcon(m,j),a+8,t+(high-16)/2);
+                    text(g,title+(trait.equipped()?"   Equipped":""),a+32,t+7,trait.equipped()?palette.gold:palette.text,W-110);
+                    String costLabel=trait.cost()+(trait.cost()==1?" slot":" slots");
+                    text(g,costLabel,a+W-30-font.width(costLabel),t+7,palette.muted,50);
+                    int mark=a+W-22;
+                    Obsidian.panel(g,mark,t+5,14,14,checked?palette.primary:palette.bg,checked?palette.accent:0xff857496);
+                    if(checked)for(int kx=0;kx<8;kx++){
+                        int yy=t+14-Math.abs(kx-2);
+                        g.fill(mark+3+kx,yy-1,mark+4+kx,yy+1,palette.text);
+                    }
+                    int after=wrapped(g,trait.effect(),a+32,t+21,W-42,palette.muted);
+                    b=Math.max(after+5,t+high)+3;j++;continue;
+                }
                 int height=Math.max(0,Math.min(22,bottom-19-t));
                 if(t>=startY&&height>=12){
                     var hit=new Hit(a,t,W,height,()->prefs.set(k,checked?null:"1"));buttons.add(hit);
@@ -1189,7 +1423,7 @@ final class Menu extends Screen {
             trendItem=choice;trendMode=trendRange;trendWindow=PriceTrend.window(now);
         }
         if(series.high()==0)return;
-        g.fill(a,b,a+W,b+H,palette.panel);
+        Obsidian.panel(g,a,b,W,H,palette.panel,0xff50465f);
         int step=W>=245?33:26;
         String[] options={"6h","24h","7d"};
         for(int i=0;i<3;i++){
@@ -1228,7 +1462,14 @@ final class Menu extends Screen {
             if(sample==null)continue;
             int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(sample.mean()-series.low())/delta);
             if(i>0&&points[i-1]!=null)line.line(px,py,xx,yy);
-            g.fill(xx-1,yy,xx+2,base+1,palette.color(0x5032c49f,palette.primary));
+            if(Obsidian.active()&&i>0&&points[i-1]!=null){
+                // Only shade intervals with observations on both sides. Preserve gaps.
+                int stride=Math.max(1,(right-left)/220);
+                for(int u=px;u<xx;u+=stride){
+                    int yy0=py+(yy-py)*(u-px)/(xx-px);
+                    if(yy0<base)g.fillGradient(u,yy0,Math.min(u+stride,xx),base,0x8eae37ed,0x0d8425b5);
+                }
+            }else g.fill(xx-1,yy,xx+2,base+1,palette.color(0x5032c49f,palette.primary));
             px=xx;py=yy;
         }
         line.draw(g,1.7f,palette.accent);
@@ -1244,17 +1485,35 @@ final class Menu extends Screen {
         var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
         int b=body;
         String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
-        g.fill(a,b,a+W,b+30,palette.panel);
-        int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
-        text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);
-        text(g,summary,a+pad,b+17,palette.gold,W-pad-5);b+=34;
+        if(Obsidian.active()&&W>=305&&bottom-b>=256&&marketFilter!=2&&stats.getCount()>0){
+            Obsidian.panel(g,a,b,W,61,palette.panel,0xff554965);
+            int pad=wf.art.item(g,choice,a+7,b+8,44)?59:9;
+            text(g,choice+"    •    7 days",a+pad,b+8,palette.text,W-pad-8);
+            int step=(W-pad-6)/3;
+            String[] names={"Mean ask","Lowest ask","Public asks"};
+            String[] values={Book.price(stats.getAverage()),Book.price(stats.getMin()),""+stats.getCount()};
+            for(int i=0;i<3;i++){
+                int u=a+pad+i*step;
+                if(i>0)g.fill(u-5,b+25,u-4,b+54,palette.hover);
+                text(g,names[i],u,b+25,palette.muted,step-7);
+                if(i<2)item(g,"diamond",u,b+37);
+                text(g,values[i],u+(i<2?18:0),b+41,palette.text,step-(i<2?23:7));
+                if(g.mouseX()>=u&&g.mouseX()<u+step&&g.mouseY()>=b+23&&g.mouseY()<b+56)tip=names[i]+"   "+values[i];
+            }
+            b+=65;
+        }else{
+            g.fill(a,b,a+W,b+30,palette.panel);
+            int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
+            text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);
+            text(g,summary,a+pad,b+17,palette.gold,W-pad-5);b+=34;
+        }
         var quote=Resale.valid(journal(),choice,System.currentTimeMillis()/1000);
         if(quote!=null&&bottom-b>=78){
             text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,palette.accent,W-10);
             b+=14;
         }
         if(!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
-            int height=Math.min(112,bottom-b-66);
+            int height=Math.min(Obsidian.active()?Math.clamp((bottom-b)/2,94,204):112,bottom-b-66);
             trend(g,a,b,W,height);
             b+=height+4;
         }
@@ -1287,7 +1546,7 @@ final class Menu extends Screen {
         text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,palette.gold,W-50);
         button(g,a+W-46,bottom-33,22,14,"^",palette.raised,palette.muted,()->detail(-1));
         button(g,a+W-22,bottom-33,22,14,"v",palette.raised,palette.muted,()->detail(1));
-        g.fill(a,bottom-17,a+W-99,bottom,palette.raised);
+        Obsidian.panel(g,a,bottom-17,W-99,17,palette.raised,0xff625776);
         button(g,a+W-97,bottom-17,54,17,"Watch",palette.primary,palette.onPrimary(),()->{
             try{
                 double value=Double.parseDouble(limitBox.getValue().replace(",",""));
@@ -1299,7 +1558,7 @@ final class Menu extends Screen {
         button(g,a+W-41,bottom-17,41,17,"Off",palette.panel,palette.gold,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});
     }
     void blocks(GuiGraphicsExtractor g,int a,int W){
-        var p=selected;int b=top(),end=bottom-43;
+        var p=selected;int b=top()+(floatingMap()?23:0),end=bottom-(floatingMap()?4:43);
         g.fill(a,b,a+W,end,palette.panel);
         int cols=Math.clamp(W/160,1,4),cw=(W-8)/cols;
         int gap=end-b>108?44:20;
@@ -1318,16 +1577,13 @@ final class Menu extends Screen {
         if(p.blocks().isEmpty())text(g,"No published block list",a+6,b+5,palette.gold,W-12);
         for(int i=0;i<per&&i+blockPage*per<p.blocks().size();i++){
             String block=p.blocks().get(i+blockPage*per);int u=a+4+cw*(i%cols),v=b+23*(i/cols);
-            var item=icons.computeIfAbsent(block,k->{
-                var id=net.minecraft.resources.Identifier.withDefaultNamespace(k.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","_"));
-                return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance();
-            });
-            Hit hit=new Hit(u,v,cw-2,21,()->{query=block;offset=0;selected=null;blockPage=0;rebuildWidgets();});buttons.add(hit);
+            var item=blockIcon(block);
+            Hit hit=new Hit(u,v,cw-2,21,()->{query=block;offset=0;selected=null;blockPage=0;if(floatingMap()){details=false;drawer=true;}rebuildWidgets();});buttons.add(hit);
             g.fill(u,v,u+cw-2,v+21,hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.raised);
             g.item(item,u+3,v+2);text(g,block,u+24,v+6,palette.text,cw-28);
         }
         int mapTop=b+Math.max(1,(p.blocks().size()+cols-1)/cols)*23+5;
-        if(end-mapTop>=100){
+        if(!floatingMap()&&end-mapTop>=100){
             if(!manualCamera){
                 cx=view().u(p.p());cz=view().v(p.p());
                 zoom=Math.clamp(Math.min(W,end-mapTop)/180.,.4,3.0);

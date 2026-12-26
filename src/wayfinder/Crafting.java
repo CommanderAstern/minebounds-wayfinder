@@ -138,8 +138,7 @@ final class Crafting {
         int x=box.x,y=box.y,end=x+width-6;
         var f=mc.font;
         int ink=done==100?palette.accent:palette.gold;
-        g.fill(x,y,x+width,y+height,wf.layout.back(palette.bg));
-        g.fill(x,y,x+2,y+height,ink);
+        Obsidian.hud(g,x,y,width,height,wf.layout.back(palette.bg),ink);
         var title=current(wf.second);
         CodexView.sheetIcon(g,title.item,x+5,y+2,16);
         String result=done==100&&f.width(title.label)+f.width("Collected")+36<=width?"Collected":done+"%";
@@ -157,7 +156,7 @@ final class Crafting {
             int right=end-f.width(row.counts);
             CodexView.sheetIcon(g,row.item,x+6,at-3,14);
             g.text(f,f.plainSubstrByWidth(row.item.name(),right-x-27),x+24,at,row.ready?palette.accent:palette.text);
-            g.text(f,row.counts,right,at,row.ready?palette.accent:palette.gold);
+            g.text(f,row.counts,right,at,row.ready?(Obsidian.active()?0xff9dea91:palette.accent):palette.gold);
             at+=ROW;
         }
         if(fee>0){
