@@ -13,6 +13,7 @@ import java.util.concurrent.*;
 import java.util.zip.*;
 import java.io.*;
 import java.nio.file.*;
+import java.nio.ByteBuffer;
 
 final class DetailMap {
     static final int SIDE=96,MID=SIDE*4,S=8,PX=SIDE*S;
@@ -112,11 +113,15 @@ final class DetailMap {
             rgb=new byte[Ground.N*3];
             if(in.readNBytes(rgb,0,rgb.length)!=rgb.length)return;
         }catch(IOException ex){return;}
-        if(Files.isRegularFile(file))try(var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(file))))){
+        if(Files.isRegularFile(file))try(var raw=Files.newInputStream(file);var in=Survey.reader(raw)){
             if(in.readInt()!=0x57463231)throw new IOException();
             int size=in.readInt();if(size<0||size>36134)throw new IOException();
+            var block=ByteBuffer.allocate(256*Integer.BYTES);
+            var pixels=block.asIntBuffer();
             for(int i=0;i<size;i++){
-                int key=in.readInt();int[] data=new int[256];for(int j=0;j<256;j++)data[j]=in.readInt();
+                int key=in.readInt();
+                in.readFully(block.array());
+                int[] data=new int[256];pixels.get(0,data);
                 if(key>=0&&key<36134)chunks.put(key,data);
             }
         }catch(IOException e){System.err.println("Wayfinder could not load all surface tiles");}
@@ -125,9 +130,15 @@ final class DetailMap {
     void save()throws IOException{
         if(changes==0)return;
         Path tmp=file.resolveSibling("surface-v2.tmp");
-        try(var out=new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(tmp))))){
+        try(var raw=Files.newOutputStream(tmp);var out=Survey.writer(raw)){
             out.writeInt(0x57463231);out.writeInt(chunks.size());
-            for(var entry:chunks.entrySet()){out.writeInt(entry.getKey());for(int v:entry.getValue())out.writeInt(v);}
+            var block=ByteBuffer.allocate(256*Integer.BYTES);
+            var pixels=block.asIntBuffer();
+            for(var key:chunks.keySet()){
+                out.writeInt(key);
+                pixels.put(0,chunks.get(key));
+                out.write(block.array());
+            }
         }
         Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);changes=0;
     }

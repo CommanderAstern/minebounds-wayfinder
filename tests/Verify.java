@@ -4,6 +4,8 @@ import net.minecraft.world.phys.Vec3;
 import wayfinder.Walk.*;
 import java.util.*;
 import java.nio.file.*;
+import java.io.*;
+import java.util.zip.*;
 
 class Verify {
     static void check(boolean pass,String s){if(!pass)throw new AssertionError(s);}
@@ -205,9 +207,32 @@ class Verify {
         int key=115+91*203;short[] values=new short[64];
         for(int j=0;j<64;j++)values[j]=(short)(1+g.y(115*8+j%8+(91*8+j/8)*Ground.W));
         check(survey.merge(key,values),"height patch");
+        int[] surface=new int[256];
+        for(int n=0;n<surface.length;n++)surface[n]=DetailMap.pack(n+80,n*0x10203);
+        survey.detail.chunks.put(key,surface);survey.detail.changes++;
         survey.dirty++;survey.flush();
+        // The previous readers consume individual big-endian values. Verify
+        // both files independently so a matching codec error cannot hide.
+        try(var in=new DataInputStream(new GZIPInputStream(Files.newInputStream(survey.file)))){
+            check(in.readInt()==0x57463131&&in.readInt()==1&&in.readInt()==key,"survey header");
+            for(short h:values)check(in.readShort()==h,"legacy height reader");
+            check(in.read()==-1,"survey trailer");
+        }
+        try(var in=new DataInputStream(new GZIPInputStream(Files.newInputStream(survey.detail.file)))){
+            check(in.readInt()==0x57463231&&in.readInt()==1&&in.readInt()==key,"surface header");
+            for(int pixel:surface)check(in.readInt()==pixel,"legacy surface reader");
+            check(in.read()==-1,"surface trailer");
+        }
+        // A truncated second record must not inherit bytes from the first.
+        try(var out=new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(survey.file)))){
+            out.writeInt(0x57463131);out.writeInt(2);out.writeInt(key);
+            for(short h:values)out.writeShort(h);
+            out.writeInt(key+1);out.writeShort(20);
+        }
         var survey2=new Survey(folder,null);survey2.ground();
-        check(Arrays.equals(values,survey2.tiles.get(key)),"height cache");
+        check(Arrays.equals(values,survey2.tiles.get(key))&&survey2.tiles.size()==1&&!survey2.error.isEmpty(),"partial survey recovery");
+        check(Arrays.equals(surface,survey2.detail.chunks.get(key)),"surface cache");
+        Files.delete(survey.detail.file);
         System.out.println("Settings, map cache, local collision, countdown and POI checks passed.");
         Map<String,Integer> rough=new HashMap<>(),success=new HashMap<>(),counts=new HashMap<>();List<Long> ms=new ArrayList<>();
         g=new Ground();
