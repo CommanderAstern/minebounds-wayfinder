@@ -250,6 +250,27 @@ final class Walk {
         }
         return route;
     }
+    // A newly blocked edge ahead need not erase a much longer solved
+    // detour. Try one short bypass from just before the blockage. Keep
+    // the verified prefix if the bypass doubles back or hits another wall.
+    static List<Pos> maintain(World w,List<Pos> route,int edges){
+        var safe=checkedPrefix(w,route,edges);
+        if(safe==route||safe.size()<2)return safe;
+        // Allow room to turn before an obstructed corner, still within
+        // the six-block anchor radius and 48-node connector budget.
+        int start=Math.max(0,safe.size()-4);
+        var bypass=bridge(w,route,safe.get(start),safe.size()+1);
+        if(bypass.isEmpty()||checkedPrefix(w,bypass,edges)!=bypass)return safe;
+        if(start==0)return bypass;
+        var joined=new ArrayList<Pos>(start+bypass.size());
+        for(int j=0;j<start;j++){
+            Pos p=safe.get(j);
+            if(bypass.contains(p))return safe;
+            joined.add(p);
+        }
+        joined.addAll(bypass);
+        return joined;
+    }
     static List<Pos> follow(World w,List<Pos> route,Pos at){
         if(route.size()<2)return List.of();
         // Rejoin a nearby segment if the player cut a corner while planning.

@@ -569,8 +569,8 @@ public final class Wayfinder implements ClientModInitializer {
         if(steady&&!path.isEmpty()){
             boolean atEnd=at.equals(path.getLast());
             var aligned=Walk.follow(blocks,path,at);
-            path=Walk.checkedPrefix(blocks,aligned,12);
-            if(path.isEmpty()||path!=aligned){
+            path=localComplete?Walk.maintain(blocks,aligned,12):Walk.checkedPrefix(blocks,aligned,12);
+            if(path.isEmpty()||!path.getLast().equals(aligned.getLast())){
                 localComplete=false;
                 if(search==null||!atEnd)localAge=-200;
                 // A changed edge invalidates cached cells. Reaching the end

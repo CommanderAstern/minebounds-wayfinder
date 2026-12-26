@@ -205,6 +205,28 @@ class GuidanceTest {
             check(Routes.arrived(player,wf.dest),"rolling route arrives");
             wf.stop();
 
+            // A gate takes many ticks to rediscover. A new barrier on
+            // approach, including one across the turn, only needs a splice.
+            World gate=(x,y,z)->x==12&&z<=18?Cell.BLOCKED:floor.at(x,y,z);
+            var approach=new ArrayList<Pos>();
+            for(int x=0;x<=10;x++)approach.add(new Pos(x,1,0));
+            for(int z=1;z<=19;z++)approach.add(new Pos(10,1,z));
+            for(int x=11;x<=22;x++)approach.add(new Pos(x,1,19));
+            for(int z=18;z>=0;z--)approach.add(new Pos(22,1,z));
+            check(Walk.checkedPrefix(gate,approach,approach.size())==approach,"open gate fixture");
+            for(int edge=2;edge<=12;edge++){
+                Pos b=approach.get(edge);
+                World barrier=(x,y,z)->y>=1&&(b.z()==0?x==b.x()&&Math.abs(z)<=2:z==b.z()&&Math.abs(x-b.x())<=2)
+                    ?Cell.BLOCKED:gate.at(x,y,z);
+                wf.dest=new Place("barrier","pin","Gate",goal,"","",List.of(),List.of(),List.of(),List.of());
+                wf.origin=origin;wf.path=approach;wf.localComplete=true;
+                wf.age++;wf.guide(origin,barrier,true);
+                check(wf.localComplete&&wf.search==null&&wf.localLine.getLast().equals(goal),"bypass without losing full line");
+                check(Walk.checkedPrefix(barrier,wf.path,wf.path.size())==wf.path,"all bypass edges valid");
+                check(new HashSet<>(wf.path).size()==wf.path.size(),"no loops in bypass");
+                wf.stop();
+            }
+
             // One step up or down on a side street used to throw away the
             // whole gate detour, leaving a short estimate during a new search.
             for(int rise:new int[]{-1,1}){
@@ -395,6 +417,11 @@ class GuidanceTest {
         World changed=(x,y,z)->x==4&&z==0&&y>=1?Cell.BLOCKED:flat.at(x,y,z);
         var safe=Walk.checkedPrefix(changed,steps,12);
         check(safe.size()==4&&safe.getLast().x()==3,"keep only clear approach after world change");
+        check(Walk.maintain(flat,steps,12)==steps,"unchanged trail is reused");
+        World sealed=(x,y,z)->x==4?Cell.BLOCKED:flat.at(x,y,z);
+        check(Walk.maintain(sealed,steps,12).equals(safe),"never splice across a closed wall");
+        World second=(x,y,z)->x==9?Cell.BLOCKED:changed.at(x,y,z);
+        check(Walk.maintain(second,steps,12).equals(safe),"recheck the bypass beyond the first obstacle");
         var repair=new Walk(pos.center(),steps.getLast().center());
         while(!repair.advance(changed,8)){}
         var detour=repair.path();
