@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/CommanderAstern/minebounds-wayfinder/releases/latest"><strong>Download the latest release</strong></a> ·
   <a href="#install-in-prism">Install</a> ·
+  <a href="#mining-stats-and-hud">Stats &amp; HUD</a> ·
   <a href="#inventory-codex">Codex</a> ·
   <a href="#map-and-routes">Map</a> ·
   <a href="#enchants-and-mutations">Enchants</a> ·
@@ -16,7 +17,9 @@
   <a href="README.txt">Player guide</a>
 </p>
 
-![The 2.5D map with Amethyst Cavern selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
+![The 2.5D map with Gemstone Grotto selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
+
+*Screenshots show Wayfinder 1.9.5 in an isolated single-player test world. Auction listings, enchant levels, quest progress and mining rates use sample data.*
 
 ## Install in Prism
 
@@ -37,25 +40,25 @@ Both modes release zoom textures after the map has been idle for three seconds. 
 
 Obsidian is the default when you have no saved style. Change it under **M → Settings → Map & HUD**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
 
+![Map and HUD settings with three themes, low power mode and marker controls](docs/images/settings.png)
+
 Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Tracking**, choose **Stats**, **Mutations**, **Echo** or **AH scan**. **Extras** contains **Fun** and **Dev**. On small screens, hover over the row of icons to see each section’s name and purpose.
 
 - **Explore.** Click the map search box or a category to open the location list. Close it with the minus button. Right-click a result or the terrain to preview a route. The bottom panel shows the destination, distance and **Navigate**. Select **Blocks** for mine contents. Routes start at your position. Select **Set origin** in the mine list for a different starting point, then click the **From** label to clear it.
 - **Plan.** Review slot costs under **Enchants → Mutations**. The checkboxes change your local plan. Review asking prices and their history under **Auction House → Prices**.
 - **Craft.** Press **E** to open the Codex. Recipe pins, bookmarks and HUD opacity carry over. You can switch back to Classic or Amethyst at any time.
 
-## Classic and Amethyst
+### Classic and Amethyst
 
 - **Choose a style.** Press **M → Settings → Map & HUD** and select **Classic** or **Amethyst**. Classic keeps the original navy and mint. Amethyst uses charcoal panels, violet controls and lavender labels. Switch instantly across the menu, Codex and HUD. Your choice stays on this device. Map terrain, item textures and HUD opacity stay the same.
 
-## Recent crafting and HUD updates
+## Crafting pins
 
 - **Recognize pins.** A pushpin marks tracked recipes. The HUD shows the recipe and ingredient icons from the Codex. When you pin several recipes, the title and its icon rotate together.
 - **Track crafting materials.** Press **E**, open a recipe, set the number of batches and select **Pin recipe**. Use **Items → Pinned** to change quantities or unpin. Shared ingredients add up across recipes. The HUD counts items in your inventory and shows gem fees separately. Bookmarks stay independent.
 - **Adjust HUD opacity.** Open **Settings → Map & HUD → Arrange HUD**. Drag the slider to change panel backgrounds from 0% to 100%. Text and icons keep their contrast. Right-click the slider to restore 50%. Drag the crafting preview to choose where it appears.
 
-## Also in 1.8
-
-- **Compare item details.** Press **E**, select an item and open **Info >**. The guide covers all 1,241 items. When you carry a matching item, choose **In bag** to see the current tooltip. Search by effect or special attack, such as `Keen Jab`.
+## Mining stats and HUD
 
 - **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
 - **Measure a mining session.** Stats start off. Open `/wf stats` and select **Enable stats**. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
@@ -64,15 +67,26 @@ Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Trackin
 - **Ready to prestige.** At the XP cap, the stats card shows hourly gem and shard gains. XP polling pauses until the next prestige. If you log in at the cap, use `/xpinfo` once. Wallet gains carry over within the same world.
 - **Optional refresh.** Auto starts off. When enabled, it takes a starting `/xpinfo` reading if needed once you close the menu, then checks after mining at most once a minute. Responses remain visible in chat. Changing worlds clears session stats.
 
+| Session rates and prestige estimate | Arrange panels and adjust opacity |
+| --- | --- |
+| ![Example session showing XP, shard and gem gains](docs/images/stats.png) | ![HUD editor with a pinned recipe and the opacity slider at 50%](docs/images/hud.png) |
+
 ## Inventory Codex
 
 Press <kbd>E</kbd> to browse **1,241 items**, **29 NPC profiles** and **117 mobs** beside your inventory. Press <kbd>/</kbd> to search the current tab. Use `/wf codex` to open the full browser.
 
 ![The full-height Codex grid on the right of the Minecraft inventory, with search below the icons](docs/images/inventory.png)
 
-Hover over an item with **Full** tooltips for a preview. Click the item, then **Info >** to see its effects, requirements, stats and vendor payouts where available. Scroll for longer entries. Press Esc to return to the recipe or source list. Search also matches descriptions and stats, so try `shard gain` or `Melee Pierce`.
+**Compare item details.** Hover over an item with **Full** tooltips for a preview. Click the item, then **Info >** to see its effects, requirements, stats and vendor payouts where available. Scroll for longer entries. Press Esc to return to the recipe or source list. Search also matches descriptions and stats, so try `shard gain` or `Melee Pierce`.
 
 If you carry the item, switch between **Guide** and **In bag** to check current durability, effects and upgrades. Click **In bag** again to cycle through different copies. Only matching names with readable tooltips appear. The comparison runs locally, without a command or a saved inventory log.
+
+<details>
+<summary><strong>See item stats and requirements</strong></summary>
+
+![Copper Sword information with combat stats and Collector value](docs/images/item-info.png)
+
+</details>
 
 The offline summaries combine observed item details with the [MineBounds item directory](https://minebounds.com/wiki/items), [mines](https://minebounds.com/wiki/mines) and [Furnisher](https://minebounds.com/wiki/shops). Check the in-game tooltip for rolled values or changes after a server update.
 
@@ -80,7 +94,7 @@ The offline summaries combine observed item details with the [MineBounds item di
 
 | 1 · Check the ingredients | 2 · Find a drop | 3 · Pick a camp |
 | --- | --- | --- |
-| ![Lynx Claws ingredients and quantities](docs/images/recipe.png) | ![The Lynx profile lists drops and their rarities](docs/images/drops.png) | ![Map preview of the Lynx Den](docs/images/camp.png) |
+| ![Lynx Claws ingredients and quantities](docs/images/recipe.png) | ![The Lynx profile lists drops and their rarities](docs/images/drops.png) | ![Map preview of the Lynx Den](docs/images/mob-map.png) |
 | Search **Lynx Claws** under **Items**. Set a quantity and select **Pin recipe** to track materials. | Search **Lynx Pelt** under **Mobs**. Select **Lynx** to see its known drops. | Select **Show on map** to preview the den, then **Navigate** for directions. |
 
 | While hovering over an item | Action |
@@ -106,7 +120,7 @@ Search **Chest** under **NPCs** and open **Sawyer**. His Furnisher catalog lists
 
 Click the gear next to the star. Use **− / +** to change the column count or **Auto** to fit the available space. Adjust sorting, search retention and right-click behavior here. **M → Settings → Codex** switches off the panel, shortcuts and browser while keeping your bookmarks.
 
-![Codex settings with master switch, column count, display and controls](docs/images/settings.png)
+![Codex width, background, icon frames, bookmarks and tooltip settings](docs/images/codex-settings.png)
 
 </details>
 
@@ -116,7 +130,7 @@ Codex looks up bundled reference data locally. Inventory counts match visible na
 
 Press <kbd>M</kbd> or type `/wf`. Drag to pan, scroll to zoom and select **Fit** to frame your destination. Toggle **2.5D** for a north-up flat view. Right-click a pin, list entry or patch of terrain to preview a route. Select **Navigate** when ready.
 
-![Wardenfall with a skull marker on the left, a minimap on the right and mine clocks above](docs/images/hud.jpg)
+![A walking route from Mine A to Crystal Cave at Mine C](docs/images/route.jpg)
 
 | Try this | Command |
 | --- | --- |
@@ -133,20 +147,32 @@ Wayfinder checks the next 12 steps against loaded blocks. If a block changes, th
 
 **Collectibles.** Under **Map → Collectibles**, the checkbox records a find and the eye hides a marker. Using a loaded plushie can mark it locally. Verify claims with `/collectables`. The list covers 30 Wardenfall spawn plushies.
 
+| Wardenfall checklist | Mob camps |
+| --- | --- |
+| ![Skull markers with separate found and visibility controls](docs/images/collectibles.jpg) | ![Crystal Elk camp markers with a right-click route prompt](docs/images/camp.jpg) |
+
 <details>
 <summary><strong>Which mine has the block I need?</strong></summary>
 
 Open **Map → Mines → Blocks** and click a material to search 45 mine destinations. Three mines have no published block list. The map shows surface terrain, with learned 1×1 samples where available and public 2×2 data elsewhere. It cannot locate individual underground ores.
 
+![Selectable blocks in Mine G at Gemstone Grotto](docs/images/blocks.png)
+
 **[Deadlands PvP mines](https://minebounds.com/wiki/deadlands)** require Prestige 5. Search **PvP** or **Cobalt** to see all seven numbered pits, or click a PvP source in the Codex. Select a pit and open **Blocks** to compare the three possible block lists and gem prices. Use `/wf mine Pit 3` to navigate directly. The server reshuffles the pits on the hour and half hour. Check the pit screen for the current assignment. One pit contains Cobalt, and PvP is active in all seven.
 
-![Mine A material list with selectable blocks](docs/images/blocks.png)
+| Possible Cobalt locations | Block tables and reroll time |
+| --- | --- |
+| ![Seven Deadlands PvP pit locations](docs/images/pvp.jpg) | ![PvP pit block tables, gem values and reroll countdown](docs/images/pvp-blocks.png) |
 
 </details>
 
 ## Enchants and mutations
 
 Open **Enchants → Levels** or `/wf calc` to compare levels and shard costs. Add upgrades to **Build** and set your weight budget. Use **Mutations** to compare effects and slot costs. Gold marks equipped options seen in your last synced preset. Planning leaves your gear unchanged.
+
+| Calculate shard costs | Plan a build |
+| --- | --- |
+| ![Sample Archaeologist level costs and upgrade increments](docs/images/enchant.png) | ![Example enchant build with weight budget and shard costs](docs/images/build.png) |
 
 ![Mutation choices with effects, slots and the current plan](docs/images/mutations.png)
 
@@ -156,7 +182,7 @@ Open **Enchants → Levels** or `/wf calc` to compare levels and shard costs. Ad
 2. Open `/wf track` to see the saved counts. Counts include estimated local breaks between server readings. Reopen **Upgrades** to read the server count again.
 3. For an optional background check, look for **Learned** under **Progress**. **Auto** checks at the estimated goal and stops when the server confirms completion. If blocks are still required, it waits for the remaining progress. You perform the upgrade yourself.
 
-![Progress page showing a learned block quest and the check controls](docs/images/progress.png)
+![Three example block quests tracked together with check controls](docs/images/progress.png)
 
 ## Market
 
@@ -168,6 +194,10 @@ Open `/ah` to record visible listings. Use **Market** or `/wf ah` to view unit p
 - **Below vendor** compares a listing with gem quotes learned from Collector, Black Market and Rogue Banker tooltips. Under **Settings → AH scan**, set a minimum percentage and a minimum gem profit for the entire listing. Both must pass. Check variants and fees before buying.
 - **Example.** Three cards worth 2,000 gems each give a 6,000-gem payout. With a 2,000-gem minimum and a 0% margin setting, the highest qualifying total price is 4,000 gems.
 
+| Compare a listing with vendor payout | Set the minimum profit |
+| --- | --- |
+| ![Example listing below the vendor price](docs/images/profit.png) | ![Scan interval, percentage margin and flat profit settings](docs/images/scan.png) |
+
 > [!IMPORTANT]
 > **Auction and quest Auto modes start off each session.** Market **Refresh** sends `/ah` and reads one page. **Scan all** can clear your search and follows the server’s page controls. Quest checks send `/enchants` and use the learned menu controls. Use these features only where permitted. Wayfinder never trades, moves, mines, fights or upgrades for you.
 
@@ -178,6 +208,8 @@ Open **Timers** or `/wf alerts` and select **Show all enabled timers** to see ev
 ![Mine countdowns and individual notification controls](docs/images/timers.png)
 
 **Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint or lavender marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. **Est.** marks an estimate and `--:--` means the shift time is unknown.
+
+![Echo compass preview beneath six timers, with sample mutation progress, session rates and a pinned recipe](docs/images/echo.png)
 
 ## Troubleshooting
 
@@ -197,7 +229,7 @@ Wayfinder’s original code is available under the [MIT License](LICENSE). Keep 
 
 Keep `config/wayfinder/` and game logs private. They can identify your account, visited terrain, sellers and upgrade activity. Share the release files only. See the [player guide](README.txt) for reset instructions, scanner timing and other settings, including HUD placement, alert previews and the optional **ranka only mode** chat filter.
 
-The [MineBounds world map](https://minebounds.com/worldmap) supplies public terrain and locations. The [MineBounds wiki](https://minebounds.com/wiki/items) supplies catalog artwork and listings. [Cookout Wiki](https://cookoutwiki.netlify.app/) supplies recipe, camp, collectible and timer references. See also the [Echo Mine guide](https://minebounds.com/wiki/echo-mine). The Codex images show 1.7.4. Other in-game captures show 1.6.11, so some controls have changed.
+The [MineBounds world map](https://minebounds.com/worldmap) supplies public terrain and locations. The [MineBounds wiki](https://minebounds.com/wiki/items) supplies catalog artwork and listings. [Cookout Wiki](https://cookoutwiki.netlify.app/) supplies recipe, camp, collectible and timer references. See also the [Echo Mine guide](https://minebounds.com/wiki/echo-mine).
 
 <details>
 <summary><strong>Build and test on Windows</strong></summary>
