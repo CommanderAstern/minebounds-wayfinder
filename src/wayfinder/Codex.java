@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +39,7 @@ final class Codex {
     }
     static int background(Prefs p){
         return switch(Option.BACKGROUND.index(p)){
-            case 1->0xcc091420;case 2->0xff091420;case 3->0;case 4->0x59091420;default->0x99091420;
+            case 1->palette.color(0xcc091420,palette.bg);case 2->palette.color(0xff091420,palette.bg);case 3->0;case 4->palette.color(0x59091420,palette.bg);default->palette.color(0x99091420,palette.bg);
         };
     }
     static int initialTab(Prefs p,int last){

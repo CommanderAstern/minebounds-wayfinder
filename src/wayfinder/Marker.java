@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -69,7 +70,7 @@ final class Marker {
                 estimate.camera(last,clip,w,h);
                 last.set(clip);tail=next;
             }
-            estimate.draw(g,h>=400?1.6f:1.2f,wf.roughRoute?Chart.APPROX:Chart.GOLD);
+            estimate.draw(g,h>=400?1.6f:1.2f,wf.roughRoute?palette.roughRoute():palette.worldRoute());
         }
         if(path.size()>1){
             var stroke=Stroke.begin(0,0,w,h);
@@ -78,7 +79,7 @@ final class Marker {
                 if(i>0)stroke.camera(last,clip,w,h);
                 last.set(clip);
             }
-            stroke.draw(g,h>=400?2.6f:1.9f,Chart.GREEN);
+            stroke.draw(g,h>=400?2.6f:1.9f,palette.localRoute());
             // The destination bearing can point away from an entrance. Show
             // where to turn if the next walkable section is outside the view.
             int rung=ladderIndex(wf.path);
@@ -105,8 +106,8 @@ final class Marker {
                 int tw=mc.font.width(label);
                 x=Math.clamp(x-tw/2,8,w-tw-8);
                 y=Math.clamp(y,12,h-22);
-                g.fill(x-4,y-3,x+tw+4,y+11,wf.layout.back(0x151425));
-                g.text(mc.font,label,x,y,Chart.GREEN);
+                g.fill(x-4,y-3,x+tw+4,y+11,wf.layout.back(palette.color(0x151425,palette.bg)));
+                g.text(mc.font,label,x,y,palette.localRoute());
             }
         }
         if(wf.prefs.on("nearby"))for(var p:skulls){
@@ -120,8 +121,8 @@ final class Marker {
             int u=s.x,v=s.y;
             for(int i=-3;i<=3;i++){
                 int r=3-Math.abs(i);
-                g.fill(u-r-1,v+i,u-r+1,v+i+1,0xffffc875);
-                g.fill(u+r,v+i,u+r+2,v+i+1,0xffffc875);
+                g.fill(u-r-1,v+i,u-r+1,v+i+1,palette.color(0xffffc875,palette.gold));
+                g.fill(u+r,v+i,u+r+2,v+i+1,palette.color(0xffffc875,palette.gold));
             }
         }
     }
@@ -135,7 +136,7 @@ final class Marker {
         Spot s=project(clip.x,clip.y,clip.w,w,h);
         if(s==null)return;
         int x=s.x,y=s.y;
-        int ink=0xFF141325,accent=s.edge?0xFFFFCF83:0xff67f4cb;
+        int ink=palette.color(0xFF141325,palette.bg),accent=s.edge?palette.color(0xFFFFCF83,palette.gold):palette.color(0xff67f4cb,palette.accent);
         // Hollow diamond leaves the target block and crosshair visible.
         for(int i=-6;i<=6;i++){
             int r=6-Math.abs(i);
@@ -153,8 +154,8 @@ final class Marker {
         int tw=Math.max(mc.font.width(label),mc.font.width(distance));
         int lx=Math.clamp(x-tw/2,5,w-tw-5),ly=y<66?y+11:y-31;
         ly=Math.clamp(ly,4,h-24);
-        g.fill(lx-4,ly-3,lx+tw+4,ly+21,layout.back(0x151425));
-        g.text(mc.font,label,lx+(tw-mc.font.width(label))/2,ly,0xffedfafb);
+        g.fill(lx-4,ly-3,lx+tw+4,ly+21,layout.back(palette.color(0x151425,palette.bg)));
+        g.text(mc.font,label,lx+(tw-mc.font.width(label))/2,ly,palette.color(0xffedfafb,palette.text));
         g.text(mc.font,distance,lx+(tw-mc.font.width(distance))/2,ly+11,accent);
     }
 }

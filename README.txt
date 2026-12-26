@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.5
+WAYFINDER FOR MINEBOUNDS   /   1.8.6
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,17 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.5.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.6.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.5
+TOOLS IN 1.8.6
+
+STYLE
+Open M > Settings > Map & HUD. Choose Classic (default) or Amethyst.
+The menu, Codex and HUD change immediately. The choice saves locally
+and keeps your existing HUD opacity. This guide describes Classic colors.
+In Amethyst, lavender replaces mint and rough routes are pink.
 
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.

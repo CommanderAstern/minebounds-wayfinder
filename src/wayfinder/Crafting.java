@@ -1,9 +1,9 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import static wayfinder.Menu.*;
 
 /** Batch counts are saved. Inventory counts exist only in memory. */
 final class Crafting {
@@ -114,7 +114,7 @@ final class Crafting {
             g.fill(x+4-i,y+i,x+5+i,y+i+1,0xfff599fa);
             g.fill(x+4-i,y+8-i,x+5+i,y+9-i,0xffbb64df);
         }
-        g.fill(x+3,y+2,x+5,y+4,TEXT);
+        g.fill(x+3,y+2,x+5,y+4,palette.text);
     }
     void draw(GuiGraphicsExtractor g,Wayfinder wf,boolean preview){
         if(!preview&&titles.isEmpty())return;
@@ -137,32 +137,32 @@ final class Crafting {
         box.layout(w,h,width,height,w-width-6-inset,top);
         int x=box.x,y=box.y,end=x+width-6;
         var f=mc.font;
-        int ink=done==100?MINT:GOLD;
-        g.fill(x,y,x+width,y+height,wf.layout.back(BG));
+        int ink=done==100?palette.accent:palette.gold;
+        g.fill(x,y,x+width,y+height,wf.layout.back(palette.bg));
         g.fill(x,y,x+2,y+height,ink);
         var title=current(wf.second);
         CodexView.sheetIcon(g,title.item,x+5,y+2,16);
         String result=done==100&&f.width(title.label)+f.width("Collected")+36<=width?"Collected":done+"%";
         g.text(f,f.plainSubstrByWidth(title.label,width-f.width(result)-33),x+24,y+6,ink);
         g.text(f,result,end-f.width(result),y+6,ink);
-        g.fill(x+7,y+20,end,y+23,RAISED);
+        g.fill(x+7,y+20,end,y+23,palette.raised);
         g.fill(x+7,y+20,x+7+(width-13)*done/100,y+23,ink);
         String sub=titles.size()>1?"Materials  /  "+titles.size()+" pins":"Materials";
         String index=pages>1?(page+1)+"/"+pages:"";
-        g.text(f,f.plainSubstrByWidth(sub,width-f.width(index)-17),x+7,y+27,FAINT);
-        g.text(f,index,end-f.width(index),y+27,FAINT);
+        g.text(f,f.plainSubstrByWidth(sub,width-f.width(index)-17),x+7,y+27,palette.muted);
+        g.text(f,index,end-f.width(index),y+27,palette.muted);
         int at=y+42;
         for(int i=page*rows;i<Math.min(lines.size(),(page+1)*rows);i++){
             var row=lines.get(i);
             int right=end-f.width(row.counts);
             CodexView.sheetIcon(g,row.item,x+6,at-3,14);
-            g.text(f,f.plainSubstrByWidth(row.item.name(),right-x-27),x+24,at,row.ready?MINT:TEXT);
-            g.text(f,row.counts,right,at,row.ready?MINT:GOLD);
+            g.text(f,f.plainSubstrByWidth(row.item.name(),right-x-27),x+24,at,row.ready?palette.accent:palette.text);
+            g.text(f,row.counts,right,at,row.ready?palette.accent:palette.gold);
             at+=ROW;
         }
         if(fee>0){
             gem(g,x+8,at);
-            g.text(f,"Fee  "+Book.fmt(fee)+" gems",x+24,at,GOLD);
+            g.text(f,"Fee  "+Book.fmt(fee)+" gems",x+24,at,palette.gold);
         }
     }
 }

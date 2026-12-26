@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import java.util.*;
 import net.fabricmc.fabric.api.client.screen.v1.*;
@@ -17,7 +18,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.item.*;
 import wayfinder.Codex.*;
-import static wayfinder.Menu.*;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
 /** One shared browser, hosted by the player's inventory or by the Wayfinder menu.
@@ -309,7 +309,7 @@ final class CodexView {
         if(!library&&(collapsed||recipeBook||compact)){
             settings=false;focus(0);
             if(selected!=null)closeDetails();
-            button(g,w-60,4,56,16,collapsed?"Codex +":"Codex >",TEAL,MINT,()->{
+            button(g,w-60,4,56,16,collapsed?"Codex +":"Codex >",palette.selected,palette.accent,()->{
                 if(collapsed){collapsed=false;wf.prefs.set("codexInventory",true);}
                 if(recipeBook||compact)mc.gui.setScreen(new Library());
             });
@@ -319,8 +319,8 @@ final class CodexView {
         limit=maxColumns(w,shifted);
         dock=library?new Dock(Math.clamp(w/3,108,Math.max(108,w-174)),0,h):inventoryDock(w,h,shifted,columns);
         rail=dock.width();
-        if(library)g.fill(0,0,w,h,0xed060f19);
-        else if(selected!=null)g.fill(0,0,w,h,0x9a040911);
+        if(library)g.fill(0,0,w,h,palette.color(0xed060f19,0x0a0a0a));
+        else if(selected!=null)g.fill(0,0,w,h,palette.color(0x9a040911,0x000000));
         panelW=library?Math.min(w-rail-14,Math.max(250,center)):Math.min(center,w-2*rail-8);
         panelH=Math.min(390,h-16);panelY=(h-panelH)/2;
         panelX=library?Math.max(4,(w-rail-panelW)/2):(w-panelW)/2;
@@ -328,7 +328,7 @@ final class CodexView {
         drawIndex(g);
         if(option(Option.PINS)==0)drawPins(g);
         if(selected!=null){g.nextStratum();drawEntry(g);}
-        else if(library)g.centeredText(font,"Choose an entry",w/2,h/2,FAINT);
+        else if(library)g.centeredText(font,"Choose an entry",w/2,h/2,palette.muted);
         else{
             // 26.4 groups inventory slots by section instead of exposing each as a direct child.
             for(var widget:screen.children()){
@@ -341,7 +341,7 @@ final class CodexView {
                 }
             }
             if(!shifted&&h>224&&w-2*rail>206&&option(Option.HINTS)==0&&option(Option.KEYS)==0)
-                g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,FAINT);
+                g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,palette.muted);
         }
         if(settings){g.nextStratum();drawSettings(g);}
         if(!hint.isEmpty()){
@@ -351,15 +351,15 @@ final class CodexView {
                 var lines=font.split(Component.literal(preview.note()),tw-12);
                 int count=Math.min(3,lines.size()),th=32+10*count;
                 int x=mx>tw+10?mx-tw-6:Math.min(w-tw-4,mx+8),y=Math.clamp(my+9,4,h-th-4);
-                box(g,x,y,tw,th,0xff425d6d,0xff0a1624);
-                g.fill(x,y,x+2,y+th,MINT);
-                text(g,preview.name(),x+6,y+5,MINT,tw-11);
-                text(g,preview.sub(),x+6,y+16,FAINT,tw-11);
-                for(int i=0;i<count;i++)g.text(font,lines.get(i),x+6,y+28+10*i,TEXT);
+                box(g,x,y,tw,th,palette.color(0xff425d6d,0x5a5a5a),palette.color(0xff0a1624,palette.bg));
+                g.fill(x,y,x+2,y+th,palette.accent);
+                text(g,preview.name(),x+6,y+5,palette.accent,tw-11);
+                text(g,preview.sub(),x+6,y+16,palette.muted,tw-11);
+                for(int i=0;i<count;i++)g.text(font,lines.get(i),x+6,y+28+10*i,palette.text);
             }else{
                 int tw=Math.min(w-12,font.width(hint)+10),x=Math.clamp(mx+8,3,w-tw-3),y=my>h-32?my-20:my+10;
-                box(g,x,y,tw,16,0xff425d6d,0xff0a1624);
-                text(g,hint,x+5,y+4,TEXT,tw-8);
+                box(g,x,y,tw,16,palette.color(0xff425d6d,0x5a5a5a),palette.color(0xff0a1624,palette.bg));
+                text(g,hint,x+5,y+4,palette.text,tw-8);
             }
         }
     }
@@ -380,18 +380,18 @@ final class CodexView {
     }
     private void button(GuiGraphicsExtractor g,int x,int y,int width,int height,String label,int bg,int fg,Runnable run){
         boolean over=hit(x,y,width,height,font.width(label)>width-4?label:"",null,run);
-        g.fill(x,y,x+width,y+height,over?OVER:bg);
+        g.fill(x,y,x+width,y+height,over?palette.hover:bg);
         String value=font.plainSubstrByWidth(label,Math.max(1,width-2));
         g.centeredText(font,value,x+width/2,y+(height-8)/2,fg);
     }
     // Draw a seven-pixel pushpin independently of the active server font.
     private static void pushpin(GuiGraphicsExtractor g,int x,int y,int ink){
-        g.fill(x+3,y+5,x+4,y+9,TEXT);
+        g.fill(x+3,y+5,x+4,y+9,palette.text);
         g.fill(x+1,y,x+6,y+1,ink);
         g.fill(x+2,y+1,x+5,y+4,ink);
         g.fill(x+1,y+4,x+6,y+5,ink);
         g.fill(x,y+5,x+7,y+6,ink);
-        g.fill(x+2,y+1,x+3,y+3,TEXT);
+        g.fill(x+2,y+1,x+3,y+3,palette.text);
     }
     private void pinButton(GuiGraphicsExtractor g,int x,int y,int width,int height,String label,int bg,int fg,Runnable run){
         if(width<font.width(label)+14){
@@ -399,7 +399,7 @@ final class CodexView {
             return;
         }
         boolean over=hit(x,y,width,height,"",null,run);
-        g.fill(x,y,x+width,y+height,over?OVER:bg);
+        g.fill(x,y,x+width,y+height,over?palette.hover:bg);
         int left=x+(width-font.width(label)-11)/2;
         pushpin(g,left,y+(height-9)/2,fg);
         g.text(font,label,left+11,y+(height-8)/2,fg);
@@ -409,12 +409,12 @@ final class CodexView {
         boolean chosen=focus==id;
         if(chosen)mc.textInputManager().setTextInputArea(x+4,y+2,width-8,13);
         hit(x,y,width,17,"",null,()->focus(id));
-        box(g,x,y,width,17,chosen?MINT:OVER,0xff081320);
-        if(value.isEmpty()&&!chosen)text(g,placeholder,x+5,y+5,FAINT,width-8);
+        box(g,x,y,width,17,chosen?palette.accent:palette.hover,palette.color(0xff081320,0x0a0a0a));
+        if(value.isEmpty()&&!chosen)text(g,placeholder,x+5,y+5,palette.muted,width-8);
         else{
             while(!value.isEmpty()&&font.width(value)>width-29)value=value.substring(value.offsetByCodePoints(0,1));
-            text(g,value+(chosen?"_":""),x+5,y+5,TEXT,width-20);
-            button(g,x+width-15,y+1,14,15,"×",PANEL,FAINT,()->{focus(id);change("");});
+            text(g,value+(chosen?"_":""),x+5,y+5,palette.text,width-20);
+            button(g,x+width-15,y+1,14,15,"×",palette.panel,palette.muted,()->{focus(id);change("");});
         }
     }
     private void art(GuiGraphicsExtractor g,Entry e,int x,int y,int size){
@@ -437,16 +437,16 @@ final class CodexView {
         if(hot&&tipMode==0&&e.tab()==0)preview=e;
         boolean active=e==selected;
         if(library||frames||hot||active)
-            box(g,x,y,width,height,active||hot?MINT:0xff314859,active?TEAL:hot?OVER:0xff1d3042);
-        else if(pin)g.fill(x,y,x+width,y+height,0x990b1621);
+            box(g,x,y,width,height,active||hot?palette.accent:palette.color(0xff314859,0x414141),active?palette.selected:hot?palette.hover:palette.color(0xff1d3042,palette.raised));
+        else if(pin)g.fill(x,y,x+width,y+height,palette.color(0x990b1621,palette.bg));
         int size=!library&&e.tab()==0&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
         art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
-        if(label)text(g,e.name(),x+4,y+height-11,active?MINT:TEXT,width-7);
+        if(label)text(g,e.name(),x+4,y+height-11,active?palette.accent:palette.text,width-7);
         if(wf.crafting().quantity(e.name())>0){
-            g.fill(x,y,x+9,y+11,0xf00b1621);
-            pushpin(g,x+1,y+1,MINT);
+            g.fill(x,y,x+9,y+11,palette.color(0xf00b1621,palette.bg));
+            pushpin(g,x+1,y+1,palette.accent);
         }
-        if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,GOLD);
+        if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,palette.gold);
     }
     private void drawPins(GuiGraphicsExtractor g){
         int width=Math.min(rail-8,(selected!=null||library)?panelX-9:rail-8);
@@ -454,7 +454,7 @@ final class CodexView {
         if(!library&&saved.isEmpty())return;
         int top=dock.top();
         width=Math.min(width,library?197:120);
-        text(g,"★ Bookmarks",7,top+8,GOLD,width);
+        text(g,"★ Bookmarks",7,top+8,palette.gold,width);
         int cols=Math.max(1,width/23),size=width/cols;
         pinCapacity=cols*Math.max(1,(dock.height()-56)/size);
         bookmarkPage=Math.min(bookmarkPage,Math.max(0,(saved.size()-1)/pinCapacity));
@@ -466,10 +466,10 @@ final class CodexView {
             tile(g,book.entries.get(name),6+(idx%cols)*size,top+23+(idx/cols)*size,size-2,size-2,false,true);
         }
         if(saved.size()>pinCapacity){
-            button(g,6,top+dock.height()-32,19,14,"<",PANEL,MINT,()->bookmarkPage=Math.max(0,bookmarkPage-1));
-            button(g,27,top+dock.height()-32,19,14,">",PANEL,MINT,()->bookmarkPage++);
+            button(g,6,top+dock.height()-32,19,14,"<",palette.panel,palette.accent,()->bookmarkPage=Math.max(0,bookmarkPage-1));
+            button(g,27,top+dock.height()-32,19,14,">",palette.panel,palette.accent,()->bookmarkPage++);
         }
-        if(library&&width>86&&option(Option.HINTS)==0)text(g,"Use Save in the popup",6,h-13,FAINT,width);
+        if(library&&width>86&&option(Option.HINTS)==0)text(g,"Use Save in the popup",6,h-13,palette.muted,width);
     }
     private void resize(int delta){
         int current=(rail-10)/PITCH;
@@ -481,8 +481,8 @@ final class CodexView {
     }
     private void drawGear(GuiGraphicsExtractor g,int x,int y){
         boolean hot=hit(x,y,18,14,"Codex settings",null,()->settings=!settings);
-        g.fill(x,y,x+18,y+14,hot?OVER:settings?TEAL:RAISED);
-        int ink=hot||settings?MINT:TEXT;
+        g.fill(x,y,x+18,y+14,hot?palette.hover:settings?palette.selected:palette.raised);
+        int ink=hot||settings?palette.accent:palette.text;
         // Pixel gear, independent of the server font's Unicode coverage.
         for(int i=0;i<GEAR.length;i++)for(int j=0;j<9;j++)
             if((GEAR[i]&(1<<j))!=0)g.fill(x+5+j,y+2+i,x+6+j,y+3+i,ink);
@@ -492,59 +492,59 @@ final class CodexView {
         int width=166,x=w-width-3,y=dock.top()+20;
         // Let the first outside click dismiss the popover without picking up a stack.
         hit(0,0,w,h,"",null,()->settings=false);
-        box(g,x,y,width,198,TEAL,BG);
+        box(g,x,y,width,198,palette.selected,palette.bg);
         hit(x,y,width,198,"",null,()->{});
         int n=(rail-10)/PITCH;
-        text(g,"Grid width",x+7,y+7,MINT,72);
-        text(g,columns==AUTO?"Automatic":n<columns?"Screen limit":"Custom",x+86,y+7,FAINT,75);
-        button(g,x+6,y+20,18,16,"–",RAISED,n>MIN_COLUMNS?TEXT:FAINT,()->resize(-1));
-        g.centeredText(font,n+" cols",x+55,y+24,TEXT);
-        button(g,x+86,y+20,18,16,"+",RAISED,n<limit?TEXT:FAINT,()->resize(1));
-        button(g,x+108,y+20,52,16,"Auto",columns==AUTO?TEAL:RAISED,MINT,()->resize(0));
+        text(g,"Grid width",x+7,y+7,palette.accent,72);
+        text(g,columns==AUTO?"Automatic":n<columns?"Screen limit":"Custom",x+86,y+7,palette.muted,75);
+        button(g,x+6,y+20,18,16,"–",palette.raised,n>MIN_COLUMNS?palette.text:palette.muted,()->resize(-1));
+        g.centeredText(font,n+" cols",x+55,y+24,palette.text);
+        button(g,x+86,y+20,18,16,"+",palette.raised,n<limit?palette.text:palette.muted,()->resize(1));
+        button(g,x+108,y+20,52,16,"Auto",columns==AUTO?palette.selected:palette.raised,palette.accent,()->resize(0));
         for(int col=0;col<2;col++){
             int group=col;
-            button(g,x+6+col*78,y+42,76,16,col==0?"Display":"Controls",col==settingsGroup?TEAL:PANEL,
-                col==settingsGroup?MINT:FAINT,()->settingsGroup=group);
+            button(g,x+6+col*78,y+42,76,16,col==0?"Display":"Controls",col==settingsGroup?palette.selected:palette.panel,
+                col==settingsGroup?palette.accent:palette.muted,()->settingsGroup=group);
         }
         for(int i=0;i<Option.PER_GROUP;i++){
             var opt=Option.ALL[settingsGroup*Option.PER_GROUP+i];
             int row=y+62+i*18;
-            button(g,x+6,row,154,17,"",PANEL,TEXT,()->{
+            button(g,x+6,row,154,17,"",palette.panel,palette.text,()->{
                 opt.next(wf.prefs);readSettings();
                 if(opt==Option.SORT)filter();
             });
             String value=opt.value(wf.prefs);
             int len=font.width(value);
-            text(g,opt.label,x+11,row+5,TEXT,139-len);
-            text(g,value,x+155-len,row+5,MINT,len);
+            text(g,opt.label,x+11,row+5,palette.text,139-len);
+            text(g,value,x+155-len,row+5,palette.accent,len);
         }
-        button(g,x+6,y+175,154,17,"Done",TEAL,MINT,()->settings=false);
+        button(g,x+6,y+175,154,17,"Done",palette.selected,palette.accent,()->settings=false);
     }
     private void drawIndex(GuiGraphicsExtractor g){
         int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
-        if(library)g.fill(left,base,w,end,0xf50e1b29);
+        if(library)g.fill(left,base,w,end,palette.color(0xf50e1b29,palette.bg));
         else if(Codex.background(wf.prefs)!=0)g.fill(left,base,w,end,Codex.background(wf.prefs));
-        g.fill(left,base,w,base+1,MINT);
-        text(g,"CODEX",x+2,base+7,MINT,46);
+        g.fill(left,base,w,base+1,palette.primary);
+        text(g,"CODEX",x+2,base+7,palette.accent,46);
         int space=width-(library?89:110);
         if(space>=24){
             String title=Codex.TABS[tab];
             if(results.size()==1)title=title.substring(0,title.length()-1);
-            text(g,results.size()+(space>=54?" "+title:""),x+45,base+7,FAINT,space);
+            text(g,results.size()+(space>=54?" "+title:""),x+45,base+7,palette.muted,space);
         }
         if(!library)drawGear(g,w-65,base+4);
-        button(g,w-44,base+4,18,14,"★",savedOnly?TEAL:RAISED,savedOnly?GOLD:FAINT,()->{savedOnly=!savedOnly;filter();});
-        button(g,w-23,base+4,18,14,library?"×":"–",RAISED,TEXT,()->{
+        button(g,w-44,base+4,18,14,"★",savedOnly?palette.selected:palette.raised,savedOnly?palette.gold:palette.muted,()->{savedOnly=!savedOnly;filter();});
+        button(g,w-23,base+4,18,14,library?"×":"–",palette.raised,palette.text,()->{
             if(library)mc.gui.screen().onClose();
             else{collapsed=true;wf.prefs.set("codexInventory",false);closeDetails();}
         });
         for(int i=0;i<3;i++){
             int k=i,a=x+i*width/3,b=x+(i+1)*width/3;
-            button(g,a,base+21,b-a-1,16,Codex.TABS[i],tab==i?TEAL:PANEL,tab==i?MINT:TEXT,()->{
+            button(g,a,base+21,b-a-1,16,Codex.TABS[i],tab==i?palette.selected:palette.panel,tab==i?palette.accent:palette.text,()->{
                 tab=k;category=0;search="";savedOnly=false;filter();closeDetails();
                 if(library&&!results.isEmpty())open(results.getFirst(),false);
             });
-            if(tab==i)g.fill(a,base+36,b-1,base+37,MINT);
+            if(tab==i)g.fill(a,base+36,b-1,base+37,palette.primary);
         }
         String[] categories=Codex.FILTER[tab];
         int perLine=width<(tab==0?210:156)?3:categories.length;
@@ -553,7 +553,7 @@ final class CodexView {
             String label=categories[i];
             if(font.width(label)>b-a-4)label=switch(label){
                 case "Pinned"->"Pins";case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
-            int y=base+40+i/perLine*15,bg=category==i?RAISED:BG,fg=category==i?GOLD:FAINT;
+            int y=base+40+i/perLine*15,bg=category==i?palette.raised:palette.bg,fg=category==i?palette.gold:palette.muted;
             Runnable choose=()->{category=k;if(pinnedFilter()){savedOnly=false;search="";}filter();};
             if(categories[i].equals("Pinned"))pinButton(g,a,y,b-a-1,14,label,bg,fg,choose);
             else button(g,a,y,b-a-1,14,label,bg,fg,choose);
@@ -577,18 +577,18 @@ final class CodexView {
         }
         if(results.isEmpty()){
             if(pinnedFilter()&&wf.crafting().pins().isEmpty()){
-                text(g,"No pins yet",x+3,top+8,MINT,width-6);
-                text(g,"Recipe > Pin recipe",x+3,top+22,FAINT,width-6);
-                button(g,x,top+38,width,16,"Recipes",TEAL,MINT,()->{category=1;search="";savedOnly=false;filter();});
+                text(g,"No pins yet",x+3,top+8,palette.accent,width-6);
+                text(g,"Recipe > Pin recipe",x+3,top+22,palette.muted,width-6);
+                button(g,x,top+38,width,16,"Recipes",palette.selected,palette.accent,()->{category=1;search="";savedOnly=false;filter();});
                 return;
             }
-            text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,FAINT,width-6);
-            button(g,x,top+23,width,16,"Reset",TEAL,MINT,()->{savedOnly=false;category=0;search="";filter();});
+            text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,palette.muted,width-6);
+            button(g,x,top+23,width,16,"Reset",palette.selected,palette.accent,()->{savedOnly=false;category=0;search="";filter();});
         }
         int pager=library?end-41:top-19;
-        button(g,x,pager,20,15,"<",RAISED,TEXT,()->turn(-1));
-        button(g,w-25,pager,20,15,">",RAISED,TEXT,()->turn(1));
-        g.centeredText(font,(page+1)+" / "+pages(),x+width/2,pager+4,FAINT);
+        button(g,x,pager,20,15,"<",palette.raised,palette.text,()->turn(-1));
+        button(g,w-25,pager,20,15,">",palette.raised,palette.text,()->turn(1));
+        g.centeredText(font,(page+1)+" / "+pages(),x+width/2,pager+4,palette.muted);
         field(g,x,end-21,width,1,tab==0?(option(Option.KEYS)==0?"/  ":"")+"Search items…":tab==1?"NPC or stock…":"Mob or drop…");
     }
     private void readInfo(){
@@ -602,9 +602,9 @@ final class CodexView {
         if(copy>count){copy=0;lineOffset=0;}
         if(count>0){
             int half=width/2;
-            button(g,x,top,half-1,16,"Guide",copy==0?TEAL:PANEL,copy==0?MINT:TEXT,()->{copy=0;lineOffset=0;});
+            button(g,x,top,half-1,16,"Guide",copy==0?palette.selected:palette.panel,copy==0?palette.accent:palette.text,()->{copy=0;lineOffset=0;});
             String label=count==1?"In bag":copy==0?"In bag ("+count+")":"Bag "+copy+"/"+count+" >";
-            button(g,x+half+1,top,width-half-1,16,label,copy>0?TEAL:PANEL,copy>0?MINT:TEXT,
+            button(g,x+half+1,top,width-half-1,16,label,copy>0?palette.selected:palette.panel,copy>0?palette.accent:palette.text,
                 ()->{copy=copy%count+1;lineOffset=0;});
             top+=19;
         }
@@ -617,34 +617,34 @@ final class CodexView {
         lineOffset=Math.clamp(lineOffset,0,lineMax);
         for(int i=0;i<visible&&i+lineOffset<lines.size();i++){
             int row=i+lineOffset,y=top+i*12;
-            if(row>=intro)g.fill(x,y,right,y+12,(row-intro)%2==0?PANEL:RAISED);
-            g.text(font,lines.get(row),x+5,y+2,row<intro?MINT:TEXT);
+            if(row>=intro)g.fill(x,y,right,y+12,(row-intro)%2==0?palette.panel:palette.raised);
+            g.text(font,lines.get(row),x+5,y+2,row<intro?palette.accent:palette.text);
         }
         int controls=bottom-17;
-        button(g,x,controls,width-46,17,"Back to details",TEAL,MINT,()->reading=false);
+        button(g,x,controls,width-46,17,"Back to details",palette.selected,palette.accent,()->reading=false);
         if(lineMax>0){
-            button(g,right-42,controls,19,17,"▲",PANEL,TEXT,()->lineOffset=Math.max(0,lineOffset-visible));
-            button(g,right-20,controls,19,17,"▼",PANEL,TEXT,()->lineOffset=Math.min(lineMax,lineOffset+visible));
+            button(g,right-42,controls,19,17,"▲",palette.panel,palette.text,()->lineOffset=Math.max(0,lineOffset-visible));
+            button(g,right-20,controls,19,17,"▼",palette.panel,palette.text,()->lineOffset=Math.min(lineMax,lineOffset+visible));
         }
     }
     private void drawEntry(GuiGraphicsExtractor g){
         int x=panelX+8,y=panelY,width=panelW-16,right=x+width,bottom=y+panelH-8;
         var e=selected;
-        int accent=e.tab()==1||e.category().startsWith("Shop")?GOLD:e.tab()==2||e.category().equals("Drops")?0xffc6a7ff:MINT;
+        int accent=e.tab()==1||e.category().startsWith("Shop")?palette.gold:e.tab()==2||e.category().equals("Drops")?palette.color(0xffc6a7ff,0xffa4d8):palette.accent;
         // Shield the inventory and any covered tiles even between mouse moves.
         hit(panelX,panelY,panelW,panelH,"",null,()->{});
-        g.fill(panelX-2,y-2,panelX+panelW+2,y+panelH+2,0x92020a10);
-        box(g,panelX,y,panelW,panelH,0xff426276,BG);
+        g.fill(panelX-2,y-2,panelX+panelW+2,y+panelH+2,palette.color(0x92020a10,0x000000));
+        box(g,panelX,y,panelW,panelH,palette.color(0xff426276,0x575757),palette.bg);
         g.fill(panelX,y,panelX+panelW,y+2,accent);
-        button(g,x,y+5,17,14,"<",PANEL,FAINT,this::previous);
+        button(g,x,y+5,17,14,"<",palette.panel,palette.muted,this::previous);
         text(g,reading?"ITEM INFO":map?"LOCATION":uses?"USED IN":e.category().toUpperCase(Locale.ROOT),x+23,y+8,accent,width-113);
         boolean pinned=saved.contains(e.name());
-        button(g,right-84,y+5,63,14,pinned?"★ Saved":"☆ Save",PANEL,pinned?GOLD:FAINT,()->mark(e));
-        button(g,right-17,y+5,17,14,"×",RAISED,TEXT,this::closeDetails);
-        box(g,x,y+24,36,36,accent,RAISED);
+        button(g,right-84,y+5,63,14,pinned?"★ Saved":"☆ Save",palette.panel,pinned?palette.gold:palette.muted,()->mark(e));
+        button(g,right-17,y+5,17,14,"×",palette.raised,palette.text,this::closeDetails);
+        box(g,x,y+24,36,36,accent,palette.raised);
         art(g,e,x+3,y+27,30);
-        text(g,e.name(),x+44,y+30,TEXT,width-44);
-        text(g,e.sub(),x+44,y+45,FAINT,width-44);
+        text(g,e.name(),x+44,y+30,palette.text,width-44);
+        text(g,e.sub(),x+44,y+45,palette.muted,width-44);
         if(hit(x,y+24,width,36,e.name()+" · "+e.sub(),e,()->mark(e)))hint+=" · A to save";
         int top=y+66;
         if(reading){drawInfo(g,e,x,top,width,bottom);return;}
@@ -656,18 +656,18 @@ final class CodexView {
             var dest=p.place(e.name());
             var pt=dest.p();
             int a=bottom-49;
-            g.fill(x,a,right,a+29,PANEL);
+            g.fill(x,a,right,a+29,palette.panel);
             int len=width-(count>1?75:6);
-            text(g,p.label(),x+5,a+4,TEXT,len-4);
-            text(g,pt.coords(),x+5,a+16,FAINT,len-4);
+            text(g,p.label(),x+5,a+4,palette.text,len-4);
+            text(g,pt.coords(),x+5,a+16,palette.muted,len-4);
             hit(x,a,len,29,p.label(),null,()->map=!map);
             if(count>1){
-                button(g,right-73,a+6,15,16,"<",RAISED,MINT,()->spot=Math.floorMod(spot-1,count));
-                g.centeredText(font,(spot+1)+"/"+count,right-36,a+10,FAINT);
-                button(g,right-15,a+6,15,16,">",RAISED,MINT,()->spot=(spot+1)%count);
+                button(g,right-73,a+6,15,16,"<",palette.raised,palette.accent,()->spot=Math.floorMod(spot-1,count));
+                g.centeredText(font,(spot+1)+"/"+count,right-36,a+10,palette.muted);
+                button(g,right-15,a+6,15,16,">",palette.raised,palette.accent,()->spot=(spot+1)%count);
             }
-            button(g,x,bottom-17,width/2-2,17,map?"Details":"Show on map",RAISED,TEXT,()->map=!map);
-            button(g,x+width/2+1,bottom-17,width-width/2-1,17,"Navigate",TEAL,MINT,()->{
+            button(g,x,bottom-17,width/2-2,17,map?"Details":"Show on map",palette.raised,palette.text,()->map=!map);
+            button(g,x+width/2+1,bottom-17,width-width/2-1,17,"Navigate",palette.selected,palette.accent,()->{
                 wf.start(dest);mc.gui.screen().onClose();
             });
             bottom=a-5;
@@ -682,35 +682,35 @@ final class CodexView {
             int available=width-43;
             var lines=font.split(Component.literal(e.note()),available);
             int count=Math.min(2,lines.size());
-            g.fill(x,top,right,top+22,PANEL);
-            for(int i=0;i<count;i++)g.text(font,lines.get(i),x+3,top+2+i*10,TEXT);
+            g.fill(x,top,right,top+22,palette.panel);
+            for(int i=0;i<count;i++)g.text(font,lines.get(i),x+3,top+2+i*10,palette.text);
             hit(x,top,width,22,"Read the full description",null,this::readInfo);
-            button(g,right-37,top+3,35,16,"Info >",TEAL,MINT,this::readInfo);
+            button(g,right-37,top+3,35,16,"Info >",palette.selected,palette.accent,this::readInfo);
             top+=25;
         }else if(!uses&&!e.note().isEmpty()){
             int n=0;
             for(var line:font.split(Component.literal(e.note()),width)){
                 if(++n>2)break;
-                g.text(font,line,x,top,FAINT);top+=10;
+                g.text(font,line,x,top,palette.muted);top+=10;
             }
             top+=3;
         }
         boolean amounts=!uses&&e.rows().stream().anyMatch(r->r.amount()>0);
         if(amounts){
             inventory();
-            button(g,x,top,15,15,"–",RAISED,TEXT,()->quantity(qty-1));
-            g.centeredText(font,"×"+qty,x+31,top+4,TEXT);
-            button(g,x+48,top,15,15,"+",RAISED,TEXT,()->quantity(qty+1));
+            button(g,x,top,15,15,"–",palette.raised,palette.text,()->quantity(qty-1));
+            g.centeredText(font,"×"+qty,x+31,top+4,palette.text);
+            button(g,x+48,top,15,15,"+",palette.raised,palette.text,()->quantity(qty+1));
             boolean recipe=Crafting.recipe(e);
             if(recipe){
                 var craft=wf.crafting();
                 boolean tracked=craft.quantity(e.name())>0;
-                pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?TEAL:RAISED,MINT,()->{
+                pinButton(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?palette.selected:palette.raised,palette.accent,()->{
                     craft.set(e.name(),tracked?0:qty);
                     if(pinnedFilter())filter();
                 });
             }
-            if(width>216||!recipe)text(g,"Have / Need",x+70,top+4,FAINT,width-(recipe?151:70));
+            if(width>216||!recipe)text(g,"Have / Need",x+70,top+4,palette.muted,width-(recipe?151:70));
             top+=18;
         }
         if(e.tab()!=0&&(e.rows().size()>6||!detail.isEmpty())){
@@ -722,27 +722,27 @@ final class CodexView {
         String heading=e.tab()==1?(e.rows().isEmpty()?"Services":"Shop stock"):e.tab()==2?"Drops":uses?"Used in":e.category().equals("Recipe")?"Ingredients":"Details";
         text(g,heading+"  ·  "+rows.size(),x,top+3,accent,width-60);
         if(rows.size()>rowCount){
-            button(g,right-41,top,19,13,"▲",PANEL,TEXT,()->shift(-rowCount));
-            button(g,right-19,top,19,13,"▼",PANEL,TEXT,()->shift(rowCount));
+            button(g,right-41,top,19,13,"▲",palette.panel,palette.text,()->shift(-rowCount));
+            button(g,right-19,top,19,13,"▼",palette.panel,palette.text,()->shift(rowCount));
         }
         top+=16;
-        if(rows.isEmpty())text(g,uses?"No linked recipes":detail.isEmpty()?"No entries recorded":"No matches",x,top+5,FAINT,width);
+        if(rows.isEmpty())text(g,uses?"No linked recipes":detail.isEmpty()?"No entries recorded":"No matches",x,top+5,palette.muted,width);
         for(int i=0;i<rowCount&&i+scroll<rows.size();i++){
             var row=rows.get(i+scroll);
             Entry target=book.entries.get(row.target());
             int at=top+i*rowH;
             String cost=row.cost();
-            int tone=GOLD;
+            int tone=palette.gold;
             if(row.amount()>0){
                 long want=(long)row.amount()*qty;
                 int count=held.getOrDefault(row.target(),0);
                 boolean gems=row.label().equals("Gems");
                 cost=gems?String.format(Locale.ROOT,"%,d",want):count+" / "+want;
-                if(!gems&&count>=want)tone=MINT;
+                if(!gems&&count>=want)tone=palette.accent;
             }
             String tip=row.label()+"  "+row.info()+"  "+cost;
             boolean hot=hit(x,at,width-3,rowH-1,tip,target,()->follow(row));
-            g.fill(x,at,right-3,at+rowH-1,hot?OVER:RAISED);
+            g.fill(x,at,right-3,at+rowH-1,hot?palette.hover:palette.raised);
             int label=x+5;
             if(target!=null){
                 art(g,target,label,at+(rowH-17)/2,17);
@@ -751,8 +751,8 @@ final class CodexView {
             int cw=Math.min(width/2,font.width(cost));
             text(g,cost,right-8-cw,at+(rowH-8)/2,tone,cw);
             int limit=right-14-cw-label;
-            text(g,row.label(),label,at+(row.info().isEmpty()?(rowH-8)/2:rowH/2-9),TEXT,limit);
-            if(!row.info().isEmpty())text(g,row.info(),label,at+rowH/2+1,FAINT,limit);
+            text(g,row.label(),label,at+(row.info().isEmpty()?(rowH-8)/2:rowH/2-9),palette.text,limit);
+            if(!row.info().isEmpty())text(g,row.info(),label,at+rowH/2+1,palette.muted,limit);
         }
         if(rows.size()>rowCount){
             int a=rowCount*rowH;

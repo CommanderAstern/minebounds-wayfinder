@@ -1,10 +1,10 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import static wayfinder.Menu.*;
 import static wayfinder.MiningStats.*;
 
 final class HudLayout {
@@ -42,9 +42,9 @@ final class HudLayout {
         stats.layout(w,h,177,79,w-183,Math.min(h-154,112));
         int x=stats.x,y=stats.y;
         var f=net.minecraft.client.Minecraft.getInstance().font;
-        g.fill(x,y,x+177,y+79,back(BG));
-        g.fill(x,y,x+2,y+79,MINT);
-        g.text(f,"P"+(s.prestige<0?"?":s.prestige)+"  /  Rank "+s.rank,x+7,y+5,MINT);
+        g.fill(x,y,x+177,y+79,back(palette.bg));
+        g.fill(x,y,x+2,y+79,palette.accent);
+        g.text(f,"P"+(s.prestige<0?"?":s.prestige)+"  /  Rank "+s.rank,x+7,y+5,palette.accent);
         long time=now();
         if(time>=redraw){
             redraw=time+500;
@@ -55,14 +55,14 @@ final class HudLayout {
             age=s.rate()<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago";
             shards="Shards/h   "+s.shards.pace(time);
         }
-        g.text(f,target,x+171-f.width(target),y+5,GOLD);
+        g.text(f,target,x+171-f.width(target),y+5,palette.gold);
         double progress=goal(s.prestige)>0&&s.xp>=0?Math.min(1,s.xp/goal(s.prestige)):0;
-        g.fill(x+7,y+18,x+171,y+21,RAISED);
-        g.fill(x+7,y+18,x+7+(int)(164*progress),y+21,MINT);
-        g.text(f,balance,x+7,y+25,TEXT);
-        g.text(f,remaining,x+7,y+38,FAINT);
-        g.text(f,pace,x+7,y+51,MINT);
-        if(f.width(pace)+f.width(age)<=160)g.text(f,age,x+171-f.width(age),y+51,FAINT);
+        g.fill(x+7,y+18,x+171,y+21,palette.raised);
+        g.fill(x+7,y+18,x+7+(int)(164*progress),y+21,palette.accent);
+        g.text(f,balance,x+7,y+25,palette.text);
+        g.text(f,remaining,x+7,y+38,palette.muted);
+        g.text(f,pace,x+7,y+51,palette.accent);
+        if(f.width(pace)+f.width(age)<=160)g.text(f,age,x+171-f.width(age),y+51,palette.muted);
         g.text(f,shards,x+7,y+64,0xff8dd6ff);
     }
 
@@ -91,30 +91,30 @@ final class HudLayout {
         @Override public void extractRenderState(GuiGraphicsExtractor g){
             var wf=layout.wf;
             if(!wf.active||minecraft.player==null)return;
-            g.fill(width/2-144,3,width/2+144,18,0xe60d1723);
+            g.fill(width/2-144,3,width/2+144,18,palette.color(0xe60d1723,palette.bg));
             int count=Math.max(1,wf.journal.hudCount());
             var box=UpgradeLayout.create(width,height,count,wf.prefs.num("questOffset",3,4),wf.second);
             layout.position(width,height,box,count,Math.min(196,width-8));
-            g.centeredText(font,"Drag panels  /  Right-click to reset  /  Esc to finish",width/2,7,MINT);
+            g.centeredText(font,"Drag panels  /  Right-click to reset  /  Esc to finish",width/2,7,palette.accent);
             PanelPosition q=layout.quests,a=layout.alerts;
-            g.fill(q.x,q.y,q.x+q.w,q.y+q.h-2,layout.back(BG));
-            g.text(font,"Mutation progress",q.x+6,q.y+6,TEXT);
-            g.fill(q.x+6,q.y+22,q.x+q.w-6,q.y+24,RAISED);
-            g.fill(q.x+6,q.y+22,q.x+q.w/2,q.y+24,MINT);
-            g.fill(a.x,a.y,a.x+a.w,a.y+17,layout.back(TEAL));
-            g.text(font,"Market & quest alerts",a.x+6,a.y+4,MINT);
+            g.fill(q.x,q.y,q.x+q.w,q.y+q.h-2,layout.back(palette.bg));
+            g.text(font,"Mutation progress",q.x+6,q.y+6,palette.text);
+            g.fill(q.x+6,q.y+22,q.x+q.w-6,q.y+24,palette.raised);
+            g.fill(q.x+6,q.y+22,q.x+q.w/2,q.y+24,palette.accent);
+            g.fill(a.x,a.y,a.x+a.w,a.y+17,layout.back(palette.selected));
+            g.text(font,"Market & quest alerts",a.x+6,a.y+4,palette.accent);
             layout.card(g,true);
             if(visible(layout.craft))wf.crafting().draw(g,wf,true);
             for(var panel:new PanelPosition[]{q,a,layout.stats,layout.craft})
                 if(visible(panel)&&(panel==held||held==null&&panel.contains(g.mouseX(),g.mouseY())))
-                    g.fill(panel.x,panel.y,panel.x+panel.w,panel.y+2,GOLD);
+                    g.fill(panel.x,panel.y,panel.x+panel.w,panel.y+2,palette.gold);
             int l=left(),r=l+track(),y=height-18,thumb=l+Math.round(track()*layout.opacity/100f);
-            g.fill(l-86,y-10,r+38,y+11,0xf00d1723);
-            g.text(font,"HUD opacity",l-79,y-4,TEXT);
-            g.fill(l,y-2,r,y+2,0xff465c6c);
-            g.fill(l,y-2,thumb,y+2,MINT);
-            g.fill(thumb-2,y-5,thumb+3,y+5,sliding?GOLD:TEXT);
-            g.text(font,layout.opacity+"%",r+8,y-4,MINT);
+            g.fill(l-86,y-10,r+38,y+11,palette.color(0xf00d1723,palette.bg));
+            g.text(font,"HUD opacity",l-79,y-4,palette.text);
+            g.fill(l,y-2,r,y+2,palette.color(0xff465c6c,0x555555));
+            g.fill(l,y-2,thumb,y+2,palette.accent);
+            g.fill(thumb-2,y-5,thumb+3,y+5,sliding?palette.gold:palette.text);
+            g.text(font,layout.opacity+"%",r+8,y-4,palette.accent);
         }
         @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
             if(Math.abs(e.y()-(height-18))<=10&&e.x()>=left()-86&&e.x()<=left()+track()+38){

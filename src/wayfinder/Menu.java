@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import java.util.*;
 import net.minecraft.client.gui.screens.Screen;
@@ -9,8 +10,6 @@ import net.minecraft.network.chat.Component;
 import wayfinder.Atlas.*;
 
 final class Menu extends Screen {
-    static final int BG=0xff0d1723,PANEL=0xff152432,RAISED=0xff213747,OVER=0xff305261,
-        MINT=0xff71f1c5,GOLD=0xffffc57b,TEXT=0xffedfafb,FAINT=0xffa3b9c8,TEAL=0xff16473f;
     static final int[] ORDER={2,7,9,4,5};
     static final String[] GROUPS={"Map","Enchants","Market","Timers","Settings"};
     static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
@@ -42,15 +41,15 @@ final class Menu extends Screen {
             String title=GROUPS[i];
             if(font.width(title)>b-a-6)title=switch(id){case 7->"Gear";case 5->"Setup";default->title;};
             boolean showIcon=b-a>font.width(title)+26;
-            button(g,a,t,b-a-2,19,showIcon?"":title,active?TEAL:PANEL,active?MINT:FAINT,()->{
+            button(g,a,t,b-a-2,19,showIcon?"":title,active?palette.selected:palette.panel,active?palette.accent:palette.muted,()->{
                 if(group()==id)return;
                 tab(id);
             });
             if(showIcon){
                 int l=a+(b-a-font.width(title)-20)/2;
-                item(g,NAV[i],l,t+1);text(g,title,l+20,t+6,active?MINT:TEXT,b-l-22);
+                item(g,NAV[i],l,t+1);text(g,title,l+20,t+6,active?palette.accent:palette.text,b-l-22);
             }
-            if(active)g.fill(a,t+18,b-2,t+19,MINT);
+            if(active)g.fill(a,t+(palette==Theme.CLASSIC?18:17),b-2,t+19,palette.primary);
         }
         if(inMap()){layers(g);return;}
         int n=switch(group()){case 9,7->4;default->0;};
@@ -59,7 +58,7 @@ final class Menu extends Screen {
             int id=switch(group()){case 7->i==3?8:7;default->9;};
             String label=group()==7?PLANNER[i]:MARKETS[i];
             boolean active=id==tab&&(id!=7||section==i)&&(id!=9||marketFilter==i);
-            button(g,l,y+45,r-l-2,15,label,active?RAISED:BG,active?GOLD:FAINT,()->{
+            button(g,l,y+45,r-l-2,15,label,active?palette.raised:palette.bg,active?palette.gold:palette.muted,()->{
                 if(active)return;
                 if(id==9){marketFilter=k;offset=detailPage=0;toolsFilter();}
                 else if(id==7){if(tab!=7)tab(7);section=k;detailPage=0;}
@@ -69,26 +68,26 @@ final class Menu extends Screen {
         if(tab==9){
             var scan=wf.auctions;
             int left=x+5,t=y+63;
-            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:FAINT,scan::toggle);
-            button(g,left+74,t,66,16,scan.action(),PANEL,GOLD,()->{
+            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.muted,scan::toggle);
+            button(g,left+74,t,66,16,scan.action(),palette.panel,palette.gold,()->{
                 if(scan.running||scan.manual)scan.cancel();else scan.start();
             });
             int cap=w>480?98:66;
-            if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?GOLD:TEXT,w-160-cap);
+            if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?palette.gold:palette.text,w-160-cap);
             if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip=scan.hint();
-            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",TEAL,MINT,()->{tab(5);settingsPage=1;});
+            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",palette.selected,palette.accent,()->{tab(5);settingsPage=1;});
         }
     }
     int layer;
     String tip="";
     void eyeIcon(GuiGraphicsExtractor g,int x,int y,boolean show){
-        int c=show?MINT:FAINT;
+        int c=show?palette.accent:palette.muted;
         for(int i=-5;i<=5;i++){
             int h=3-Math.abs(i)*3/5;
             g.fill(x+i,y-h,x+i+1,y-h+1,c);g.fill(x+i,y+h,x+i+1,y+h+1,c);
         }
         if(show)g.fill(x-1,y-1,x+2,y+2,c);
-        else for(int i=-5;i<=5;i++)g.fill(x+i,y+i-1,x+i+1,y+i+1,GOLD);
+        else for(int i=-5;i<=5;i++)g.fill(x+i,y+i-1,x+i+1,y+i+1,palette.gold);
     }
     void layers(GuiGraphicsExtractor g){
         int a=x+5,b=y+45,available=w-10,side=Math.min(146,available/4);
@@ -100,15 +99,15 @@ final class Menu extends Screen {
             String name=MapIndex.names[i];
             if(i==1&&r-l<font.width(name)+6)name="Skulls";
             if(i==1&&r-l>132)name+="   "+wf.skulls.stream().filter(wf::found).count()+"/30";
-            button(g,l,b,r-l-2,15,name,layer==i?TEAL:PANEL,layer==i?MINT:FAINT,()->{
+            button(g,l,b,r-l-2,15,name,layer==i?palette.selected:palette.panel,layer==i?palette.accent:palette.muted,()->{
                 layer=k;cancelPlan();query="";offset=0;selected=null;details=false;chart=null;rebuildWidgets();
             });
         }
-        button(g,right,b,17,15,"",RAISED,TEXT,()->{prefs.toggle("skullsVisible");wf.checkTarget();if(wf.hidden(selected))cancelPlan();});
+        button(g,right,b,17,15,"",palette.raised,palette.text,()->{prefs.toggle("skullsVisible");wf.checkTarget();if(wf.hidden(selected))cancelPlan();});
         eyeIcon(g,right+8,b+7,prefs.on("skullsVisible"));
         if(g.mouseX()>=right&&g.mouseX()<right+17&&g.mouseY()>=b&&g.mouseY()<b+15)tip=prefs.on("skullsVisible")?"Hide all collectible pins":"Show collectible pins";
         String origin=from==null?"Here":Routes.shortName(from);
-        button(g,right+20,b,side,15,"From "+origin+(from!=null?"  x":""),RAISED,GOLD,()->{
+        button(g,right+20,b,side,15,"From "+origin+(from!=null?"  x":""),palette.raised,palette.gold,()->{
             if(from!=null){from=null;if(preview!=null)plan();else fit();}
             else if(Routes.mine(selected))setFrom(selected);
             else {layer=MapIndex.MINES;query="";selected=null;cancelPlan();rebuildWidgets();}
@@ -143,16 +142,16 @@ final class Menu extends Screen {
         buttons.add(h);
         boolean over=h.at(g.mouseX(),g.mouseY());
         if(over)tip=(folded?"Expand ":"Collapse ")+category.title;
-        g.fill(a,b,a+rail,b+row-1,over?OVER:RAISED);
+        g.fill(a,b,a+rail,b+row-1,over?palette.hover:palette.raised);
         int mid=b+row/2;
         for(int i=0;i<4;i++){
             int dy=Math.abs(3-i*2);
-            if(folded)g.fill(a+8+i,mid-3+i,a+9+i,mid+4-i,MINT);
-            else g.fill(a+6+2*i,mid-dy/2,a+8+2*i,mid-dy/2+2,MINT);
+            if(folded)g.fill(a+8+i,mid-3+i,a+9+i,mid+4-i,palette.accent);
+            else g.fill(a+6+2*i,mid-dy/2,a+8+2*i,mid-dy/2+2,palette.accent);
         }
         String n=""+line.count();int r=a+rail-6-font.width(n);
-        text(g,category.title,a+19,mid-4,MINT,r-a-24);
-        text(g,n,r,mid-4,FAINT,rail);
+        text(g,category.title,a+19,mid-4,palette.accent,r-a-24);
+        text(g,n,r,mid-4,palette.muted,rail);
     }
     Place selected;
     Place from;
@@ -244,45 +243,45 @@ final class Menu extends Screen {
         chart.paint(g,wf,selected,list,false,preview);
         int size=wide>=220?49:31;
         int end=r-4;
-        button(g,end-size,t+4,size,15,expanded?"Back":size>34?"Expand":"Full",0xef0b1d29,MINT,this::expand);
+        button(g,end-size,t+4,size,15,expanded?"Back":size>34?"Expand":"Full",palette.color(0xef0b1d29,palette.panel),palette.accent,this::expand);
         end-=size+2;
-        button(g,end-25,t+4,25,15,"Fit",0xe80b1d29,TEXT,this::fit);
+        button(g,end-25,t+4,25,15,"Fit",palette.color(0xe80b1d29,palette.panel),palette.text,this::fit);
         end-=27;
-        button(g,end-39,t+4,39,15,"World",0xe80b1d29,TEXT,this::worldView);
+        button(g,end-39,t+4,39,15,"World",palette.color(0xe80b1d29,palette.panel),palette.text,this::worldView);
         end-=41;
-        button(g,end-31,t+4,31,15,view().tilted()?"2.5D":"Flat",0xe80b1d29,GOLD,()->{prefs.toggle("relief");fit();});
-        if(wide>242&&selected!=null)button(g,r-92,b-20,51,16,"Inspect",0xea0b1d29,GOLD,()->{
+        button(g,end-31,t+4,31,15,view().tilted()?"2.5D":"Flat",palette.color(0xe80b1d29,palette.panel),palette.gold,()->{prefs.toggle("relief");fit();});
+        if(wide>242&&selected!=null)button(g,r-92,b-20,51,16,"Inspect",palette.color(0xea0b1d29,palette.panel),palette.gold,()->{
             targetZoom=0;manualCamera=true;cx=view().u(selected.p());cz=view().v(selected.p());zoom=Math.clamp(Math.min(wide,high)/58.,3.,7.);
         });
-        button(g,r-39,b-20,16,16,"-",0xea0b1d29,TEXT,()->zoom(1/1.5));
-        button(g,r-21,b-20,17,16,"+",0xea0b1d29,MINT,()->zoom(1.5));
+        button(g,r-39,b-20,16,16,"-",palette.color(0xea0b1d29,palette.panel),palette.text,()->zoom(1/1.5));
+        button(g,r-21,b-20,17,16,"+",palette.color(0xea0b1d29,palette.panel),palette.accent,()->zoom(1.5));
         if(high>115&&wide>200){
             String hint=preview==null?"Right-click for route":preview.caption();
             if(wide>410)hint+="   /   "+chart.resolution();
             hint=font.plainSubstrByWidth(hint,wide-117);
             int tw=font.width(hint);
-            g.fill(l+5,b-19,l+tw+17,b-5,0xdb0b1c2b);
-            g.fill(l+5,b-19,l+7,b-5,GOLD);
-            text(g,hint,l+11,b-16,TEXT,tw);
+            g.fill(l+5,b-19,l+tw+17,b-5,palette.color(0xdb0b1c2b,palette.panel));
+            g.fill(l+5,b-19,l+7,b-5,palette.gold);
+            text(g,hint,l+11,b-16,palette.text,tw);
         }
         if(!drag&&chart.inside(g.mouseX(),g.mouseY())&&g.mouseY()>t+24&&g.mouseY()<b-22){
             var hover=chart.hit(g.mouseX(),g.mouseY(),list,wf);
             if(hover!=null&&hover!=selected){
                 String s=font.plainSubstrByWidth(hover.label(),wide-20);
                 int tw=font.width(s),a=Math.clamp(g.mouseX()-tw/2,l+6,r-tw-6),v=g.mouseY()-17;
-                g.fill(a-4,v-3,a+tw+4,v+11,0xfa0b1924);text(g,s,a,v,GOLD,tw);
+                g.fill(a-4,v-3,a+tw+4,v+11,palette.color(0xfa0b1924,palette.panel));text(g,s,a,v,palette.gold,tw);
             }
         }
     }
     void bigMap(GuiGraphicsExtractor g){
-        g.fill(0,0,width,height,BG);
+        g.fill(0,0,width,height,palette.bg);
         map(g,6,6);
         int b=height-23;
-        if(selected==null){text(g,"No matches",12,b,FAINT,width-80);return;}
+        if(selected==null){text(g,"No matches",12,b,palette.muted,width-80);return;}
         int cap=width-126;
-        text(g,selected.label(),12,b-4,TEXT,cap);
-        text(g,selected.p().coords()+(preview!=null?"    /    "+preview.caption():""),12,b+7,MINT,cap);
-        if(!wf.hidden(selected))button(g,width-105,b-3,98,18,"Navigate",MINT,BG,this::beginRoute);
+        text(g,selected.label(),12,b-4,palette.text,cap);
+        text(g,selected.p().coords()+(preview!=null?"    /    "+preview.caption():""),12,b+7,palette.accent,cap);
+        if(!wf.hidden(selected))button(g,width-105,b-3,98,18,"Navigate",palette.primary,palette.onPrimary(),this::beginRoute);
     }
     @Override public void removed(){wf.cancelPreview();super.removed();}
     Menu(Wayfinder wf,int tab){
@@ -318,7 +317,7 @@ final class Menu extends Screen {
         if(inMap()){
             EditBox field=new EditBox(font,x+11,top()+5,rail-(layer==0?32:12),12,Component.literal("Filter locations"));
             field.setBordered(false);field.setHint(Component.literal(rail<155?"Find...":"Mine, block, mob or skull..."));
-            field.setMaxLength(64);field.setTextColor(TEXT);field.setValue(query);
+            field.setMaxLength(64);field.setTextColor(palette.text);field.setValue(query);
             field.setResponder(s->{cancelPlan();query=s;offset=0;selected=null;details=false;filter();});
             addRenderableWidget(field);filter();
             if(layer==1&&query.isBlank()&&preview==null&&mapH()>135)skullView();
@@ -361,7 +360,7 @@ final class Menu extends Screen {
     void button(GuiGraphicsExtractor g,int a,int b,int wide,int high,String title,int bg,int fg,Runnable fn){
         Hit hit=new Hit(a,b,wide,high,fn);buttons.add(hit);
         boolean over=hit.at(g.mouseX(),g.mouseY());
-        g.fill(a,b,a+wide,b+high,over?(bg==MINT?0xffb6ffdc:OVER):bg);
+        g.fill(a,b,a+wide,b+high,over?(bg==palette.primary?palette.primaryHover:palette.hover):bg);
         String s=font.plainSubstrByWidth(title,wide-4);
         g.text(font,s,a+(wide-font.width(s))/2,b+(high-8)/2,fg,false);
     }
@@ -369,12 +368,12 @@ final class Menu extends Screen {
         boolean on=prefs.on(key);
         var hit=new Hit(a,b,width,height,()->{prefs.toggle(key);wf.refresh(System.currentTimeMillis()/1000);if(!prefs.on(key))wf.until=0;});
         buttons.add(hit);
-        g.fill(a,b,a+width,b+height,hit.at(g.mouseX(),g.mouseY())?OVER:PANEL);
+        g.fill(a,b,a+width,b+height,hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.panel);
         int mid=b+height/2;
-        text(g,title,a+6,mid-4,on?TEXT:FAINT,width-36);
-        g.fill(a+width-25,mid-4,a+width-6,mid+4,on?TEAL:RAISED);
+        text(g,title,a+6,mid-4,on?palette.text:palette.muted,width-36);
+        g.fill(a+width-25,mid-4,a+width-6,mid+4,on?palette.color(palette.selected,palette.primary):palette.raised);
         int k=a+width-(on?14:24);
-        g.fill(k,mid-3,k+7,mid+3,on?MINT:FAINT);
+        g.fill(k,mid-3,k+7,mid+3,on?palette.color(palette.accent,palette.text):palette.color(palette.muted,0x969696));
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g){
         buttons.clear();chart=null;tip="";
@@ -385,41 +384,41 @@ final class Menu extends Screen {
         }
         updateZoom();
         if(expanded){bigMap(g);return;}
-        g.fill(0,0,width,height,0x9e030912);
-        g.fill(x-1,y-1,x+w+1,y+h+1,0xff345160);g.fill(x,y,x+w,y+h,BG);
-        g.fill(x,y,x+w,y+1,MINT);
+        g.fill(0,0,width,height,palette.color(0x9e030912,0x000000));
+        g.fill(x-1,y-1,x+w+1,y+h+1,palette.color(0xff345160,0x484848));g.fill(x,y,x+w,y+h,palette.bg);
+        g.fill(x,y,x+w,y+1,palette.primary);
         for(int i=-5;i<=5;i++){
             int r=5-Math.abs(i);
-            g.fill(x+12-r,y+12+i,x+13+r,y+13+i,i<0?MINT:0xff369989);
+            g.fill(x+12-r,y+12+i,x+13+r,y+13+i,i<0?palette.accent:palette.color(0xff369989,palette.primary));
         }
-        g.fill(x+11,y+11,x+14,y+14,BG);
-        text(g,"WAYFINDER",x+23,y+8,TEXT,70);
+        g.fill(x+11,y+11,x+14,y+14,palette.bg);
+        text(g,"WAYFINDER",x+23,y+8,palette.text,70);
         long count=wf.skulls.stream().filter(wf::found).count();
         int center=x+w/2;
         if(inMap()&&layer==1&&wf.queued==null){
-            text(g,count+" / 30 skulls",center-36,y+6,GOLD,80);
-            g.fill(center-36,y+17,center+29,y+19,RAISED);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,GOLD);
+            text(g,count+" / 30 skulls",center-36,y+6,palette.gold,80);
+            g.fill(center-36,y+17,center+29,y+19,palette.raised);g.fill(center-36,y+17,center-36+(int)(65*count/30),y+19,palette.gold);
         }else if(w>390&&wf.queued==null){
             String heading=group()==2?(wf.dest!=null?"To "+Routes.destination(wf.dest):"World atlas"):tab==9?"Auction house":tab==4?"Mine timers":tab==5?"Preferences":tab==8?journal().data.quests.size()+" tracked upgrades":journal().data.loadouts.size()+" / 61 mutation sets read";
-            g.centeredText(font,font.plainSubstrByWidth(heading,w-188),center,y+8,FAINT);
+            g.centeredText(font,font.plainSubstrByWidth(heading,w-188),center,y+8,palette.muted);
         }
-        if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",RAISED,GOLD,()->{wf.launch(wf.queued);onClose();});
-        if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",RAISED,GOLD,wf::stop);
-        button(g,x+w-22,y+4,17,15,"X",PANEL,TEXT,this::onClose);
+        if(wf.queued!=null)button(g,center-42,y+3,84,17,"Skip start",palette.raised,palette.gold,()->{wf.launch(wf.queued);onClose();});
+        if(wf.dest!=null)button(g,x+w-87,y+4,61,15,"Stop route",palette.raised,palette.gold,wf::stop);
+        button(g,x+w-22,y+4,17,15,"X",palette.panel,palette.text,this::onClose);
         navigation(g);
         if(tab>=7)tools(g);else if(tab==4)alerts(g);else if(tab==5)settings(g);else atlas(g);
         super.extractRenderState(g);
         if(!tip.isEmpty()){
             int tw=font.width(tip),tx=Math.clamp(g.mouseX()+6,6,width-tw-6),ty=Math.min(height-16,g.mouseY()+14);
-            g.fill(tx-4,ty-3,tx+tw+4,ty+11,BG);text(g,tip,tx,ty,GOLD,tw);
+            g.fill(tx-4,ty-3,tx+tw+4,ty+11,palette.bg);text(g,tip,tx,ty,palette.gold,tw);
         }
     }
     void atlas(GuiGraphicsExtractor g){
         int a=x+5,b=top();
-        g.fill(a,b,a+rail,b+17,PANEL);g.fill(a,b+16,a+rail,b+17,OVER);
+        g.fill(a,b,a+rail,b+17,palette.panel);g.fill(a,b+16,a+rail,b+17,palette.hover);
         if(sidebar.grouped&&!list.isEmpty()){
             boolean closed=sidebar.folded.containsAll(sidebar.headers.keySet());
-            button(g,a+rail-18,b,18,17,closed?"+":"-",RAISED,MINT,()->{
+            button(g,a+rail-18,b,18,17,closed?"+":"-",palette.raised,palette.accent,()->{
                 sidebar.folded.clear();
                 if(!closed)sidebar.folded.addAll(sidebar.headers.keySet());
                 sidebar.build(list,true);offset=0;
@@ -427,7 +426,7 @@ final class Menu extends Screen {
             if(g.mouseX()>=a+rail-18&&g.mouseX()<a+rail&&g.mouseY()>=b&&g.mouseY()<b+17)tip=closed?"Expand all categories":"Collapse all categories";
         }
         b+=20;Point me=from!=null?from.p():Wayfinder.here(minecraft);
-        if(list.isEmpty())text(g,"No matches",a+5,b+4,FAINT,rail-8);
+        if(list.isEmpty())text(g,"No matches",a+5,b+4,palette.muted,rail-8);
         for(int slot=0;slot<rows;slot++,b+=row){
             var line=sidebar.at(offset,slot,rows);
             if(line==null)break;
@@ -436,8 +435,8 @@ final class Menu extends Screen {
             boolean skull=MapIndex.skull(p),found=wf.found(p),hidden=wf.hidden(p);
             Hit hit=new Hit(a,b,rail,row-1,()->select(p));buttons.add(hit);
             boolean hover=hit.at(g.mouseX(),g.mouseY());
-            g.fill(a,b,a+rail,b+row-1,p==selected?TEAL:hover?OVER:PANEL);
-            if(p==selected)g.fill(a,b,a+2,b+row-1,MINT);
+            g.fill(a,b,a+rail,b+row-1,p==selected?palette.selected:hover?palette.hover:palette.panel);
+            if(p==selected)g.fill(a,b,a+2,b+row-1,palette.accent);
             int l=a+5,r=a+rail-5,mid=b+row/2;
             String label=p.label();
             if(hover)tip=hidden?"Hidden on map":"Right-click to preview route";
@@ -451,9 +450,9 @@ final class Menu extends Screen {
                 });
                 buttons.add(check);buttons.add(eye);
                 int box=a+6;
-                g.fill(box,mid-5,box+10,mid+5,found?MINT:FAINT);g.fill(box+1,mid-4,box+9,mid+4,BG);
+                g.fill(box,mid-5,box+10,mid+5,found?palette.accent:palette.muted);g.fill(box+1,mid-4,box+9,mid+4,palette.bg);
                 if(found)for(int j=0;j<7;j++){
-                    int yy=mid+2-Math.abs(2-j);g.fill(box+2+j,yy-1,box+3+j,yy+1,MINT);
+                    int yy=mid+2-Math.abs(2-j);g.fill(box+2+j,yy-1,box+3+j,yy+1,palette.accent);
                 }
                 eyeIcon(g,a+rail-10,mid,!hidden);
                 if(check.at(g.mouseX(),g.mouseY()))tip=found?"Mark uncollected":"Mark collected";
@@ -467,16 +466,16 @@ final class Menu extends Screen {
                 }
             }
             String dist=Math.round(me.dist(p.p()))+"m";
-            int tw=font.width(dist);text(g,label,l,b+4,hidden?FAINT:TEXT,r-l-tw-4);
-            text(g,dist,r-tw,b+4,p==selected?MINT:FAINT,tw);
-            if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,FAINT,r-l);
+            int tw=font.width(dist);text(g,label,l,b+4,hidden?palette.muted:palette.text,r-l-tw-4);
+            text(g,dist,r-tw,b+4,p==selected?palette.accent:palette.muted,tw);
+            if(row>=25)text(g,skull?(found?"Collected":"Fossil Dragon"):Routes.mob(p)?p.type()+"  /  "+p.role():!p.blocks().isEmpty()?p.blocks().getFirst():p.type()+"  "+p.role(),l,b+15,palette.muted,r-l);
         }
         int page=bottom-16;
-        button(g,a,page,19,16,"<",RAISED,TEXT,()->scroll(-Math.max(1,rows-(sidebar.grouped?1:0))));
-        button(g,a+rail-19,page,19,16,">",RAISED,TEXT,()->scroll(Math.max(1,rows-(sidebar.grouped?1:0))));
-        if(Routes.mine(selected))button(g,a+21,page,rail-42,16,"Set origin",PANEL,MINT,()->setFrom(selected));
-        else if(layer==1)button(g,a+21,page,rail-42,16,"Nearest",PANEL,GOLD,()->{wf.nearest();onClose();});
-        else g.centeredText(font,list.isEmpty()?"0":sidebar.grouped?list.size()+" results":(offset+1)+" / "+list.size(),a+rail/2,page+4,FAINT);
+        button(g,a,page,19,16,"<",palette.raised,palette.text,()->scroll(-Math.max(1,rows-(sidebar.grouped?1:0))));
+        button(g,a+rail-19,page,19,16,">",palette.raised,palette.text,()->scroll(Math.max(1,rows-(sidebar.grouped?1:0))));
+        if(Routes.mine(selected))button(g,a+21,page,rail-42,16,"Set origin",palette.panel,palette.accent,()->setFrom(selected));
+        else if(layer==1)button(g,a+21,page,rail-42,16,"Nearest",palette.panel,palette.gold,()->{wf.nearest();onClose();});
+        else g.centeredText(font,list.isEmpty()?"0":sidebar.grouped?list.size()+" results":(offset+1)+" / "+list.size(),a+rail/2,page+4,palette.muted);
         int l=x+rail+10,wide=mapW();
         if(details&&Routes.mine(selected))blocks(g,l,wide);else map(g,l,top());
         if(selected==null)return;
@@ -485,22 +484,22 @@ final class Menu extends Screen {
         if(MapIndex.skull(p))coords=(int)Math.floor(p.p().x())+"  "+(int)p.p().y()+"  "+(int)Math.floor(p.p().z());
         int tw=font.width(coords);
         int labelPad=wide>245&&wf.art.mob(g,p,l+2,bottom-39,14)?19:1;
-        text(g,MapIndex.skull(p)?"Skull "+p.name():p.label(),l+labelPad,bottom-39,TEXT,wide-tw-8-labelPad);
-        text(g,coords,l+wide-tw-1,bottom-39,MINT,tw);
+        text(g,MapIndex.skull(p)?"Skull "+p.name():p.label(),l+labelPad,bottom-39,palette.text,wide-tw-8-labelPad);
+        text(g,coords,l+wide-tw-1,bottom-39,palette.accent,tw);
         String sub=MapIndex.skull(p)?"Wardenfall  /  Fossil Dragon    •    More collectibles coming soon":
             p.blocks().isEmpty()?p.type()+"  "+p.role():String.join(", ",p.blocks());
-        text(g,preview==null?sub:preview.caption()+"   /   From "+Routes.shortName(from),l+labelPad,bottom-29,preview==null?FAINT:preview.rough()?0xffeeb2ff:MINT,wide-labelPad-1);
+        text(g,preview==null?sub:preview.caption()+"   /   From "+Routes.shortName(from),l+labelPad,bottom-29,preview==null?palette.muted:preview.rough()?palette.color(0xffeeb2ff,0xff98d4):palette.accent,wide-labelPad-1);
         int t=bottom-17;
         // Keep one navigation action. The checklist and eye already live in the sidebar.
         int aux=preview!=null||Routes.mine(p)?Math.min(90,wide/3):0;
-        if(preview!=null)button(g,l,t,aux-2,17,"Clear",PANEL,FAINT,()->{cancelPlan();fit();});
-        else if(Routes.mine(p))button(g,l,t,aux-2,17,details?"Map":"Blocks",TEAL,MINT,()->{details=!details;blockPage=0;fit();});
+        if(preview!=null)button(g,l,t,aux-2,17,"Clear",palette.panel,palette.muted,()->{cancelPlan();fit();});
+        else if(Routes.mine(p))button(g,l,t,aux-2,17,details?"Map":"Blocks",palette.selected,palette.accent,()->{details=!details;blockPage=0;fit();});
         if(wf.hidden(p)){
-            button(g,l,t,wide,17,"Show pin",TEAL,MINT,()->{
+            button(g,l,t,wide,17,"Show pin",palette.selected,palette.accent,()->{
                 if(!prefs.on("skullsVisible"))prefs.set("skullsVisible",true);
                 if(wf.hidden(p))wf.eye(p);
             });
-        }else button(g,l+aux,t,wide-aux,17,"Navigate",MINT,BG,this::beginRoute);
+        }else button(g,l+aux,t,wide-aux,17,"Navigate",palette.primary,palette.onPrimary(),this::beginRoute);
     }
     void alerts(GuiGraphicsExtractor g){
         int a=x+5,half=(w-12)/2,r=Math.min(34,(bottom-body-16)/7);
@@ -511,23 +510,23 @@ final class Menu extends Screen {
             if(b+r>bottom-11)break;
             var reading=prefs.reading(m,System.currentTimeMillis()/1000);
             if(sync){
-                g.fill(a,b,a+half,b+r-1,PANEL);
-                text(g,m.name(),a+5,b+(r-9)/2,prefs.custom(m)?MINT:TEXT,half-9);
-                button(g,a+half+1,b,half-55,r-1,"Opened now",TEAL,MINT,()->{
+                g.fill(a,b,a+half,b+r-1,palette.panel);
+                text(g,m.name(),a+5,b+(r-9)/2,prefs.custom(m)?palette.accent:palette.text,half-9);
+                button(g,a+half+1,b,half-55,r-1,"Opened now",palette.selected,palette.accent,()->{
                     long now=System.currentTimeMillis()/1000;prefs.align(m,now);wf.refresh(now);wf.until=0;
                 });
-                button(g,a+half*2-52,b,54,r-1,"Reset",RAISED,prefs.custom(m)?GOLD:FAINT,()->{
+                button(g,a+half*2-52,b,54,r-1,"Reset",palette.raised,prefs.custom(m)?palette.gold:palette.muted,()->{
                     prefs.restore(m);wf.refresh(System.currentTimeMillis()/1000);wf.until=0;
                 });
                 b+=r;continue;
             }
             switcher(g,a,b,w-10,r-1,m.name(),m.key());
-            text(g,reading.text(),a+half,b+(r-9)/2,reading.open()?MINT:GOLD,half-82);
-            button(g,x+w-87,b+1,49,r-3,"Go",TEAL,MINT,()->{wf.command("mine",m.name());onClose();});
+            text(g,reading.text(),a+half,b+(r-9)/2,reading.open()?palette.accent:palette.gold,half-82);
+            button(g,x+w-87,b+1,49,r-3,"Go",palette.selected,palette.accent,()->{wf.command("mine",m.name());onClose();});
             b+=r;
         }
-        text(g,sync?"Mint = adjusted   /   Reset to wiki":"Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
-        button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
+        text(g,sync?(palette==Theme.CLASSIC?"Mint":"Lavender")+" = adjusted   /   Reset to wiki":"Estimates   /   Open counts down to close",a+2,bottom-10,palette.muted,w-78);
+        button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",palette.selected,palette.accent,()->sync=!sync);
     }
     int auctionRow(){return Math.min(35,(bottom-body-15)/9);}
     void saveProfit(String input){
@@ -542,14 +541,14 @@ final class Menu extends Screen {
     void auctionSettings(GuiGraphicsExtractor g,int a,int half,int r){
         Auctions scan=wf.auctions;
         int t=body+r,right=a+half+2;
-        button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?TEAL:RAISED,scan.enabled()?MINT:TEXT,scan::toggle);
+        button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.text,scan::toggle);
         boolean busy=scan.running||scan.manual;
-        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all in background",TEAL,MINT,()->{
+        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":"Scan all in background",palette.selected,palette.accent,()->{
             if(busy)scan.cancel();else scan.start();
         });
         t+=r;
-        button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",RAISED,TEXT,scan::changeMode);
-        button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",RAISED,TEXT,scan::cycleInterval);
+        button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",palette.raised,palette.text,scan::changeMode);
+        button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",palette.raised,palette.text,scan::cycleInterval);
         t+=r;
         switcher(g,a,t,half,r-2,"Scan progress & summary","ahSummary");
         switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
@@ -557,44 +556,44 @@ final class Menu extends Screen {
         int margin=journal().vendorMargin;
         int btn=Math.min(39,half/7);
         int mid=half-4*btn;
-        button(g,a,t,btn-1,r-2,"-5",RAISED,FAINT,()->setMargin(margin-5));
-        button(g,a+btn,t,btn-1,r-2,"-1",RAISED,TEXT,()->setMargin(margin-1));
-        button(g,a+2*btn,t,mid-1,r-2,(mid>=117?"Min profit margin  ":"Margin  ")+margin+"%",TEAL,MINT,()->setMargin(0));
-        button(g,a+half-2*btn,t,btn-1,r-2,"+1",RAISED,TEXT,()->setMargin(margin+1));
-        button(g,a+half-btn,t,btn,r-2,"+5",RAISED,FAINT,()->setMargin(margin+5));
-        g.fill(right,t,right+half,t+r-2,PANEL);
+        button(g,a,t,btn-1,r-2,"-5",palette.raised,palette.muted,()->setMargin(margin-5));
+        button(g,a+btn,t,btn-1,r-2,"-1",palette.raised,palette.text,()->setMargin(margin-1));
+        button(g,a+2*btn,t,mid-1,r-2,(mid>=117?"Min profit margin  ":"Margin  ")+margin+"%",palette.selected,palette.accent,()->setMargin(0));
+        button(g,a+half-2*btn,t,btn-1,r-2,"+1",palette.raised,palette.text,()->setMargin(margin+1));
+        button(g,a+half-btn,t,btn,r-2,"+5",palette.raised,palette.muted,()->setMargin(margin+5));
+        g.fill(right,t,right+half,t+r-2,palette.panel);
         long profit=journal().vendorProfit;
         long payout=Math.max(1000,profit*2);
         long cap=Resale.maxAsk(payout,margin,profit);
         String example=half>250?"Vendor pays "+Book.fmt(payout)+"   /   Max ask  "+Book.fmt(cap):Book.fmt(payout)+"  /  Max "+Book.fmt(cap);
-        text(g,example,right+6,t+(r-10)/2,GOLD,half-12);
+        text(g,example,right+6,t+(r-10)/2,palette.gold,half-12);
         if(g.mouseY()>=t&&g.mouseY()<t+r-2&&g.mouseX()>=a&&g.mouseX()<right+half)
             g.setTooltipForNextFrame(Component.literal("Gross profit as % of vendor payout. Applies to alerts and Below vendor. Click the percentage to reset."),g.mouseX(),g.mouseY());
         t+=r;
-        g.fill(a,t,a+half,t+r-2,PANEL);
+        g.fill(a,t,a+half,t+r-2,palette.panel);
         String label=(half>=210?"Min profit per listing   ":"Min profit  ")+Book.fmt(profit)+" gems";
-        text(g,invalidProfit?"Enter up to 12 whole digits":label,a+6,t+(r-10)/2,invalidProfit?GOLD:TEXT,half-12);
-        g.fill(right,t,right+half-80,t+r-2,RAISED);
-        button(g,right+half-78,t,40,r-2,"Set",MINT,BG,()->saveProfit(profitBox.getValue()));
-        button(g,right+half-36,t,36,r-2,"Off",PANEL,GOLD,()->saveProfit("0"));
+        text(g,invalidProfit?"Enter up to 12 whole digits":label,a+6,t+(r-10)/2,invalidProfit?palette.gold:palette.text,half-12);
+        g.fill(right,t,right+half-80,t+r-2,palette.raised);
+        button(g,right+half-78,t,40,r-2,"Set",palette.primary,palette.onPrimary(),()->saveProfit(profitBox.getValue()));
+        button(g,right+half-36,t,36,r-2,"Off",palette.panel,palette.gold,()->saveProfit("0"));
         if(g.mouseX()>=a&&g.mouseX()<a+half&&g.mouseY()>=t&&g.mouseY()<t+r-2)
             g.setTooltipForNextFrame(Component.literal("Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit."),g.mouseX(),g.mouseY());
         t+=r;
-        g.fill(a,t,a+w-10,t+2*r-2,PANEL);
-        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?GOLD:MINT,w-24);
+        g.fill(a,t,a+w-10,t+2*r-2,palette.panel);
+        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?palette.gold:palette.accent,w-24);
         String last=scan.finished==0?"No completed scan this session":"Last scan "+Journal.age(scan.finished);
         String info=scan.pass.page+" / "+scan.pass.total+" pages   •   "+scan.pass.summary()+"   •   "+last;
-        text(g,info,a+6,t+r+(r-8)/2,TEXT,w-24);
+        text(g,info,a+6,t+r+(r-8)/2,palette.text,w-24);
         t+=2*r;
-        if(scan.refresh())button(g,a,t,half,r-2,"Market",TEAL,MINT,()->tab(9));
-        else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",RAISED,TEXT,scan::cycleDelay);
-        button(g,right,t,half,r-2,"Reset timing",RAISED,TEXT,()->{
+        if(scan.refresh())button(g,a,t,half,r-2,"Market",palette.selected,palette.accent,()->tab(9));
+        else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",palette.raised,palette.text,scan::cycleDelay);
+        button(g,right,t,half,r-2,"Reset timing",palette.raised,palette.text,()->{
             prefs.set("ahPageDelay",1);prefs.set("ahInterval",1);scan.timingChanged();
             if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
         });
         t+=r;
-        text(g,scan.hint(),a+4,t+3,GOLD,w-18);
-        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,FAINT,w-18);
+        text(g,scan.hint(),a+4,t+3,palette.gold,w-18);
+        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,palette.muted,w-18);
     }
     void setMargin(int percent){
         journal().vendorMargin=Math.clamp(percent,0,99);
@@ -603,50 +602,50 @@ final class Menu extends Screen {
     void codexSettings(GuiGraphicsExtractor g,int a,int half,int y0){
         int step=Math.min(35,(bottom-y0-13)/8);
         boolean enabled=Codex.enabled(prefs);
-        button(g,a,y0,half,step-2,"Codex   "+(enabled?"ON":"OFF"),enabled?TEAL:RAISED,enabled?MINT:GOLD,
+        button(g,a,y0,half,step-2,"Codex   "+(enabled?"ON":"OFF"),enabled?palette.selected:palette.raised,enabled?palette.accent:palette.gold,
             ()->prefs.toggle(Codex.ENABLED));
         int right=a+half+2;
         int columns=prefs.num("codexColumns",CodexView.AUTO,CodexView.MAX_COLUMNS);
         int auto=(CodexView.inventoryDock(width,height,false,CodexView.AUTO).width()-10)/CodexView.PITCH;
         int count=columns==CodexView.AUTO?auto:columns;
-        button(g,right,y0,19,step-2,"–",RAISED,TEXT,()->prefs.set("codexColumns",Math.max(CodexView.MIN_COLUMNS,count-1)));
-        button(g,right+21,y0,half-42,step-2,columns==CodexView.AUTO?"Width   Auto":count+" cols   /   Auto",PANEL,MINT,()->prefs.set("codexColumns",CodexView.AUTO));
-        button(g,right+half-19,y0,19,step-2,"+",RAISED,TEXT,()->prefs.set("codexColumns",Math.min(CodexView.MAX_COLUMNS,count+1)));
+        button(g,right,y0,19,step-2,"–",palette.raised,palette.text,()->prefs.set("codexColumns",Math.max(CodexView.MIN_COLUMNS,count-1)));
+        button(g,right+21,y0,half-42,step-2,columns==CodexView.AUTO?"Width   Auto":count+" cols   /   Auto",palette.panel,palette.accent,()->prefs.set("codexColumns",CodexView.AUTO));
+        button(g,right+half-19,y0,19,step-2,"+",palette.raised,palette.text,()->prefs.set("codexColumns",Math.min(CodexView.MAX_COLUMNS,count+1)));
         for(int col=0;col<2;col++){
             int x0=a+col*(half+2);
-            text(g,col==0?"Display":"Controls",x0+5,y0+step+(step-8)/2,GOLD,half-10);
+            text(g,col==0?"Display":"Controls",x0+5,y0+step+(step-8)/2,palette.gold,half-10);
             for(int i=0;i<Codex.Option.PER_GROUP;i++){
                 var opt=Codex.Option.ALL[col*Codex.Option.PER_GROUP+i];
                 int y1=y0+(i+2)*step;
-                button(g,x0,y1,half,step-2,"",PANEL,TEXT,()->opt.next(prefs));
+                button(g,x0,y1,half,step-2,"",palette.panel,palette.text,()->opt.next(prefs));
                 String value=opt.value(prefs);
                 int len=font.width(value);
-                text(g,opt.label,x0+5,y1+(step-10)/2,TEXT,half-len-14);
-                text(g,value,x0+half-len-6,y1+(step-10)/2,MINT,len);
+                text(g,opt.label,x0+5,y1+(step-10)/2,palette.text,half-len-14);
+                text(g,value,x0+half-len-6,y1+(step-10)/2,palette.accent,len);
             }
         }
-        text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,FAINT,w-19);
+        text(g,enabled?"E opens the inventory. Use the gear for a live preview.":"Codex is off. Bookmarks and settings are saved.",a+4,y0+8*step+3,palette.muted,w-19);
     }
     void statsSettings(GuiGraphicsExtractor g,int a,int half,int r){
         var s=wf.stats;
         long t=MiningStats.now();
         int y0=body+r,span=half*2+2,bh=Math.min(24,r)-2;
         if(!prefs.on("statsEnabled")){
-            g.fill(a,y0,a+span,y0+bh,PANEL);
-            text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,FAINT,span-12);
-            button(g,a,y0+bh+2,span,bh,"Enable stats",TEAL,MINT,()->prefs.set("statsEnabled",true));
+            g.fill(a,y0,a+span,y0+bh,palette.panel);
+            text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,palette.muted,span-12);
+            button(g,a,y0+bh+2,span,bh,"Enable stats",palette.selected,palette.accent,()->prefs.set("statsEnabled",true));
             g.enableScissor(a,y0+2*bh+4,a+span,bottom);
-            int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,TEXT);
-            line=wrapped(g,"Manual mode uses two /xpinfo readings at least 15 seconds apart. Use Read XP before and after mining.",a+5,line+6,span-10,FAINT);
-            wrapped(g,"Auto is optional. It takes a starting reading, then checks after mining at most once a minute.",a+5,line+6,span-10,FAINT);
+            int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,palette.text);
+            line=wrapped(g,"Manual mode uses two /xpinfo readings at least 15 seconds apart. Use Read XP before and after mining.",a+5,line+6,span-10,palette.muted);
+            wrapped(g,"Auto is optional. It takes a starting reading, then checks after mining at most once a minute.",a+5,line+6,span-10,palette.muted);
             g.disableScissor();
             return;
         }
         String p=s.prestige<0?"Waiting for Exiles":"P"+s.prestige+"  /  Rank "+s.rank;
         String badge=s.prestige==40?"Max prestige":s.prestige<0?"":"P"+(s.prestige+1)+" XP ETA   "+s.eta();
-        g.fill(a,y0,a+span,y0+bh,PANEL);
-        text(g,p,a+6,y0+(bh-8)/2,MINT,half-8);
-        text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,GOLD,half-6);
+        g.fill(a,y0,a+span,y0+bh,palette.panel);
+        text(g,p,a+6,y0+(bh-8)/2,palette.accent,half-8);
+        text(g,badge,a+span-font.width(badge)-6,y0+(bh-8)/2,palette.gold,half-6);
         int rowHeight=Math.min(29,(bottom-y0-4*(bh+2)-16)/5);
         int goal=MiningStats.goal(s.prestige);
         String[] labels={"Total XP","Rank XP left","XP gained","Shards gained","Gems gained"};
@@ -661,103 +660,123 @@ final class Menu extends Screen {
                 int l=a+j*(half+2);
                 String value=j==0?values[i]:nums[i];
                 int tx=l+half-6-font.width(value);
-                g.fill(l,b,l+half,b+rowHeight-1,i%2==0?PANEL:BG);
-                text(g,j==0?labels[i]:right[i],l+5,b+(rowHeight-8)/2,FAINT,tx-l-7);
-                text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:TEXT,half-4);
+                g.fill(l,b,l+half,b+rowHeight-1,i%2==0?palette.panel:palette.bg);
+                text(g,j==0?labels[i]:right[i],l+5,b+(rowHeight-8)/2,palette.muted,tx-l-7);
+                text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:palette.text,half-4);
             }
             b+=rowHeight;
         }
         double pct=s.xp>=0&&goal>0?Math.min(1,s.xp/goal):0;
-        g.fill(a,b,a+span,b+2,RAISED);g.fill(a,b,a+(int)(span*pct),b+2,MINT);
+        g.fill(a,b,a+span,b+2,palette.raised);g.fill(a,b,a+(int)(span*pct),b+2,palette.accent);
         b+=4;
         String note=!s.status.isEmpty()?s.status:s.prestige<0?"Waiting for the Exiles rank HUD":
             s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
-        text(g,note,a+3,b,FAINT,span-6);b+=11;
+        text(g,note,a+3,b,palette.muted,span-6);b+=11;
         int third=span/3;
-        button(g,a,b,third-2,bh,"Read XP",TEAL,MINT,()->s.request(wf,MiningStats.now()));
-        button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?TEAL:RAISED,TEXT,()->s.automatic=!s.automatic);
-        button(g,a+2*third,b,span-2*third,bh,"Reset session",RAISED,TEXT,()->s.reset());
+        button(g,a,b,third-2,bh,"Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
+        button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?palette.selected:palette.raised,palette.text,()->s.automatic=!s.automatic);
+        button(g,a+2*third,b,span-2*third,bh,"Reset session",palette.raised,palette.text,()->s.reset());
         b+=bh+2;
-        button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),RAISED,MINT,()->prefs.toggle("statsHud"));
-        button(g,a+third,b,third-2,bh,"Arrange HUD",RAISED,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
-        button(g,a+2*third,b,span-2*third,bh,"Disable stats",RAISED,FAINT,()->{prefs.set("statsEnabled",false);s.clear();});
+        button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),palette.raised,palette.accent,()->prefs.toggle("statsHud"));
+        button(g,a+third,b,third-2,bh,"Arrange HUD",palette.raised,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        button(g,a+2*third,b,span-2*third,bh,"Disable stats",palette.raised,palette.muted,()->{prefs.set("statsEnabled",false);s.clear();});
         b+=bh+2;
-        button(g,a,b,span,bh,"Prediction window   /   "+s.windowLabel()+"   >",RAISED,MINT,()->s.cycleWindow(prefs));
+        button(g,a,b,span,bh,"Prediction window   /   "+s.windowLabel()+"   >",palette.raised,palette.accent,()->s.cycleWindow(prefs));
         b+=bh+7;
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
             String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
-            int n=wrapped(g,cost+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,TEXT);
-            n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,FAINT);
-            wrapped(g,"Estimates count increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
+            int n=wrapped(g,cost+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,palette.text);
+            n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,palette.muted);
+            wrapped(g,"Estimates count increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,palette.muted);
             g.disableScissor();
         }
     }
+    private void themeChoice(GuiGraphicsExtractor g,int x,int y,int width,int height,Theme choice){
+        boolean chosen=palette==choice;
+        Hit hit=new Hit(x,y,width,height,()->choice.select(prefs));
+        buttons.add(hit);
+        boolean over=hit.at(g.mouseX(),g.mouseY());
+        int mid=y+height/2;
+        g.fill(x,y,x+width,y+height,chosen?choice.selected:over?choice.hover:choice.panel);
+        if(chosen||over)g.fill(x,y,x+3,y+height,choice.primary);
+        String title=width>=145?"Style   "+choice.label:choice.label;
+        int swatches=width>=124?38:0;
+        text(g,title,x+8,mid-4,chosen?choice.accent:choice.text,width-15-swatches);
+        if(swatches>0){
+            int d=Math.min(9,height-4),l=x+width-37;
+            g.fill(l,mid-d/2,l+d,mid-d/2+d,choice.primary);
+            g.fill(l+11,mid-d/2,l+11+d,mid-d/2+d,choice.text);
+            g.fill(l+22,mid-d/2,l+22+d,mid-d/2+d,choice.gold);
+        }
+    }
     void settings(GuiGraphicsExtractor g){
-        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/7);
+        int a=x+5,half=(w-12)/2,r=settingsPage==1?auctionRow():Math.min(35,(bottom-body-15)/(settingsPage==0?9:7));
         profitBox.setVisible(settingsPage==1);
         String[] pages={"Map & HUD","AH scan","Mutations","Fun","Dev","Echo","Codex","Stats"};
         for(int i=0;i<pages.length;i++){
             int k=i,left=a+i*(w-8)/pages.length,end=a+(i+1)*(w-8)/pages.length;
             String name=font.width(pages[i])<=end-left-6?pages[i]:switch(i){case 0->"HUD";case 1->"AH";case 2->"Quests";default->pages[i];};
-            button(g,left,body,end-left-2,r-2,name,settingsPage==i?TEAL:PANEL,settingsPage==i?MINT:FAINT,()->settingsPage=k);
+            button(g,left,body,end-left-2,r-2,name,settingsPage==i?palette.selected:palette.panel,settingsPage==i?palette.accent:palette.muted,()->settingsPage=k);
         }
         if(settingsPage==7){statsSettings(g,a,half,r);return;}
         if(settingsPage==6){codexSettings(g,a,half,body+r);return;}
         if(settingsPage==1){auctionSettings(g,a,half,r);return;}
         if(settingsPage==5){
             int t=body+r,mode=prefs.num("echoMode",1,3),height=EchoMine.position(prefs);
-            button(g,a,t,half,r-2,"Echo Mine   "+EchoMine.MODES[mode-1],mode==3?RAISED:TEAL,MINT,()->prefs.set("echoMode",mode%3+1));
-            button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],RAISED,TEXT,()->prefs.set("echoHeight",height%EchoMine.HEIGHTS.length+1));
+            button(g,a,t,half,r-2,"Echo Mine   "+EchoMine.MODES[mode-1],mode==3?palette.raised:palette.selected,palette.accent,()->prefs.set("echoMode",mode%3+1));
+            button(g,a+half+2,t,half,r-2,"Position   "+EchoMine.HEIGHTS[height-1],palette.raised,palette.text,()->prefs.set("echoHeight",height%EchoMine.HEIGHTS.length+1));
             long now=EchoMine.now();
             int id=wf.echo.target(now),seconds=wf.echo.remaining(now);
             String state=id==0?"Waiting for Echo Shifted":"Echo "+id+(seconds>0?"   /   "+EchoMine.clock(seconds)+" max":"   /   Loaded blocks only");
-            text(g,state,a+6,t+r+(r-8)/2,MINT,w-24);
+            text(g,state,a+6,t+r+(r-8)/2,palette.accent,w-24);
             g.enableScissor(a,t+2*r,a+w-10,bottom-r);
-            int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,w-24,TEXT);
-            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. Est. marks an unconfirmed island until the next shift.",a+6,next+5,w-24,FAINT);
+            int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,w-24,palette.text);
+            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. Est. marks an unconfirmed island until the next shift.",a+6,next+5,w-24,palette.muted);
             g.disableScissor();
-            button(g,a,bottom-r,w-10,r-2,"Preview Echo HUD   /   12s",TEAL,MINT,()->{wf.echo.preview();onClose();});
+            button(g,a,bottom-r,w-10,r-2,"Preview Echo HUD   /   12s",palette.selected,palette.accent,()->{wf.echo.preview();onClose();});
             return;
         }
         if(settingsPage==2){
             int t=body+r,W=w-10;
             switcher(g,a,t,half,r-2,"Upgrade HUD","mutationHud");
             int pos=prefs.num("questOffset",3,4);
-            button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
+            button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],palette.raised,palette.accent,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
             t+=r;
-            button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?TEAL:RAISED,MINT,wf.sync::toggle);
+            button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?palette.selected:palette.raised,palette.accent,wf.sync::toggle);
             t+=r;
             g.enableScissor(a,t,a+W,bottom-r);
-            int next=wrapped(g,"Each break adds one to the estimate. Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,TEXT);
-            wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,FAINT);
+            int next=wrapped(g,"Each break adds one to the estimate. Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,palette.text);
+            wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,palette.muted);
             g.disableScissor();
-            button(g,a+half+2,bottom-r,half,r-2,"View progress",TEAL,MINT,()->tab(8));
+            button(g,a+half+2,bottom-r,half,r-2,"View progress",palette.selected,palette.accent,()->tab(8));
             return;
         }
         if(settingsPage==3){
             switcher(g,a,body+r,w-10,r-2,"ranka only mode","rankaOnly");
-            wrapped(g,"Hide new MEMBER chat messages on this client. Other ranks and server notifications stay visible.",a+6,body+2*r+6,w-25,FAINT);
+            wrapped(g,"Hide new MEMBER chat messages on this client. Other ranks and server notifications stay visible.",a+6,body+2*r+6,w-25,palette.muted);
             return;
         }
         if(settingsPage==4){
-            text(g,"Preview market alerts",a+6,body+r+(r-8)/2,MINT,w-18);
-            button(g,a,body+2*r,half,r-2,"Watchlist alert",RAISED,TEXT,()->{journal().simulate(false);onClose();});
-            button(g,a+half+2,body+2*r,half,r-2,"Below vendor alert",TEAL,MINT,()->{journal().simulate(true);onClose();});
-            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,body+3*r+6,w-25,FAINT);
+            text(g,"Preview market alerts",a+6,body+r+(r-8)/2,palette.accent,w-18);
+            button(g,a,body+2*r,half,r-2,"Watchlist alert",palette.raised,palette.text,()->{journal().simulate(false);onClose();});
+            button(g,a+half+2,body+2*r,half,r-2,"Below vendor alert",palette.selected,palette.accent,()->{journal().simulate(true);onClose();});
+            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,body+3*r+6,w-25,palette.muted);
             return;
         }
-        r=Math.min(35,(bottom-body-15)/8);
+        // The home page uses the same row pitch for its tabs and style choices.
         String[] names={"3D markers","Minimap","Learn terrain","Map coverage","Map motion","Nearby skulls","Top timers","Hide on use","Mutation overlay","Auto next skull"};
         String[] keys={"markers","mini","learn","coverage","motion","nearby","timers","click","mutationHud","advance"};
         for(int i=0;i<10;i++)switcher(g,a+i%2*(half+2),body+r*(i/2+1),half,r-2,names[i],keys[i]);
         int lead=prefs.num("minutes",5,30),cap=prefs.num("rows",2,6);
-        button(g,a,body+r*6,half,r-2,"Warn "+lead+" min early",TEAL,MINT,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
-        button(g,a+half+2,body+r*6,half,r-2,"Timer rows  "+cap,TEAL,MINT,()->prefs.set("rows",cap%6+1));
-        button(g,a,body+r*7,half,r-2,"Stats",RAISED,MINT,()->settingsPage=7);
-        button(g,a+half+2,body+r*7,half,r-2,"Arrange HUD",TEAL,MINT,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        button(g,a,body+r*6,half,r-2,"Warn "+lead+" min early",palette.selected,palette.accent,()->prefs.set("minutes",switch(lead){case 1->5;case 5->10;case 10->15;case 15->30;default->1;}));
+        button(g,a+half+2,body+r*6,half,r-2,"Timer rows  "+cap,palette.selected,palette.accent,()->prefs.set("rows",cap%6+1));
+        button(g,a,body+r*7,half,r-2,"Stats",palette.raised,palette.accent,()->settingsPage=7);
+        button(g,a+half+2,body+r*7,half,r-2,"Arrange HUD",palette.selected,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
+        themeChoice(g,a,body+8*r,half,r-2,Theme.CLASSIC);
+        themeChoice(g,a+half+2,body+8*r,half,r-2,Theme.AMETHYST);
         String note=prefs.issue+wf.survey.error+journal().issue;
-        text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?FAINT:GOLD,w-14);
+        text(g,note.isEmpty()?wf.survey.tiles.size()+" local chunks  •  Marks stay on this device":note,a+2,bottom-10,note.isEmpty()?palette.muted:palette.gold,w-14);
     }
     void zoom(double z){zoom(z,0,0);}
     void zoom(double factor,double a,double b){
@@ -889,20 +908,20 @@ final class Menu extends Screen {
     void tools(GuiGraphicsExtractor g){
         if(tab==8){tracker(g);return;}
         int a=x+5,l=x+rail+10,W=mapW();
-        g.fill(a,body,a+rail,body+17,PANEL);g.fill(a,body+16,a+rail,body+17,OVER);
+        g.fill(a,body,a+rail,body+17,palette.panel);g.fill(a,body+16,a+rail,body+17,palette.hover);
         for(int i=offset;i<Math.min(options.size(),offset+rows);i++){
             String name=options.get(i);int t=body+20+(i-offset)*row;
             boolean selected=name.equals(choice),marked=tab==7?inBuild(name):journal().data.limits.containsKey(name);
             Hit hit=new Hit(a,t,rail,row-1,()->choose(name));buttons.add(hit);
-            g.fill(a,t,a+rail,t+row-1,selected?TEAL:hit.at(g.mouseX(),g.mouseY())?OVER:PANEL);
-            if(selected)g.fill(a,t,a+2,t+row-1,MINT);
+            g.fill(a,t,a+rail,t+row-1,selected?palette.selected:hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.panel);
+            if(selected)g.fill(a,t,a+2,t+row-1,palette.accent);
             int pad=6;
             if(tab==7){
                 int side=row>=25?20:14;
                 sprite(g,book(name),a+5,t+(row-side)/2,side);pad=side+11;
             }
             if(tab==9&&wf.art.item(g,name,a+4,t+(row-16)/2,16))pad=24;
-            text(g,(marked?"* ":"")+name,a+pad,t+4,marked?GOLD:TEXT,rail-pad-4);
+            text(g,(marked?"* ":"")+name,a+pad,t+4,marked?palette.gold:palette.text,rail-pad-4);
             if(row>=25){
                 String sub;
                 if(tab==7){var e=book(name);sub="Tier "+e.tier()+"   /   "+e.weight()+" weight";}
@@ -911,12 +930,12 @@ final class Menu extends Screen {
                     sub=q==null?groups.get(name).size()+" sightings"+(marked?"   /   Watching":""):q.vendor()+"  "+Book.fmt(q.unit())+" each";
                 }
                 if(tab==7&&journal().data.loadouts.containsKey(name)&&rail>=193)sub+="   /   "+journal().data.loadouts.get(name).used()+" slots";
-                text(g,sub,a+pad,t+16,FAINT,rail-pad-5);
+                text(g,sub,a+pad,t+16,palette.muted,rail-pad-5);
             }
         }
-        button(g,a,bottom-16,22,16,"<",RAISED,TEXT,()->scroll(-rows));
-        button(g,a+rail-22,bottom-16,22,16,">",RAISED,TEXT,()->scroll(rows));
-        g.centeredText(font,options.isEmpty()?"0":(offset+1)+" / "+options.size(),a+rail/2,bottom-12,FAINT);
+        button(g,a,bottom-16,22,16,"<",palette.raised,palette.text,()->scroll(-rows));
+        button(g,a+rail-22,bottom-16,22,16,">",palette.raised,palette.text,()->scroll(rows));
+        g.centeredText(font,options.isEmpty()?"0":(offset+1)+" / "+options.size(),a+rail/2,bottom-12,palette.muted);
         if(choice.isEmpty()){
             String msg="No matches";
             if(tab==9&&groups.isEmpty())msg=switch(marketFilter){
@@ -925,7 +944,7 @@ final class Menu extends Screen {
                 case 2->"Open My Listings in /ah to sync your listings.";
                 default->"Refresh or browse /ah to collect prices.";
             };
-            wrapped(g,msg,l+5,body+6,W-10,GOLD);
+            wrapped(g,msg,l+5,body+6,W-10,palette.gold);
             if(tab==9)limitBox.setVisible(false);
             return;
         }
@@ -956,13 +975,13 @@ final class Menu extends Screen {
         return b;
     }
     int levelBar(GuiGraphicsExtractor g,int a,int t,int W,boolean start,Book.Enchant e){
-        g.fill(a,t,a+W,t+18,PANEL);
+        g.fill(a,t,a+W,t+18,palette.panel);
         int r=Math.min(42,(W-60)/5);
-        text(g,(start?"From  ":"To  ")+(start?from(e):target(e)),a+5,t+5,TEXT,W-r*5-5);
+        text(g,(start?"From  ":"To  ")+(start?from(e):target(e)),a+5,t+5,palette.text,W-r*5-5);
         int[] changes={-10,-1,1,10,100};
         for(int j=0;j<5;j++){
             int d=changes[j];
-            button(g,a+W-r*(5-j),t,r-1,18,d==100?"Max":d>0?"+"+d:""+d,RAISED,d>0?MINT:FAINT,()->setLevel(e,start,d));
+            button(g,a+W-r*(5-j),t,r-1,18,d==100?"Max":d>0?"+"+d:""+d,palette.raised,d>0?palette.accent:palette.muted,()->setLevel(e,start,d));
         }
         return t+20;
     }
@@ -977,24 +996,24 @@ final class Menu extends Screen {
             weight+=entry.weight();sum+=plannedCost(entry);
         }
         if(bottom-b>186){
-            g.fill(a,b,a+W,b+40,PANEL);
+            g.fill(a,b,a+W,b+40,palette.panel);
             sprite(g,e,a+5,b+4,32);
-            text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,TEXT,W-49);
-            text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,FAINT,W-49);
+            text(g,e.name()+"    /    Tier "+e.tier(),a+44,b+5,palette.text,W-49);
+            text(g,e.weight()+" weight    •    "+e.mutations().size()+" mutations",a+44,b+17,palette.muted,W-49);
             var set=journal().data.loadouts.get(choice);
             String extra=q!=null?"Quest  "+q.count()+" blocks":set!=null?"Last seen  "+set.used()+" / "+set.level()+" slots":"Reference levels";
-            text(g,extra,a+44,b+28,q==null?GOLD:MINT,W-49);b+=43;
+            text(g,extra,a+44,b+28,q==null?palette.gold:palette.accent,W-49);b+=43;
         }
         int l=a+6;
         if(section==0){
             b=levelBar(g,a,b,W,true,e);b=levelBar(g,a,b,W,false,e);
-            text(g,(exact||cost==0?"":"Est. ")+Book.fmt(cost)+" shards    /    "+(end-start)+(end-start==1?" level":" levels"),l,b+2,GOLD,W-8);
+            text(g,(exact||cost==0?"":"Est. ")+Book.fmt(cost)+" shards    /    "+(end-start)+(end-start==1?" level":" levels"),l,b+2,palette.gold,W-8);
             b+=16;
             if(bottom-b>38){
                 int t=b;
                 g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
-                if(bottom-body<=186){text(g,e.name()+"   /   Tier "+e.tier()+"   /   "+e.weight()+" weight",l,b,MINT,W-12);b+=14;}
-                b=wrapped(g,e.description(),l,b,W-12,FAINT)+5;
+                if(bottom-body<=186){text(g,e.name()+"   /   Tier "+e.tier()+"   /   "+e.weight()+" weight",l,b,palette.accent,W-12);b+=14;}
+                b=wrapped(g,e.description(),l,b,W-12,palette.muted)+5;
                 for(var stat:e.stats()){
                     String s=stat.name()+"     "+stat.at(start)+(stat.values().length>1?"  >  "+stat.at(end):"");
                     if(stat.name().equalsIgnoreCase("Mutation target")){
@@ -1003,13 +1022,13 @@ final class Menu extends Screen {
                     }else if(q!=null&&q.level()==start&&end==start+1&&q.stats().containsKey(stat.name())){
                         s=stat.name()+"     "+q.stats().get(stat.name())+"     /    Synced";
                     }
-                    b=wrapped(g,s,l,b,W-12,TEXT)+3;
+                    b=wrapped(g,s,l,b,W-12,palette.text)+3;
                 }
                 b+=3;
                 item(g,"amethyst_shard",l,b);
-                text(g,"Unlock  "+(e.known()?"":"Est. ")+Book.fmt(e.unlock())+" shards",l+20,b+4,GOLD,W-34);b+=21;
-                text(g,"To level 100    "+Book.fmt(e.cost(start,100))+" shards",l,b,FAINT,W-12);b+=15;
-                if(q!=null&&b>=t&&b+18<=bottom-20)button(g,a,b,W,17,"View block quest",TEAL,MINT,()->{tab(8);detailPage=new ArrayList<>(journal().data.quests.keySet()).indexOf(q.name());});if(q!=null)b+=20;
+                text(g,"Unlock  "+(e.known()?"":"Est. ")+Book.fmt(e.unlock())+" shards",l+20,b+4,palette.gold,W-34);b+=21;
+                text(g,"To level 100    "+Book.fmt(e.cost(start,100))+" shards",l,b,palette.muted,W-12);b+=15;
+                if(q!=null&&b>=t&&b+18<=bottom-20)button(g,a,b,W,17,"View block quest",palette.selected,palette.accent,()->{tab(8);detailPage=new ArrayList<>(journal().data.quests.keySet()).indexOf(q.name());});if(q!=null)b+=20;
                 g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
             }
         }else if(section==1){
@@ -1018,14 +1037,14 @@ final class Menu extends Screen {
             int available=set==null?5:set.level();
             for(var m:e.mutations())if(prefs.values.containsKey("mut."+choice+"."+m.name()))used+=trait(m).cost();
             for(int i=0;i<5;i++){
-                int u=l+i*10;g.fill(u,b+3,u+8,b+11,i<used?(i>=available?0xfff08d70:MINT):i<available?OVER:0xff293142);
-                if(i>=available&&i>=used)g.fill(u+2,b+6,u+6,b+8,FAINT);
+                int u=l+i*10;g.fill(u,b+3,u+8,b+11,i<used?(i>=available?0xfff08d70:palette.accent):i<available?palette.hover:palette.color(0xff293142,0x333333));
+                if(i>=available&&i>=used)g.fill(u+2,b+6,u+6,b+8,palette.muted);
             }
-            text(g,"Plan  "+used+"/5"+(set==null?"":"     Equipped  "+set.used()+"/"+available),l+55,b+3,used>available?GOLD:MINT,W-65);
+            text(g,"Plan  "+used+"/5"+(set==null?"":"     Equipped  "+set.used()+"/"+available),l+55,b+3,used>available?palette.gold:palette.accent,W-65);
             b+=16;
             if(bottom-b>118){
                 String hint=set==null?"Visit the mutation menu to sync your slots.":"Last read "+Journal.age(set.seen())+"   •   Gold marks equipped mutations";
-                text(g,hint,l,b,FAINT,W-12);b+=14;
+                text(g,hint,l,b,palette.muted,W-12);b+=14;
             }
             g.enableScissor(a,b,a+W,bottom-19);int startY=b;b-=detailPage*12;
             int j=0;
@@ -1037,31 +1056,31 @@ final class Menu extends Screen {
                 int height=Math.max(0,Math.min(22,bottom-19-t));
                 if(t>=startY&&height>=12){
                     var hit=new Hit(a,t,W,height,()->prefs.set(k,checked?null:"1"));buttons.add(hit);
-                    g.fill(a,t,a+W,t+height,hit.at(g.mouseX(),g.mouseY())?OVER:checked?TEAL:RAISED);
+                    g.fill(a,t,a+W,t+height,hit.at(g.mouseX(),g.mouseY())?palette.hover:checked?palette.selected:palette.raised);
                 }
-                if(trait.equipped())g.fill(a,t,a+2,t+22,GOLD);
+                if(trait.equipped())g.fill(a,t,a+2,t+22,palette.gold);
                 var icon=wf.mutations.artwork.get(choice+"/"+title);
                 if(icon!=null)g.item(icon,a+5,t+3);
                 else item(g,mutationIcon(m,j),a+5,t+3);
                 int right=a+W-7;
                 for(int i=0;i<trait.cost();i++){
                     int u=right-i*9;
-                    g.fill(u-7,t+7,u,t+14,checked?MINT:0xffbd9df6);g.fill(u-6,t+8,u-3,t+10,TEXT);
+                    g.fill(u-7,t+7,u,t+14,checked?palette.accent:palette.color(0xffbd9df6,palette.roughRoute()));g.fill(u-6,t+8,u-3,t+10,palette.text);
                 }
                 String suffix=(checked?"  +":"")+(trait.equipped()&&W>=204?"   Equipped":"");
-                text(g,title+suffix,a+26,t+7,trait.equipped()?GOLD:checked?MINT:TEXT,W-37-trait.cost()*9);
-                b=wrapped(g,trait.cost()+(trait.cost()==1?" slot   ":" slots   ")+trait.effect(),a+7,b+26,W-14,FAINT)+6;j++;
+                text(g,title+suffix,a+26,t+7,trait.equipped()?palette.gold:checked?palette.accent:palette.text,W-37-trait.cost()*9);
+                b=wrapped(g,trait.cost()+(trait.cost()==1?" slot   ":" slots   ")+trait.effect(),a+7,b+26,W-14,palette.muted)+6;j++;
             }
             g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+30)/12);
         }else{
-            text(g,weight+" / "+budget+" weight",l,b+4,weight>budget?GOLD:MINT,W-76);
-            button(g,a+W-68,b,68,16,"Cap "+budget,RAISED,GOLD,()->prefs.set("budget",budget==130?140:budget==140?150:130));b+=21;
-            text(g,"Est. "+Book.fmt(sum)+" shards • upgrades",l,b,GOLD,W-10);b+=15;
+            text(g,weight+" / "+budget+" weight",l,b+4,weight>budget?palette.gold:palette.accent,W-76);
+            button(g,a+W-68,b,68,16,"Cap "+budget,palette.raised,palette.gold,()->prefs.set("budget",budget==130?140:budget==140?150:130));b+=21;
+            text(g,"Est. "+Book.fmt(sum)+" shards • upgrades",l,b,palette.gold,W-10);b+=15;
             g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
             for(var z:Book.all)if(inBuild(z.name())){
-                sprite(g,z,l,b+1,16);b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l+23,b+5,W-36,TEXT)+6;
+                sprite(g,z,l,b+1,16);b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l+23,b+5,W-36,palette.text)+6;
             }
-            if(weight==0)wrapped(g,"Select an enchant and add it to your plan.",l,b,W-12,FAINT);
+            if(weight==0)wrapped(g,"Select an enchant and add it to your plan.",l,b,W-12,palette.muted);
             g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
         }
         if(section==0&&bottom-body<=94)detailMax=0;
@@ -1083,9 +1102,9 @@ final class Menu extends Screen {
     }
     int detailMax;
     void pageBar(GuiGraphicsExtractor g,int a,int W,String label,Runnable run){
-        button(g,a,bottom-16,W-48,16,label,TEAL,MINT,run);
-        button(g,a+W-46,bottom-16,22,16,"^",RAISED,FAINT,()->detail(-3));
-        button(g,a+W-22,bottom-16,22,16,"v",RAISED,FAINT,()->detail(3));
+        button(g,a,bottom-16,W-48,16,label,palette.selected,palette.accent,run);
+        button(g,a+W-46,bottom-16,22,16,"^",palette.raised,palette.muted,()->detail(-3));
+        button(g,a+W-22,bottom-16,22,16,"v",palette.raised,palette.muted,()->detail(3));
     }
     void detail(int delta){detailPage=Math.clamp(detailPage+delta,0,detailMax);}
     void tracker(GuiGraphicsExtractor g){
@@ -1096,20 +1115,20 @@ final class Menu extends Screen {
         var learned=quests.values().stream().filter(sync::ready).toList();
         var checkable=learned.stream().filter(sync::canCheck).toList();
         int third=W/3;
-        button(g,a,t,third-2,18,sync.automatic?"Auto ON":"Auto OFF",sync.automatic?TEAL:RAISED,MINT,sync::toggle);
-        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":!quests.isEmpty()&&quests.values().stream().allMatch(Journal.Quest::confirmed)?"Goals met":"Check now",TEAL,MINT,()->{
+        button(g,a,t,third-2,18,sync.automatic?"Auto ON":"Auto OFF",sync.automatic?palette.selected:palette.raised,palette.accent,sync::toggle);
+        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":!quests.isEmpty()&&quests.values().stream().allMatch(Journal.Quest::confirmed)?"Goals met":"Check now",palette.selected,palette.accent,()->{
             if(sync.busy())sync.cancel();
             else if(learned.isEmpty())sync.status="Use /enchants > enchant > Modify > Upgrades first";
             else if(checkable.isEmpty())sync.status="All learned goals confirmed";
             else sync.start(checkable.stream().min(Comparator.comparingLong(Journal.Quest::synced)).orElseThrow().name());
         });
-        button(g,a+2*third,t,W-2*third,18,learned.size()+" / "+quests.size()+" learned",PANEL,FAINT,
+        button(g,a+2*third,t,W-2*third,18,learned.size()+" / "+quests.size()+" learned",palette.panel,palette.muted,
             ()->sync.status="Use /enchants > enchant > Modify > Upgrades once per session");
         t+=21;
-        text(g,sync.status,a+4,t+1,MINT,W-8);
+        text(g,sync.status,a+4,t+1,palette.accent,W-8);
         t+=13;
         switcher(g,a,t,W-control-3,18,"Upgrade HUD","mutationHud");
-        button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],RAISED,MINT,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
+        button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],palette.raised,palette.accent,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
         t+=22;
         int space=bottom-t,step=space>=125?61:44;
         int per=Math.max(1,(space-20)/step);
@@ -1118,42 +1137,42 @@ final class Menu extends Screen {
         detailPage=Math.clamp(detailPage,0,detailMax);
         if(quests.isEmpty()){
             item(g,"enchanted_book",a+5,t);
-            text(g,"No block quests tracked",a+26,t+5,GOLD,W-32);t+=22;
+            text(g,"No block quests tracked",a+26,t+5,palette.gold,W-32);t+=22;
         }
         int i=0;
         for(var q:quests.values()){
             if(i>=detailPage+per)break;
             if(i++<detailPage)continue;
-            int color=q.confirmed()?GOLD:MINT,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
-            g.fill(a,t,a+W,t+step-3,PANEL);g.fill(a,t,a+2,t+step-3,color);
+            int color=q.confirmed()?palette.gold:palette.accent,side=W>=440?105:61,r=a+W-side-4,span=r-a-39;
+            g.fill(a,t,a+W,t+step-3,palette.panel);g.fill(a,t,a+2,t+step-3,color);
             var icon=UpgradeLayout.icons.get(q.name());if(icon!=null)sprite(g,icon,a+7,t+7,19);
             String cost=q.cost()>0?"    /    "+Book.fmt(q.cost())+" shards":"";
-            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,TEXT,span-(W>=375&&sync.canCheck(q)?68:0));
+            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,palette.text,span-(W>=375&&sync.canCheck(q)?68:0));
             String state=q.ready()?sync.state(q):Book.fmt(q.goal()-q.total())+" left";
             text(g,q.count()+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
             if(q.showBar()){
-                g.fill(a+7,yBar,r-6,yBar+3,RAISED);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
+                g.fill(a+7,yBar,r-6,yBar+3,palette.raised);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
             }
-            if(step>44)text(g,(q.local()>0?Book.fmt(q.progress())+" confirmed   +   "+Book.fmt(q.local())+" local":q.confirmed()?"Ready to upgrade":"Confirmed count")+(W<375?cost:""),a+7,t+33,FAINT,r-a-11);
+            if(step>44)text(g,(q.local()>0?Book.fmt(q.progress())+" confirmed   +   "+Book.fmt(q.local())+" local":q.confirmed()?"Ready to upgrade":"Confirmed count")+(W<375?cost:""),a+7,t+33,palette.muted,r-a-11);
             if(W>=375&&sync.canCheck(q)){
                 int left=r-68;
-                button(g,left,t+3,65,15,"Sync",TEAL,MINT,()->sync.start(q.name()));
+                button(g,left,t+3,65,15,"Sync",palette.selected,palette.accent,()->sync.start(q.name()));
             }
-            button(g,r,t+3,side,16,W>=440?"Calculator":"Levels",TEAL,MINT,()->{
+            button(g,r,t+3,side,16,W>=440?"Calculator":"Levels",palette.selected,palette.accent,()->{
                 tab(7);choose(q.name());offset=Math.clamp(options.indexOf(q.name()),0,Math.max(0,options.size()-rows));
             });
-            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",RAISED,GOLD,()->{if(q.name().equals(sync.target))sync.cancel();sync.routes.remove(q.name());journal().forget(q.name());});
+            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",palette.raised,palette.gold,()->{if(q.name().equals(sync.target))sync.cancel();sync.routes.remove(q.name());journal().forget(q.name());});
             t+=step;
         }
         if(paged){
-            button(g,a,bottom-16,24,16,"<",RAISED,TEXT,()->detail(-per));
-            button(g,a+W-24,bottom-16,24,16,">",RAISED,TEXT,()->detail(per));
-            g.centeredText(font,(detailPage+1)+"-"+(detailPage+per)+" / "+quests.size()+" upgrades",a+W/2,bottom-12,FAINT);
+            button(g,a,bottom-16,24,16,"<",palette.raised,palette.text,()->detail(-per));
+            button(g,a+W-24,bottom-16,24,16,">",palette.raised,palette.text,()->detail(per));
+            g.centeredText(font,(detailPage+1)+"-"+(detailPage+per)+" / "+quests.size()+" upgrades",a+W/2,bottom-12,palette.muted);
         }else if(t+12<bottom){
             g.enableScissor(a,t,a+W,bottom);
-            t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,TEXT)+5;
-            wrapped(g,"Counts include local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,FAINT);
+            t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,palette.text)+5;
+            wrapped(g,"Counts include local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,palette.muted);
             g.disableScissor();
         }
     }
@@ -1170,30 +1189,30 @@ final class Menu extends Screen {
             trendItem=choice;trendMode=trendRange;trendWindow=PriceTrend.window(now);
         }
         if(series.high()==0)return;
-        g.fill(a,b,a+W,b+H,PANEL);
+        g.fill(a,b,a+W,b+H,palette.panel);
         int step=W>=245?33:26;
         String[] options={"6h","24h","7d"};
         for(int i=0;i<3;i++){
             int j=i;
-            button(g,a+W-4-(3-i)*step,b+3,step-2,14,options[i],trendRange==i?TEAL:BG,trendRange==i?MINT:FAINT,()->trendRange=j);
+            button(g,a+W-4-(3-i)*step,b+3,step-2,14,options[i],trendRange==i?palette.selected:palette.bg,trendRange==i?palette.accent:palette.muted,()->trendRange=j);
         }
         String unit=switch(trendRange){case 1->"1h";case 2->"6h";default->"15m";};
-        text(g,W<245?"Mean / "+unit:"Mean ask per item   /   "+unit,a+6,b+6,TEXT,W-15-3*step);
+        text(g,W<245?"Mean / "+unit:"Mean ask per item   /   "+unit,a+6,b+6,palette.text,W-15-3*step);
         String hi=Book.price(series.high()),lo=Book.price(series.low());
         int pad=Math.min(W/3,Math.max(font.width(hi),font.width(lo))+12);
         int left=a+pad,right=a+W-8,top=b+25,base=b+H-18;
         var points=series.points();
         double delta=series.high()-series.low();
         if(delta>0){
-            text(g,hi,a+6,top-4,FAINT,pad-9);
-            text(g,lo,a+6,base-4,FAINT,pad-9);
-        }else text(g,hi,a+6,(top+base)/2-4,FAINT,pad-9);
+            text(g,hi,a+6,top-4,palette.muted,pad-9);
+            text(g,lo,a+6,base-4,palette.muted,pad-9);
+        }else text(g,hi,a+6,(top+base)/2-4,palette.muted,pad-9);
         for(int k=0;k<=2;k++){
             int y=top+k*(base-top)/2;
-            g.fill(left,y,right,y+1,RAISED);
+            g.fill(left,y,right,y+1,palette.raised);
         }
-        text(g,time(series.start()),left,base+6,FAINT,right-left-25);
-        text(g,"Now",right-18,base+6,FAINT,22);
+        text(g,time(series.start()),left,base+6,palette.muted,right-left-25);
+        text(g,"Now",right-18,base+6,palette.muted,22);
         int hover=g.mouseY()>=top-4&&g.mouseY()<base+5&&g.mouseX()>=left&&g.mouseX()<right?
             (g.mouseX()-left)*points.length/(right-left):-1;
         var line=Stroke.begin(left,top-2,right-left,base-top+4);
@@ -1202,22 +1221,22 @@ final class Menu extends Screen {
             var sample=points[i];
             int xx=left+(2*i+1)*(right-left)/(2*points.length);
             if(i==hover){
-                g.fill(xx,top-3,xx+1,base+4,FAINT);
+                g.fill(xx,top-3,xx+1,base+4,palette.muted);
                 long start=series.start()+(long)i*series.stride();
                 tip=time(start)+"  /  "+(sample==null?"No observations":Book.price(sample.mean())+" each   /   "+sample.count()+" samples");
             }
             if(sample==null)continue;
             int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(sample.mean()-series.low())/delta);
             if(i>0&&points[i-1]!=null)line.line(px,py,xx,yy);
-            g.fill(xx-1,yy,xx+2,base+1,0x5032c49f);
+            g.fill(xx-1,yy,xx+2,base+1,palette.color(0x5032c49f,palette.primary));
             px=xx;py=yy;
         }
-        line.draw(g,1.7f,MINT);
+        line.draw(g,1.7f,palette.accent);
         for(int i=0;i<points.length;i++)if(points[i]!=null){
             int xx=left+(2*i+1)*(right-left)/(2*points.length);
             int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(points[i].mean()-series.low())/delta);
             int r=i==hover?3:2;
-            g.fill(xx-r,yy-r,xx+r+1,yy+r+1,i==hover?GOLD:MINT);
+            g.fill(xx-r,yy-r,xx+r+1,yy+r+1,i==hover?palette.gold:palette.accent);
         }
     }
     void market(GuiGraphicsExtractor g,int a,int W){
@@ -1225,13 +1244,13 @@ final class Menu extends Screen {
         var stats=offers.stream().filter(o->!o.own()).mapToDouble(Journal.Offer::unit).summaryStatistics();
         int b=body;
         String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
-        g.fill(a,b,a+W,b+30,PANEL);
+        g.fill(a,b,a+W,b+30,palette.panel);
         int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
-        text(g,choice+"    •    7 days",a+pad,b+4,MINT,W-pad-5);
-        text(g,summary,a+pad,b+17,GOLD,W-pad-5);b+=34;
+        text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);
+        text(g,summary,a+pad,b+17,palette.gold,W-pad-5);b+=34;
         var quote=Resale.valid(journal(),choice,System.currentTimeMillis()/1000);
         if(quote!=null&&bottom-b>=78){
-            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,MINT,W-10);
+            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen()),a+5,b,palette.accent,W-10);
             b+=14;
         }
         if(!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
@@ -1240,16 +1259,16 @@ final class Menu extends Screen {
             b+=height+4;
         }
         if(bottom-b>96){
-            text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Full scans clear your AH search",a+5,b,FAINT,W-10);b+=15;
+            text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Full scans clear your AH search",a+5,b,palette.muted,W-10);b+=15;
         }
         int end=bottom-35;
         g.enableScissor(a,b,a+W,end);
         int first=Math.min(detailPage,Math.max(0,offers.size()-1));
         for(int i=first;i<offers.size()&&b<end;i++,b+=19){
             var o=offers.get(i);
-            g.fill(a,b,a+W,b+17,(i-first)%2==0?PANEL:BG);
+            g.fill(a,b,a+W,b+17,(i-first)%2==0?palette.panel:palette.bg);
             boolean below=Resale.meetsMinimums(quote,o,journal().vendorMargin,journal().vendorProfit);
-            if(below)g.fill(a,b,a+2,b+17,MINT);
+            if(below)g.fill(a,b,a+2,b+17,palette.accent);
             String title=Book.price(o.unit())+" each   x"+o.quantity();
             if(!o.listedBy().isEmpty())title+="  •  @"+o.listedBy();
             if(below&&W>210)title+="  /  "+Resale.profitLabel(quote,o);
@@ -1260,16 +1279,16 @@ final class Menu extends Screen {
                 g.setTooltipForNextFrame(Component.literal(full),g.mouseX(),g.mouseY());
             }
             int tw=font.width(tail);
-            text(g,title,a+5,b+5,o.absent()?FAINT:below||o.unit()<=d.limits.getOrDefault(choice,-1d)?MINT:TEXT,W-tw-15);
-            text(g,tail,a+W-tw-6,b+5,o.own()?GOLD:FAINT,tw);
+            text(g,title,a+5,b+5,o.absent()?palette.muted:below||o.unit()<=d.limits.getOrDefault(choice,-1d)?palette.accent:palette.text,W-tw-15);
+            text(g,tail,a+W-tw-6,b+5,o.own()?palette.gold:palette.muted,tw);
         }
         detailMax=Math.max(0,offers.size()-1);g.disableScissor();
         String alert=d.limits.containsKey(choice)?"Watching <= "+Book.price(d.limits.get(choice))+" each":"Set max price per item";
-        text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,GOLD,W-50);
-        button(g,a+W-46,bottom-33,22,14,"^",RAISED,FAINT,()->detail(-1));
-        button(g,a+W-22,bottom-33,22,14,"v",RAISED,FAINT,()->detail(1));
-        g.fill(a,bottom-17,a+W-99,bottom,RAISED);
-        button(g,a+W-97,bottom-17,54,17,"Watch",MINT,BG,()->{
+        text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,palette.gold,W-50);
+        button(g,a+W-46,bottom-33,22,14,"^",palette.raised,palette.muted,()->detail(-1));
+        button(g,a+W-22,bottom-33,22,14,"v",palette.raised,palette.muted,()->detail(1));
+        g.fill(a,bottom-17,a+W-99,bottom,palette.raised);
+        button(g,a+W-97,bottom-17,54,17,"Watch",palette.primary,palette.onPrimary(),()->{
             try{
                 double value=Double.parseDouble(limitBox.getValue().replace(",",""));
                 if(value<=0||!Double.isFinite(value)||value>1e16)throw new NumberFormatException();
@@ -1277,26 +1296,26 @@ final class Menu extends Screen {
                 if(stats.getCount()>0&&stats.getMin()<=value)journal().notify("AH • "+choice+" seen at "+Book.price(stats.getMin())+" each");
             }catch(NumberFormatException ex){feedback="Enter a positive price";}
         });
-        button(g,a+W-41,bottom-17,41,17,"Off",PANEL,GOLD,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});
+        button(g,a+W-41,bottom-17,41,17,"Off",palette.panel,palette.gold,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});
     }
     void blocks(GuiGraphicsExtractor g,int a,int W){
         var p=selected;int b=top(),end=bottom-43;
-        g.fill(a,b,a+W,end,PANEL);
+        g.fill(a,b,a+W,end,palette.panel);
         int cols=Math.clamp(W/160,1,4),cw=(W-8)/cols;
         int gap=end-b>108?44:20;
         int per=cols*Math.max(1,(end-b-gap-3)/23);
         int pages=Math.max(1,(p.blocks().size()+per-1)/per);
         blockPage=Math.min(blockPage,pages-1);
-        text(g,p.blocks().size()+" block types",a+6,b+5,MINT,W-60);
-        if(pages>1)button(g,a+W-56,b+2,54,15,(blockPage+1)+"/"+pages+"  >",TEAL,MINT,()->blockPage=(blockPage+1)%pages);
+        text(g,p.blocks().size()+" block types",a+6,b+5,palette.accent,W-60);
+        if(pages>1)button(g,a+W-56,b+2,54,15,(blockPage+1)+"/"+pages+"  >",palette.selected,palette.accent,()->blockPage=(blockPage+1)%pages);
         if(gap>20){
             String timer="";
             for(var m:prefs.mines)if(p.name().equalsIgnoreCase(m.name()))timer="   /   "+prefs.reading(m,System.currentTimeMillis()/1000).text();
-            text(g,p.type()+timer+"   /   Closest flight • "+wf.atlas.nearestFlight(p.p()).name(),a+6,b+18,TEXT,W-12);
-            text(g,"Click a block to find other mines",a+6,b+30,FAINT,W-12);
+            text(g,p.type()+timer+"   /   Closest flight • "+wf.atlas.nearestFlight(p.p()).name(),a+6,b+18,palette.text,W-12);
+            text(g,"Click a block to find other mines",a+6,b+30,palette.muted,W-12);
         }
         b+=gap;
-        if(p.blocks().isEmpty())text(g,"No published block list",a+6,b+5,GOLD,W-12);
+        if(p.blocks().isEmpty())text(g,"No published block list",a+6,b+5,palette.gold,W-12);
         for(int i=0;i<per&&i+blockPage*per<p.blocks().size();i++){
             String block=p.blocks().get(i+blockPage*per);int u=a+4+cw*(i%cols),v=b+23*(i/cols);
             var item=icons.computeIfAbsent(block,k->{
@@ -1304,8 +1323,8 @@ final class Menu extends Screen {
                 return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(net.minecraft.world.item.Items.AMETHYST_SHARD).getDefaultInstance();
             });
             Hit hit=new Hit(u,v,cw-2,21,()->{query=block;offset=0;selected=null;blockPage=0;rebuildWidgets();});buttons.add(hit);
-            g.fill(u,v,u+cw-2,v+21,hit.at(g.mouseX(),g.mouseY())?OVER:RAISED);
-            g.item(item,u+3,v+2);text(g,block,u+24,v+6,TEXT,cw-28);
+            g.fill(u,v,u+cw-2,v+21,hit.at(g.mouseX(),g.mouseY())?palette.hover:palette.raised);
+            g.item(item,u+3,v+2);text(g,block,u+24,v+6,palette.text,cw-28);
         }
         int mapTop=b+Math.max(1,(p.blocks().size()+cols-1)/cols)*23+5;
         if(end-mapTop>=100){
@@ -1315,7 +1334,7 @@ final class Menu extends Screen {
             }
             chart=new Chart(a,mapTop,W,end-mapTop,cx,cz,zoom,view(),wf.survey.detail);
             chart.paint(g,wf,p,list,false,null);
-            button(g,a+W-56,mapTop+5,50,16,"Center",BG,MINT,()->manualCamera=false);
+            button(g,a+W-56,mapTop+5,50,16,"Center",palette.bg,palette.accent,()->manualCamera=false);
         }
     }
 

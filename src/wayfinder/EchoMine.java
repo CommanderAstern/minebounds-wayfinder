@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -112,20 +113,20 @@ final class EchoMine {
         int id=demo?6:target(time),seconds=demo?60+(int)((previewUntil-time)/1000):remaining(time);
         boolean arrived=id>0&&inside(p,id)&&!demo;
         boolean fresh=!demo&&seconds>DURATION-5;
-        int color=demo?Menu.GOLD:seconds==0?Menu.FAINT:seconds<=20?Menu.GOLD:0xff79edff;
+        int color=demo?palette.gold:seconds==0?palette.muted:seconds<=20?palette.gold:0xff79edff;
         int w=WIDTH,h=HEIGHT,l=(g.guiWidth()-w)/2;
         int t=panelY(position,g.guiHeight(),afterTimers);
-        g.fill(l+2,t,l+w-2,t+h,layout.back(0x0b1927));
-        g.fill(l,t+2,l+2,t+h-2,layout.back(0x0b1927));
-        g.fill(l+w-2,t+2,l+w,t+h-2,layout.back(0x0b1927));
-        if(fresh)g.fill(l+2,t,l+w-2,t+1,Menu.MINT);
+        g.fill(l+2,t,l+w-2,t+h,layout.back(palette.color(0x0b1927,palette.bg)));
+        g.fill(l,t+2,l+2,t+h-2,layout.back(palette.color(0x0b1927,palette.bg)));
+        g.fill(l+w-2,t+2,l+w,t+h-2,layout.back(palette.color(0x0b1927,palette.bg)));
+        if(fresh)g.fill(l+2,t,l+w-2,t+1,palette.accent);
         for(int i=0;i<16;i++){
             int a=l+5+i%4*4,b=t+4+i/4*4;
-            int tint=id==i+1?color:inside(p,i+1)?Menu.MINT:0xff385269;
+            int tint=id==i+1?color:inside(p,i+1)?palette.accent:palette.color(0xff385269,0x474747);
             g.fill(a,b,a+3,b+3,tint);
         }
         if(id==0){
-            g.text(mc.font,"Echo  /  Waiting for shift",l+25,t+8,Menu.FAINT);
+            g.text(mc.font,"Echo  /  Waiting for shift",l+25,t+8,palette.muted);
             return;
         }
         double dx=x(id)+.5-p.x(),dz=z(id)+.5-p.z();
@@ -137,15 +138,15 @@ final class EchoMine {
             g.fill(-2,0,3,7,color);
             pose.popMatrix();
         }else{
-            g.fill(l+29,t+9,l+39,t+14,Menu.MINT);
-            g.fill(l+32,t+6,l+36,t+17,Menu.MINT);
+            g.fill(l+29,t+9,l+39,t+14,palette.accent);
+            g.fill(l+32,t+6,l+36,t+17,palette.accent);
         }
         String label=(demo?"Demo ":seconds==0?"Est. ":"Echo ")+id;
         String distance=arrived?"Here":(int)Math.ceil(Math.hypot(dx,dz))+"m";
-        g.text(mc.font,label,l+47,t+7,fresh?Menu.MINT:Menu.TEXT);
-        g.centeredText(mc.font,distance,l+111,t+7,arrived?Menu.MINT:Menu.TEXT);
+        g.text(mc.font,label,l+47,t+7,fresh?palette.accent:palette.text);
+        g.centeredText(mc.font,distance,l+111,t+7,arrived?palette.accent:palette.text);
         g.text(mc.font,clock(seconds),l+133,t+7,color);
-        g.fill(l+47,t+19,l+158,t+21,0xff304759);
+        g.fill(l+47,t+19,l+158,t+21,palette.color(0xff304759,0x414141));
         if(seconds>0)g.fill(l+47,t+19,l+47+(111*seconds+DURATION-1)/DURATION,t+21,color);
     }
 }

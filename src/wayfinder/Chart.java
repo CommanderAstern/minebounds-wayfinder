@@ -1,4 +1,5 @@
 package wayfinder;
+import static wayfinder.Theme.palette;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
@@ -25,7 +26,6 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
     static Identifier texture(String name){return Identifier.fromNamespaceAndPath("mb_wayfinder","textures/"+name+".png");}
     static final Identifier MAP=texture("world"),RIDGE=texture("ridge"),REGION=texture("region"),
         TOWN=texture("wardenfall"),SYMBOLS=texture("symbols");
-    static final int GREEN=0xff70f3c7,GOLD=0xffffca77,APPROX=0xffeda5ff,INK=0xff0a1521;
     int x(double u){return left+w/2+(int)Math.round((u-cx)*zoom);}
     int y(double v){return top+h/2+(int)Math.round((v-cz)*zoom);}
     int px(Point p){return x(view.u(p));}
@@ -80,7 +80,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             end-u,bottom-v,end-u,bottom-v,r-l,d-t,(alpha<<24)|0xffffff);
     }
     void background(GuiGraphicsExtractor g){
-        g.fill(left,top,left+w,top+h,0xff101f30);
+        g.fill(left,top,left+w,top+h,palette.color(0xff101f30,palette.bg));
         if(!view.tilted()){
             layer(g,MAP,Ground.X,Ground.Z,Ground.W*2,Ground.H*2,1);return;
         }
@@ -100,8 +100,8 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             if(!inside(u,v)||!wf.survey.tiles.containsKey(j*Survey.COLS+i))continue;
             if(view.tilted()){
                 int d=Math.clamp((int)(zoom*2),1,5);
-                g.fill(u-d,v-d,u+d,v+d,0xaa64fcd6);
-            }else g.fill(x(a),y(b),x(a+16)-1,y(b+16)-1,0x4762fcd6);
+                g.fill(u-d,v-d,u+d,v+d,palette.color(0xaa64fcd6,palette.accent));
+            }else g.fill(x(a),y(b),x(a+16)-1,y(b+16)-1,palette.color(0x4762fcd6,palette.accent));
         }
     }
     static int joinIndex(List<Point> path,int first,Point tail){
@@ -126,7 +126,7 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         if(path.size()<=first)return;
         int end=mini?Math.min(path.size(),first+125):path.size();
         var stroke=Stroke.begin(left,top,w,h);
-        boolean local=color==GREEN;
+        boolean local=color==palette.localRoute();
         float[] coords=POINTS.get();
         int count=(end-first+2)*2,n=0;
         if(coords.length<count)POINTS.set(coords=new float[count*2]);
@@ -175,17 +175,17 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         int v=b-top<54?b+9:b-size-11;
         v=Math.clamp(v,top+22,top+h-14);
         if(v<top+43&&u<left+27)u=left+27;
-        g.fill(u-4,v-3,u+width+4,v+11,0xf10a1725);
-        g.fill(u-4,v-3,u-2,v+11,done?0xff98a2b3:GOLD);
-        g.text(font,label,u,v,done?0xff98a2b3:0xffffe3a0);
+        g.fill(u-4,v-3,u+width+4,v+11,palette.color(0xf10a1725,palette.bg));
+        g.fill(u-4,v-3,u-2,v+11,done?0xff98a2b3:palette.worldRoute());
+        g.text(font,label,u,v,done?0xff98a2b3:palette.color(0xffffe3a0,palette.gold));
     }
     void compass(GuiGraphicsExtractor g,boolean mini){
         int size=mini?16:h<90?20:26,a=left+size/2+3,b=top+size/2+3;
         icon(g,view.tilted()?19:20,a,b,size);
         if(!mini&&h>96&&w>=191){
             int xx=view.tilted()?a+14:a+13;
-            g.fill(xx-2,top+3,xx+8,top+15,0xdd102032);
-            g.text(Minecraft.getInstance().font,"N",xx,top+5,0xfff9dc96);
+            g.fill(xx-2,top+3,xx+8,top+15,palette.color(0xdd102032,palette.panel));
+            g.text(Minecraft.getInstance().font,"N",xx,top+5,palette.color(0xfff9dc96,palette.gold));
         }
     }
     void paint(GuiGraphicsExtractor g,Wayfinder wf,Place focus,List<Place> pins,boolean mini,Routes.Preview plan){
@@ -198,12 +198,12 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
         if(!mini&&wf.prefs.on("coverage")&&zoom>.28)coverage(g,wf);
         var mc=Minecraft.getInstance();var here=Wayfinder.here(mc);
         if(plan!=null){
-            if(plan.local())trail(g,plan.path(),0,plan.from(),null,GREEN,false,true);
-            else trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?0xffeda5ff:GOLD,false,plan.from().dist(here)<.5);
+            if(plan.local())trail(g,plan.path(),0,plan.from(),null,palette.localRoute(),false,true);
+            else trail(g,plan.path(),0,plan.from(),focus==null?null:focus.p(),plan.rough()?palette.roughRoute():palette.worldRoute(),false,plan.from().dist(here)<.5);
             if(focus!=null&&plan.path().isEmpty()&&plan.rough()){
                 var guide=Stroke.begin(left,top,w,h);
                 guide.line(fx(plan.from()),plan.from().dist(here)<.5?floorY(plan.from()):fy(plan.from()),fx(focus.p()),fy(focus.p()));
-                guide.draw(g,2.1f,0xffeda5ff);
+                guide.draw(g,2.1f,palette.roughRoute());
             }
         }else if(wf.dest!=null&&(mini||focus==wf.dest)){
             var local=wf.localLine;
@@ -212,10 +212,10 @@ record Chart(int left,int top,int w,int h,double cx,double cz,double zoom,Relief
             if(wf.global.isEmpty()&&!wf.localComplete&&tail.dist(wf.dest.p())>Walk.DIRECT){
                 var bearing=Stroke.begin(left,top,w,h);
                 bearing.line(fx(tail),floorY(tail),fx(wf.dest.p()),fy(wf.dest.p()));
-                bearing.draw(g,mini?1.1f:1.7f,APPROX);
+                bearing.draw(g,mini?1.1f:1.7f,palette.roughRoute());
             }else if(tail.dist(wf.dest.p())>2.5)
-                trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?APPROX:GOLD,mini,true);
-            trail(g,local,0,null,null,GREEN,mini,true);
+                trail(g,wf.global,join,tail,wf.dest.p(),wf.roughRoute?palette.roughRoute():palette.worldRoute(),mini,true);
+            trail(g,local,0,null,null,palette.localRoute(),mini,true);
         }
         for(Place place:mini?wf.skulls:pins){
             if(place==focus||wf.hidden(place)||(mini&&!wf.prefs.on("nearby")))continue;

@@ -27,9 +27,13 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New in 1.8.5
+## New in 1.8.6
 
-- **Recognize pins.** A mint pushpin marks tracked recipes. The HUD shows the recipe and ingredient icons from the Codex. When you pin several recipes, the title and its icon rotate together.
+- **Choose a style.** Press **M → Settings → Map & HUD** and select **Classic** or **Amethyst**. Classic keeps the original navy and mint. Amethyst uses charcoal panels, violet controls and lavender labels. Switch instantly across the menu, Codex and HUD. Your choice stays on this device. Map terrain, item textures and HUD opacity stay the same.
+
+## Recent crafting and HUD updates
+
+- **Recognize pins.** A pushpin marks tracked recipes. The HUD shows the recipe and ingredient icons from the Codex. When you pin several recipes, the title and its icon rotate together.
 - **Track crafting materials.** Press **E**, open a recipe, set the number of batches and select **Pin recipe**. Use **Items → Pinned** to change quantities or unpin. Shared ingredients add up across recipes. The HUD counts items in your inventory and shows gem fees separately. Bookmarks stay independent.
 - **Adjust HUD opacity.** Open **Settings → Map & HUD → Arrange HUD**. Drag the slider to change panel backgrounds from 0% to 100%. Text and icons keep their contrast. Right-click the slider to restore 50%. Drag the crafting preview to choose where it appears.
 
@@ -106,7 +110,7 @@ Press <kbd>M</kbd> or type `/wf`. Drag to pan, scroll to zoom and select **Fit**
 | Find the closest mapped Crystal Elk camp from Mine A | `/wf route A to mob Crystal Elk` |
 | Skip the starting mine or end guidance | `/wf skip` or `/wf stop` |
 
-**Read the trail.** Mint shows steps checked against loaded blocks. Gold estimates the route ahead. Purple can cross obstacles, and a straight purple line gives only a bearing. Check the height difference and look for ladders. Guidance clears within two blocks of the target.
+**Read the trail.** Checked steps are mint in Classic and lavender in Amethyst. Gold estimates the route ahead. Rough routes (purple in Classic, pink in Amethyst) can cross obstacles. A straight line in that color gives only a bearing. Check the height difference and look for ladders. Guidance clears within two blocks of the target.
 
 **Collectibles.** Under **Map → Collectibles**, the checkbox records a find and the eye hides a marker. Using a loaded plushie can mark it locally. Verify claims with `/collectables`. The list covers 30 Wardenfall spawn plushies.
 
@@ -152,7 +156,7 @@ Open **Timers** or `/wf alerts` to select mine alerts and lead times. If a clock
 
 ![Mine countdowns and individual notification controls](docs/images/timers.png)
 
-**Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. **Est.** marks an estimate and `--:--` means the shift time is unknown.
+**Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint or lavender marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. **Est.** marks an estimate and `--:--` means the shift time is unknown.
 
 ## Troubleshooting
 
@@ -160,7 +164,7 @@ Open **Timers** or `/wf alerts` to select mine alerts and lead times. If a clock
 | --- | --- |
 | <kbd>M</kbd> does nothing | Join MineBounds, try `/wf` and check Minecraft’s Controls for a key conflict. |
 | Codex is missing or too wide | Enable **Settings → Codex**. Try `/wf codex` and reset width to **Auto**. |
-| A route stops at the edge of loaded terrain | Follow checked mint steps as more terrain loads. Check elevation before following an estimated segment. |
+| A route stops at the edge of loaded terrain | Follow checked steps as more terrain loads. Check elevation before following an estimated segment. |
 | A quest is missing | After joining, open its **Modify → Upgrades** screen again and check for a block requirement. |
 | A price chart has gaps | Browse more auction pages. Empty periods have no recorded samples. |
 

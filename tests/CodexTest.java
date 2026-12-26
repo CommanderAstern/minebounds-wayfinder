@@ -94,6 +94,27 @@ final class CodexTest {
         Path path=Files.createTempDirectory("wf-codex-");
         try{
             var p=new Prefs(path);
+            Theme.load(p);
+            check(Theme.palette==Theme.CLASSIC&&Theme.palette.accent==0xff71f1c5,"original style by default");
+            p.set("hudOpacity",37);
+            p.set("craftBatches","1:Charred Ballista");
+            Theme.AMETHYST.select(p);
+            check(Theme.palette==Theme.AMETHYST&&Codex.background(p)==0x99141414,"live style with Codex opacity");
+            var savedStyle=new Prefs(path);
+            Theme.palette=Theme.CLASSIC;
+            Theme.load(savedStyle);
+            check(Theme.palette==Theme.AMETHYST&&HudLayout.savedOpacity(savedStyle)==37
+                &&"1:Charred Ballista".equals(savedStyle.values.getProperty("craftBatches")),"style reload preserves HUD and pins");
+            for(var style:Theme.values()){
+                check(Set.of(style.localRoute(),style.worldRoute(),style.roughRoute()).size()==3,"distinct routes");
+                check(style.color(0x59091420,style.bg)>>>24==0x59,"preserve alpha");
+            }
+            p.set("theme","unknown");
+            Theme.load(p);
+            check(Theme.palette==Theme.CLASSIC,"unknown style fallback");
+            Theme.CLASSIC.select(p);
+            p.set("hudOpacity",null);
+            p.set("craftBatches",null);
             check(Codex.enabled(p)&&Codex.initialTab(p,2)==2&&Codex.background(p)==0x99091420,"inventory defaults");
             check(Codex.Option.ALL.length==2*Codex.Option.PER_GROUP,"all settings visible");
             for(var opt:Codex.Option.ALL){
