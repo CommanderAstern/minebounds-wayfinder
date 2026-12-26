@@ -12,14 +12,25 @@ final class EchoMineTest {
         var clocks=java.util.stream.Stream.of("Depths of Despair","Lair of Anubis","Warden's Sanctum",
             "Lakeside Grotto","Oceanic Cavern","Magma Chamber")
             .map(name->new Prefs.Mine(name,0,18000,1800).read(45)).toList();
-        check(TimerStrip.time(clocks.getFirst(),true).equals("Open 29m 15s"),"open time");
-        check(TimerStrip.time(new Prefs.Mine("Grotto",0,18000,0).read(0),true).equals("Started"),"start-only clock");
-        check(TimerStrip.time(clocks.getFirst().mine().read(3599),false).equals("In 4h 00m"),"opening time");
+        check(TimerStrip.time(clocks.getFirst()).compact().equals("Open 29m 15s"),"open time");
+        check(TimerStrip.time(new Prefs.Mine("Grotto",0,18000,0).read(0)).compact().equals("Started"),"start-only clock");
+        check(TimerStrip.time(clocks.getFirst().mine().read(3599)).full().equals("In 4h 00m"),"opening time");
+        var next=java.util.List.of(clocks.getFirst().mine().read(3599));
+        var narrow=TimerStrip.plan(next,1,55,240,false,false,s->s.length()*6,
+            (s,max)->s.substring(0,Math.min(s.length(),max/6)));
+        var clipped=narrow.cells()[0];
+        check(clipped.time().equals("4h 00")&&clipped.timeWidth()==30&&clipped.label().equals("D"),"tiny clock text positions");
         for(int w:new int[]{320,386,427,480,640,854,1280,1920})for(int h:new int[]{240,270,360,480,720})
         for(boolean warning:new boolean[]{false,true})for(boolean mini:new boolean[]{false,true})
         for(boolean echo:new boolean[]{false,true})for(int n=0;n<=6;n++){
             int room=TimerStrip.room(w,h,mini);
-            var plan=TimerStrip.plan(clocks,n,room,h,echo,warning,s->s.length()*6);
+            var plan=TimerStrip.plan(clocks,n,room,h,echo,warning,s->s.length()*6,
+                (s,max)->s.substring(0,Math.min(s.length(),max/6)));
+            for(var cell:plan.cells()){
+                int roomForText=plan.width()-13-(plan.icons()?19:0);
+                check(cell.timeWidth()==cell.time().length()*6,"cached countdown width");
+                check(cell.label().length()*6+cell.timeWidth()+4<=roomForText,"timer label clears time");
+            }
             int count=0;
             for(int row=0;row<plan.lines();row++){
                 check(plan.count(row)*plan.width()<=room,"fit timer strip");

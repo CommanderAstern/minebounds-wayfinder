@@ -68,6 +68,26 @@ final class Performance {
             for(int i=0;i<30000;i++)hash=31*hash+Book.fmt(i*30303L).hashCode();
             return hash;
         });
+        // Minecraft's text splitter with deterministic advances. No GPU or font pack required.
+        var splitter=new net.minecraft.client.StringSplitter((cp,style)->cp=='i'?2:cp==' '?4:6);
+        var mines=List.of("Depths of Despair","Lair of Anubis","Warden's Sanctum",
+            "Lakeside Grotto","Oceanic Cavern","Magma Chamber").stream()
+            .map(name->new Prefs.Mine(name,0,18000,1800)).toList();
+        measure("12000 timer frames",()->{
+            long hash=1;
+            for(int t=0;t<200;t++){
+                int second=t+1700;
+                var clocks=mines.stream().map(m->m.read(second)).toList();
+                int room=switch(t/50){case 0->1400;case 1->820;case 2->510;default->136;};
+                var plan=TimerStrip.plan(clocks,6,room,270,true,true,s->(int)splitter.stringWidth(s),
+                    (s,w)->splitter.plainHeadByWidth(s,w,net.minecraft.network.chat.Style.EMPTY));
+                for(int frame=0;frame<60;frame++)for(var cell:plan.cells()){
+                    int tx=plan.width()-6-cell.timeWidth();
+                    hash=31*hash+cell.time().hashCode();hash=31*hash+tx;hash=31*hash+cell.label().hashCode();
+                }
+            }
+            return hash;
+        });
         var index=new MapIndex(atlas,new Routes(atlas));
         var names=List.of("","m","mi","min","mine","mine a","cr","crys","crystal elk","skull","W25","iron");
         measure("120 map searches",()->{
