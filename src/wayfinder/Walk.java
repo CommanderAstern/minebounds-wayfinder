@@ -221,20 +221,25 @@ final class Walk {
         return List.of();
     }
     // Salvage the tail of a route after a wider sidestep or a blocked next
-    // edge. Only splice at an exact, same-level anchor, never a nearby pin.
-    // The normal search takes over when a short repair isn't enough.
+    // edge. Prefer a level anchor, but a sidestep can land on a curb or
+    // one step below the trail. Require an exact walkable connection in 3D.
     private static List<Pos> bridge(World w,List<Pos> route,Pos at,int first){
+        int join=-1;
         for(int j=Math.min(first+20,route.size()-1);j>=first;j--){
             Pos anchor=route.get(j);
-            if(anchor.y!=at.y||Math.max(Math.abs(anchor.x-at.x),Math.abs(anchor.z-at.z))>6)continue;
+            if(Math.abs(anchor.y-at.y)>1||Math.max(Math.abs(anchor.x-at.x),Math.abs(anchor.z-at.z))>6)continue;
+            if(join>=0&&anchor.y!=at.y)continue;
             if(j+1<route.size()&&!valid(w,anchor,route.get(j+1)))continue;
-            var repair=new Walk(at.center(),anchor.center());
-            if(!repair.advance(w,48,anchor)||!repair.reached)break;
-            var joined=repair.path();
-            joined.addAll(route.subList(j+1,route.size()));
-            return joined;
+            join=j;
+            if(anchor.y==at.y)break;
         }
-        return List.of();
+        if(join<0)return List.of();
+        Pos anchor=route.get(join);
+        var repair=new Walk(at.center(),anchor.center());
+        if(!repair.advance(w,48,anchor)||!repair.reached)return List.of();
+        var joined=repair.path();
+        joined.addAll(route.subList(join+1,route.size()));
+        return joined;
     }
     // Never rely on a search's cached collisions when adopting a path. A
     // shortened prefix signals that we need to start planning again immediately.

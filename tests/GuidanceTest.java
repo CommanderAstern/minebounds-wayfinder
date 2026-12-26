@@ -205,6 +205,24 @@ class GuidanceTest {
             check(Routes.arrived(player,wf.dest),"rolling route arrives");
             wf.stop();
 
+            // One step up or down on a side street used to throw away the
+            // whole gate detour, leaving a short estimate during a new search.
+            for(int rise:new int[]{-1,1}){
+                World curb=(x,y,z)->x==12&&z<=18?Cell.BLOCKED:y<1+(z<0?rise:0)?Cell.FLOOR:Cell.AIR;
+                wf.origin=origin;wf.localAge=-200;
+                wf.dest=new Place("curb","pin","Gate",goal,"","",List.of(),List.of(),List.of(),List.of());
+                for(int i=0;i<100&&!wf.localComplete;i++){wf.age++;wf.guide(origin,curb,true);}
+                check(wf.localComplete,"gate detour solved");
+                var oldRoute=wf.path;
+                var side=new Point(3.5,1+rise,-3.5);
+                wf.age++;wf.guide(side,curb,true);
+                check(wf.localComplete&&wf.search==null&&wf.path.getLast()==oldRoute.getLast(),"keep solved tail after curb sidestep");
+                check(wf.localLine.getFirst().equals(side)&&wf.localLine.getLast().equals(goal),"full line through height change");
+                check(Walk.checkedPrefix(curb,wf.path,wf.path.size())==wf.path,"legal steps to the gate");
+                World wallSide=(x,y,z)->z==-1?Cell.BLOCKED:curb.at(x,y,z);
+                check(Walk.follow(wallSide,oldRoute,Pos.of(side)).isEmpty(),"no elevated connection through a wall");
+                wf.stop();
+            }
             // The only exit from this pocket initially leads away from the pin.
             World pocket=(x,y,z)->y>=1&&(x==3&&Math.abs(z)<=10||x>=-9&&x<=3&&Math.abs(z)==10)
                 ?Cell.BLOCKED:floor.at(x,y,z);
