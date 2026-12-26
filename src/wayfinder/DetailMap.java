@@ -72,7 +72,13 @@ final class DetailMap {
     long located;
     Relief lastView;
     String resolution="Overview";
-    record Result(Key key,int[] pixels,long revision,int size){}
+    record Result(Key key,int[] abgr,long revision,int size){}
+    // The painter owns this array until it publishes the finished tile.
+    // Convert once here so a texture reload can reuse the same native pixels.
+    static int[] nativePixels(int[] argb){
+        for(int i=0;i<argb.length;i++)argb[i]=net.minecraft.util.ARGB.toABGR(argb[i]);
+        return argb;
+    }
     volatile Result ready;
     volatile boolean busy;
     DetailMap(Path folder){file=folder.resolve("surface-v2.gz");}
@@ -310,13 +316,21 @@ final class DetailMap {
         return image;
     }
     static final class Tile extends TextureProvider2d {
-        final int[] pixels;
+        final int[] abgr;
         final int size;
-        Tile(int[] p,int size){pixels=p;this.size=size;}
+        Tile(int[] abgr,int size){
+            if(size<=0||(long)size*size!=abgr.length)throw new IllegalArgumentException("Invalid map tile size");
+            this.abgr=abgr;this.size=size;
+        }
         @Override public TextureContents prepareState(ResourceManager manager,Identifier id){
             NativeImage image=new NativeImage(size,size,false);
-            for(int i=0;i<pixels.length;i++)image.setPixel(i%size,i/size,pixels[i]);
-            return new TextureContents(image,new TextureMetadataSection(true,true,MipmapStrategy.AUTO,0));
+            try{
+                image.getPixelBytes().order(java.nio.ByteOrder.nativeOrder()).asIntBuffer().put(abgr);
+                return new TextureContents(image,new TextureMetadataSection(true,true,MipmapStrategy.AUTO,0));
+            }catch(RuntimeException|Error failure){
+                image.close();
+                throw failure;
+            }
         }
     }
     void draw(Chart c,GuiGraphicsExtractor graphics){
@@ -331,7 +345,7 @@ final class DetailMap {
             var k=result.key;
             Identifier id=Identifier.fromNamespaceAndPath("mb_wayfinder","surface/"+(k.medium?"medium/":"near/")+k.x+"_"+k.z+"_"+(k.tilted?1:0));
             if(cache.size()>=40){var old=cache.pollFirstEntry();manager.release(old.getValue().image());}
-            manager.registerProvider(id,new Tile(result.pixels,result.size));cache.put(k,new Cached(id,c.now()));
+            manager.registerProvider(id,new Tile(result.abgr,result.size));cache.put(k,new Cached(id,c.now()));
         }
         Key mid=drawLayer(c,graphics,true);
         Key near=c.close()?drawLayer(c,graphics,false):null;
@@ -340,7 +354,7 @@ final class DetailMap {
             var k=missing;busy=true;long rev=paintedRevision;
             int size=tilePixels;
             painter.execute(()->{
-                try{ready=new Result(k,render(k,size),rev,size);}
+                try{ready=new Result(k,nativePixels(render(k,size)),rev,size);}
                 finally{busy=false;}
             });
         }

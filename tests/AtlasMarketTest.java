@@ -75,6 +75,13 @@ final class AtlasMarketTest {
             }
             // Texture changes must preserve the recorded surface and give
             // identical output after evicting and repainting a close tile.
+            int[] channels={0x00123456,0x807fed42,0xffff0000,0xff0000ff,0xff00ff00};
+            check(DetailMap.nativePixels(channels)==channels,"reuse map pixel buffer");
+            check(Arrays.equals(channels,new int[]{0x00563412,0x8042ed7f,0xff0000ff,0xffff0000,0xff00ff00}),"native tile color and alpha");
+            try{
+                new DetailMap.Tile(channels,2);
+                throw new AssertionError("accepted partial tile");
+            }catch(IllegalArgumentException expected){}
             var closeKey=new DetailMap.Key(-3,3,true);
             int recorded=detail.source(5,0);
             for(int size:new int[]{DetailMap.PX,DetailMap.LIGHT_PX}){
