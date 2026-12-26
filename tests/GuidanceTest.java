@@ -69,6 +69,25 @@ class GuidanceTest {
             check(wf.localComplete&&wf.path.size()==15&&wf.global.isEmpty(),"new route prefers clear shortcut");
         }finally{wf.worker.shutdownNow();Auctions.instance=null;}
     }
+    static void surfaceEdges(Ground ground){
+        Arrays.fill(ground.data,(byte)0);
+        int w=Ground.W;
+        ground.data[3*(w-1)]=64;
+        ground.data[3*w]=64;
+        var right=ground.center(w-1);var left=ground.center(w);
+        check(ground.route(right,left).isEmpty()&&ground.route(left,right).isEmpty(),"no wrapping between rows");
+
+        // Both southern and eastern moves tie from the top-left cell.
+        for(int z=0;z<52;z++)for(int x=0;x<52;x++)ground.data[3*(x+z*w)]=64;
+        var a=ground.center(0);var b=ground.center(51+51*w);
+        var forward=ground.route(a,b);
+        check(forward.size()==102&&!ground.approximate&&forward.getLast().equals(b),"diagonal across equal priorities");
+        check(ground.route(b,a).size()==102&&forward.equals(ground.route(a,b)),"stable frontier after reverse search");
+        // An elevation break forces a weighted retry with the same frontier.
+        for(int z=0;z<52;z++)ground.data[3*(22+z*w)]=80;
+        var steep=ground.route(a,b);
+        check(ground.approximate&&!steep.isEmpty()&&steep.getLast().equals(b),"weighted surface retry");
+    }
     static void nearbyGate(Path folder,Ground ground)throws Exception{
         var callbacks=new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
         var wf=new Wayfinder(callbacks::add);
@@ -428,6 +447,7 @@ class GuidanceTest {
             prev=c.detailWeight();
         }
         check(prev==1,"HD");
+        surfaceEdges(ground);
         nearbyGate(folder,ground);
         Files.delete(folder);
         var scan=new Auctions(null);check(!scan.enabled()&&!scan.manual&&!scan.running,"paused on start");

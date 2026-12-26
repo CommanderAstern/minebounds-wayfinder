@@ -135,34 +135,32 @@ final class Atlas {
         // Keep the priority-only ordering of PriorityQueue, including its tie
         // behaviour. Avoid one object per tentative edge and retain only capacity.
         private static final class Frontier {
-            private int[] index=new int[256],cost=new int[256],priority=new int[256];
+            // The high word is the priority, the low word the cell. Compare
+            // only priorities so a tie never changes which path is chosen.
+            private long[] heap=new long[256];
             private int size;
-            private void move(int to,int from){
-                index[to]=index[from];cost[to]=cost[from];priority[to]=priority[from];
-            }
-            void add(int cell,int g,int f){
-                if(size==index.length){
-                    int n=size*2;
-                    index=Arrays.copyOf(index,n);cost=Arrays.copyOf(cost,n);priority=Arrays.copyOf(priority,n);
-                }
+            private int priority(int at){return (int)(heap[at]>>>32);}
+            void add(int cell,int f){
+                if(size==heap.length)heap=Arrays.copyOf(heap,size*2);
                 int at=size++;
                 while(at>0){
                     int parent=(at-1)>>>1;
-                    if(f>=priority[parent])break;
-                    move(at,parent);at=parent;
+                    if(f>=priority(parent))break;
+                    heap[at]=heap[parent];at=parent;
                 }
-                index[at]=cell;cost[at]=g;priority[at]=f;
+                heap[at]=((long)f<<32)|cell;
             }
-            void remove(){
-                if(--size==0)return;
-                int at=0,f=priority[size];
+            long remove(){
+                long first=heap[0],last=heap[--size];
+                int at=0,f=(int)(last>>>32);
                 while(at<size/2){
                     int child=at*2+1;
-                    if(child+1<size&&priority[child+1]<priority[child])child++;
-                    if(f<=priority[child])break;
-                    move(at,child);at=child;
+                    if(child+1<size&&priority(child+1)<priority(child))child++;
+                    if(f<=priority(child))break;
+                    heap[at]=heap[child];at=child;
                 }
-                move(at,size);
+                heap[at]=last;
+                return first;
             }
         }
         int estimate(int a,int b){return 10*(Math.abs(a%W-b%W)+Math.abs(a/W-b/W));}
@@ -192,28 +190,37 @@ final class Atlas {
             var q=queue;q.size=0;
             // The two low bits encode the incoming direction. With at most
             // 160,000 expansions and heights in 0..1023 the cost fits in 30 bits.
-            q.add(start,1,0);page(start)[start&MASK]=1<<2;
-            int best=start;
+            int best=start,nearest=estimate(start,goal);
+            q.add(start,1+nearest*weight);page(start)[start&MASK]=1<<2;
             for(int loops=0;loops<budget&&q.size>0;loops++){
                 if((loops&255)==0&&Thread.currentThread().isInterrupted())return List.of();
-                int i=q.index[0],cost=q.cost[0];q.remove();
-                if((pages[i>>SHIFT][i&MASK]>>>2)!=cost)continue;
+                long entry=q.remove();
+                int i=(int)entry,h=estimate(i,goal);
+                // Recover the queued cost before checking for a cheaper arrival.
+                int cost=(int)(entry>>>32)-h*weight;
+                int known=pages[i>>SHIFT][i&MASK];
+                if((known>>>2)!=cost)continue;
                 if(retry){
                     if(settled.get(i))continue;
                     settled.set(i);
                 }
-                if(estimate(i,goal)<estimate(best,goal))best=i;
+                if(h<nearest){best=i;nearest=h;}
                 if(i==goal)break;
+                int x=i%W,height=y(i);
+                // Opposite directions are paired in OFFSETS. The parent
+                // already has a cheaper path because every step costs > 0.
+                int back=i==start?-1:(known&3)^1;
                 for(int direction=0;direction<4;direction++){
-                    int j=i+OFFSETS[direction];if(!valid(j)||Math.abs(j%W-i%W)>1)continue;
+                    if(direction==back||direction==0&&x==W-1||direction==1&&x==0)continue;
+                    int j=i+OFFSETS[direction];if(!valid(j))continue;
                     if(retry&&settled.get(j))continue;
-                    int slope=Math.abs(y(i)-y(j));if(slope>3&&!relaxed)continue;
+                    int slope=Math.abs(height-y(j));if(slope>3&&!relaxed)continue;
                     int g=cost+10+slope*6+(slope>3?260:0)+((flags(j)&16)!=0?18:0);
                     int[] page=page(j);
                     int old=page[j&MASK]>>>2;
                     if(old==0||g<old){
                         page[j&MASK]=(g<<2)|direction;
-                        q.add(j,g,g+estimate(j,goal)*weight);
+                        q.add(j,g+estimate(j,goal)*weight);
                     }
                 }
             }
