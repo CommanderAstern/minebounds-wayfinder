@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.8.3
+WAYFINDER FOR MINEBOUNDS   /   1.8.4
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.8.3.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.8.4.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.8.3
+TOOLS IN 1.8.4
 
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
@@ -34,10 +34,16 @@ These estimates include rewards and can miss gains spent between readings.
 Reset session for a fresh baseline. Changing worlds resets the tracker.
 
 Choose Arrange HUD under Map & HUD or Stats. Drag the stats card, mutation
-stack or notification bar. Right-click a panel to reset it. Press Esc to
+stack, crafting tracker or notification bar. Right-click a panel to reset
+its position. The HUD opacity slider changes backgrounds from 0 to 100%.
+Right-click the slider to restore 50%. Text stays opaque. Press Esc to
 finish. The Codex inventory and its popups keep their standard positions.
 
 CODEX
+Open a recipe, choose a batch count and select Pin recipe. Under Items >
+Pinned, change the count or unpin. Your HUD combines shared materials and
+counts the stacks in your inventory. Fees appear separately. Pinning does
+not craft or spend anything. Pins persist until you remove them.
 Full tooltips preview item descriptions. Select an item and click Info >
 to see its effects, stats, requirements and available prices. Scroll or
 use the arrows to read more. Esc returns to the recipe or source list.
@@ -82,7 +88,7 @@ the island centre, and the grid keeps north up. Cyan marks the target and
 mint marks your island. Check the gaps before you jump.
 
 Echo Shifted starts a four-minute maximum. The mine can change early at
-60% mined. Until a shift arrives, ~ means an estimate from loaded blocks
+60% mined. Until a shift arrives, Est. means an estimate from loaded blocks
 and --:-- means time unknown. No commands or chunk requests are sent.
 See https://minebounds.com/wiki/echo-mine for the island layout.
 
@@ -94,7 +100,7 @@ M > Enchants > Levels or /wf calc opens the enchant calculator. Search by effect
 adjust the starting and target levels and add upgrades to a build.
 Set a weight budget in Build. Mutations lets you plan slot use.
 Starting levels are reference values unless the selected block quest
-has a synced level or you have set an override. ~ indicates estimates.
+has a synced level or you have set an override. Costs are estimates unless confirmed.
 The build total excludes unlock costs. The Enchants list uses the
 site inventory artwork. Open an enchant's mutation inventory to sync
 its five options, costs, effects, slots and equipped markers. Session
@@ -126,7 +132,7 @@ The quest stays under Progress until the menu shows the enchant at max level.
 The tracker waits for AH, uses fresh controls and stops on a changed
 menu. Repeat the direct path for a new level. Upgrade manually.
 
-A tilde (~) includes one block per local pickaxe break since the last
+The estimate includes one block per local pickaxe break since the last
 exact reading. An explicit action-bar count can refresh a matching quest.
 Opening Upgrades resets the estimate to the server count.
 
@@ -305,7 +311,7 @@ visible rows and 1, 5, 10, 15 or 30 minutes of advance notice. The HUD
 prioritizes open mines, then upcoming openings. Small screens cap the
 number of visible rows. The default is two clocks and five minutes.
 
-~ means an estimated schedule. In counts down to opening. Open counts
+Schedules are estimates. In counts down to opening. Open counts
 down to closing. The five timed mines have estimated 30-minute windows.
 Lakeside Grotto shows Started for one minute because no closing time is
 given. These estimates use the Cookout Wiki schedule saved 22 Dec 2026

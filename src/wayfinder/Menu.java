@@ -526,7 +526,7 @@ final class Menu extends Screen {
             button(g,x+w-87,b+1,49,r-3,"Go",TEAL,MINT,()->{wf.command("mine",m.name());onClose();});
             b+=r;
         }
-        text(g,sync?"Mint = adjusted   /   Reset to wiki":"~ Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
+        text(g,sync?"Mint = adjusted   /   Reset to wiki":"Estimates   /   Open counts down to close",a+2,bottom-10,FAINT,w-78);
         button(g,x+w-65,bottom-14,60,14,sync?"Done":"Sync",TEAL,MINT,()->sync=!sync);
     }
     int auctionRow(){return Math.min(35,(bottom-body-15)/9);}
@@ -651,7 +651,7 @@ final class Menu extends Screen {
         int goal=MiningStats.goal(s.prestige);
         String[] labels={"Total XP","Rank XP left","XP gained","Shards gained","Gems gained"};
         String[] values={MiningStats.fmt(s.xp),MiningStats.fmt(s.next),MiningStats.fmt(s.gained()),
-            s.shards.balance<0?"--":"~"+MiningStats.small(s.shards.gains),s.gems.balance<0?"--":"~"+MiningStats.small(s.gems.gains)};
+            s.shards.balance<0?"--":MiningStats.small(s.shards.gains),s.gems.balance<0?"--":MiningStats.small(s.gems.gains)};
         String[] right={"Target XP","XP left","XP / hr","Shards / hr","Gems / hr"};
         String[] nums={goal>0?MiningStats.fmt(goal):"--",MiningStats.fmt(s.remaining()),MiningStats.small(s.rate()),
             s.shards.pace(t),s.gems.pace(t)};
@@ -689,7 +689,7 @@ final class Menu extends Screen {
             String cost=s.prestige>=0&&s.prestige<40?"P"+(s.prestige+1)+" also needs "+MiningStats.fmt(MiningStats.cost(s.prestige))+" gems. ":"";
             int n=wrapped(g,cost+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,TEXT);
             n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,FAINT);
-            wrapped(g,"~ counts increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
+            wrapped(g,"Estimates count increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,FAINT);
             g.disableScissor();
         }
     }
@@ -715,7 +715,7 @@ final class Menu extends Screen {
             text(g,state,a+6,t+r+(r-8)/2,MINT,w-24);
             g.enableScissor(a,t+2*r,a+w-10,bottom-r);
             int next=wrapped(g,"The arrow points straight to the active island. Watch the gaps. The grid faces north, with the waystone at the bottom.",a+6,t+2*r+4,w-24,TEXT);
-            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. A ~ marks an unconfirmed island until the next shift.",a+6,next+5,w-24,FAINT);
+            wrapped(g,"Chat starts a 4-minute countdown. Mining 60% can end it early. Est. marks an unconfirmed island until the next shift.",a+6,next+5,w-24,FAINT);
             g.disableScissor();
             button(g,a,bottom-r,w-10,r-2,"Preview Echo HUD   /   12s",TEAL,MINT,()->{wf.echo.preview();onClose();});
             return;
@@ -729,7 +729,7 @@ final class Menu extends Screen {
             button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?TEAL:RAISED,MINT,wf.sync::toggle);
             t+=r;
             g.enableScissor(a,t,a+W,bottom-r);
-            int next=wrapped(g,"Each break adds one to the estimate (~). Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,TEXT);
+            int next=wrapped(g,"Each break adds one to the estimate. Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,TEXT);
             wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,FAINT);
             g.disableScissor();
             button(g,a+half+2,bottom-r,half,r-2,"View progress",TEAL,MINT,()->tab(8));
@@ -988,7 +988,7 @@ final class Menu extends Screen {
         int l=a+6;
         if(section==0){
             b=levelBar(g,a,b,W,true,e);b=levelBar(g,a,b,W,false,e);
-            text(g,(exact||cost==0?"":"~")+Book.fmt(cost)+" shards    /    "+(end-start)+(end-start==1?" level":" levels"),l,b+2,GOLD,W-8);
+            text(g,(exact||cost==0?"":"Est. ")+Book.fmt(cost)+" shards    /    "+(end-start)+(end-start==1?" level":" levels"),l,b+2,GOLD,W-8);
             b+=16;
             if(bottom-b>38){
                 int t=b;
@@ -1007,8 +1007,8 @@ final class Menu extends Screen {
                 }
                 b+=3;
                 item(g,"amethyst_shard",l,b);
-                text(g,"Unlock  "+(e.known()?"":"~")+Book.fmt(e.unlock())+" shards",l+20,b+4,GOLD,W-34);b+=21;
-                text(g,"To level 100    ~"+Book.fmt(e.cost(start,100))+" shards",l,b,FAINT,W-12);b+=15;
+                text(g,"Unlock  "+(e.known()?"":"Est. ")+Book.fmt(e.unlock())+" shards",l+20,b+4,GOLD,W-34);b+=21;
+                text(g,"To level 100    "+Book.fmt(e.cost(start,100))+" shards",l,b,FAINT,W-12);b+=15;
                 if(q!=null&&b>=t&&b+18<=bottom-20)button(g,a,b,W,17,"View block quest",TEAL,MINT,()->{tab(8);detailPage=new ArrayList<>(journal().data.quests.keySet()).indexOf(q.name());});if(q!=null)b+=20;
                 g.disableScissor();detailMax=Math.max(0,(b+detailPage*12-bottom+31)/12);
             }
@@ -1056,7 +1056,7 @@ final class Menu extends Screen {
         }else{
             text(g,weight+" / "+budget+" weight",l,b+4,weight>budget?GOLD:MINT,W-76);
             button(g,a+W-68,b,68,16,"Cap "+budget,RAISED,GOLD,()->prefs.set("budget",budget==130?140:budget==140?150:130));b+=21;
-            text(g,"~"+Book.fmt(sum)+" shards • upgrades",l,b,GOLD,W-10);b+=15;
+            text(g,"Est. "+Book.fmt(sum)+" shards • upgrades",l,b,GOLD,W-10);b+=15;
             g.enableScissor(a,b,a+W,bottom-20);b-=detailPage*12;
             for(var z:Book.all)if(inBuild(z.name())){
                 sprite(g,z,l,b+1,16);b=wrapped(g,z.name()+"    "+from(z)+" > "+target(z)+"    /    "+Book.fmt(plannedCost(z)),l+23,b+5,W-36,TEXT)+6;
@@ -1153,7 +1153,7 @@ final class Menu extends Screen {
         }else if(t+12<bottom){
             g.enableScissor(a,t,a+W,bottom);
             t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,TEXT)+5;
-            wrapped(g,"~ includes local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,FAINT);
+            wrapped(g,"Counts include local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,FAINT);
             g.disableScissor();
         }
     }
@@ -1291,7 +1291,7 @@ final class Menu extends Screen {
         if(pages>1)button(g,a+W-56,b+2,54,15,(blockPage+1)+"/"+pages+"  >",TEAL,MINT,()->blockPage=(blockPage+1)%pages);
         if(gap>20){
             String timer="";
-            for(var m:prefs.mines)if(p.name().equalsIgnoreCase(m.name()))timer="   /   ~ "+prefs.reading(m,System.currentTimeMillis()/1000).text();
+            for(var m:prefs.mines)if(p.name().equalsIgnoreCase(m.name()))timer="   /   "+prefs.reading(m,System.currentTimeMillis()/1000).text();
             text(g,p.type()+timer+"   /   Closest flight • "+wf.atlas.nearestFlight(p.p()).name(),a+6,b+18,TEXT,W-12);
             text(g,"Click a block to find other mines",a+6,b+30,FAINT,W-12);
         }

@@ -8,10 +8,22 @@ import static wayfinder.Menu.*;
 import static wayfinder.MiningStats.*;
 
 final class HudLayout {
-    final PanelPosition stats,quests,alerts;
+    final PanelPosition stats,quests,alerts,craft;
+    int opacity;
+    static int savedOpacity(Prefs prefs){
+        try{return Math.clamp(Integer.parseInt(prefs.values.getProperty("hudOpacity","50")),0,100);}
+        catch(NumberFormatException ex){return 50;}
+    }
+    static int sliderValue(double x,int left,int size){
+        return Math.clamp(Math.round(100*(x-left)/Math.max(1,size)),0,100);
+    }
+    static int tint(int rgb,int percent){return (rgb&0xffffff)|((percent*255+50)/100<<24);}
+    int back(int color){return tint(color,opacity);}
     final Wayfinder wf;
     HudLayout(Wayfinder wf){
         this.wf=wf;
+        opacity=savedOpacity(wf.prefs);
+        craft=new PanelPosition(wf.prefs,"craft");
         stats=new PanelPosition(wf.prefs,"stats");
         quests=new PanelPosition(wf.prefs,"quests");
         alerts=new PanelPosition(wf.prefs,"alerts");
@@ -30,7 +42,7 @@ final class HudLayout {
         stats.layout(w,h,177,79,w-183,Math.min(h-154,112));
         int x=stats.x,y=stats.y;
         var f=net.minecraft.client.Minecraft.getInstance().font;
-        g.fill(x,y,x+177,y+79,0xe80d1924);
+        g.fill(x,y,x+177,y+79,back(BG));
         g.fill(x,y,x+2,y+79,MINT);
         g.text(f,"P"+(s.prestige<0?"?":s.prestige)+"  /  Rank "+s.rank,x+7,y+5,MINT);
         long time=now();
@@ -58,6 +70,14 @@ final class HudLayout {
         private final HudLayout layout;
         private final Menu parent;
         private PanelPosition held;
+        private boolean sliding;
+        private int track(){return Math.clamp(width-130,50,138);}
+        private int left(){return (width-track()+48)/2;}
+        private void update(double x){layout.opacity=sliderValue(x,left(),track());}
+        private void save(){
+            layout.wf.prefs.set("hudOpacity",layout.opacity);
+            sliding=false;
+        }
         Editor(Menu parent){
             super(Component.literal("Arrange HUD"));
             this.parent=parent;layout=parent.wf.layout;
@@ -65,30 +85,44 @@ final class HudLayout {
         @Override public boolean isPauseScreen(){return false;}
         @Override public void onClose(){minecraft.gui.setScreen(parent);}
         private boolean visible(PanelPosition panel){
+            if(panel==layout.craft)return Codex.enabled(layout.wf.prefs);
             return panel!=layout.stats||layout.wf.prefs.on("statsEnabled");
         }
         @Override public void extractRenderState(GuiGraphicsExtractor g){
             var wf=layout.wf;
             if(!wf.active||minecraft.player==null)return;
-            g.fill(0,0,width,height,0x55050b14);
+            g.fill(width/2-144,3,width/2+144,18,0xe60d1723);
             int count=Math.max(1,wf.journal.hudCount());
             var box=UpgradeLayout.create(width,height,count,wf.prefs.num("questOffset",3,4),wf.second);
             layout.position(width,height,box,count,Math.min(196,width-8));
             g.centeredText(font,"Drag panels  /  Right-click to reset  /  Esc to finish",width/2,7,MINT);
             PanelPosition q=layout.quests,a=layout.alerts;
-            g.fill(q.x,q.y,q.x+q.w,q.y+q.h-2,BG);
+            g.fill(q.x,q.y,q.x+q.w,q.y+q.h-2,layout.back(BG));
             g.text(font,"Mutation progress",q.x+6,q.y+6,TEXT);
             g.fill(q.x+6,q.y+22,q.x+q.w-6,q.y+24,RAISED);
             g.fill(q.x+6,q.y+22,q.x+q.w/2,q.y+24,MINT);
-            g.fill(a.x,a.y,a.x+a.w,a.y+17,TEAL);
+            g.fill(a.x,a.y,a.x+a.w,a.y+17,layout.back(TEAL));
             g.text(font,"Market & quest alerts",a.x+6,a.y+4,MINT);
             layout.card(g,true);
-            for(var panel:new PanelPosition[]{q,a,layout.stats})
+            if(visible(layout.craft))wf.crafting().draw(g,wf,true);
+            for(var panel:new PanelPosition[]{q,a,layout.stats,layout.craft})
                 if(visible(panel)&&(panel==held||held==null&&panel.contains(g.mouseX(),g.mouseY())))
                     g.fill(panel.x,panel.y,panel.x+panel.w,panel.y+2,GOLD);
+            int l=left(),r=l+track(),y=height-18,thumb=l+Math.round(track()*layout.opacity/100f);
+            g.fill(l-86,y-10,r+38,y+11,0xf00d1723);
+            g.text(font,"HUD opacity",l-79,y-4,TEXT);
+            g.fill(l,y-2,r,y+2,0xff465c6c);
+            g.fill(l,y-2,thumb,y+2,MINT);
+            g.fill(thumb-2,y-5,thumb+3,y+5,sliding?GOLD:TEXT);
+            g.text(font,layout.opacity+"%",r+8,y-4,MINT);
         }
         @Override public boolean mouseClicked(MouseButtonEvent e,boolean dbl){
-            for(var p:new PanelPosition[]{layout.stats,layout.alerts,layout.quests})if(visible(p)&&p.contains(e.x(),e.y())){
+            if(Math.abs(e.y()-(height-18))<=10&&e.x()>=left()-86&&e.x()<=left()+track()+38){
+                if(e.isRightMouse()){layout.opacity=50;save();}
+                else if(e.isLeftMouse()&&e.x()>=left()-4&&e.x()<=left()+track()+4){sliding=true;update(e.x());}
+                return true;
+            }
+            for(var p:new PanelPosition[]{layout.craft,layout.stats,layout.alerts,layout.quests})if(visible(p)&&p.contains(e.x(),e.y())){
                 if(e.isRightMouse())p.reset(layout.wf.prefs);
                 else if(e.isLeftMouse()){held=p;p.start(e.x(),e.y());}
                 return true;
@@ -96,14 +130,17 @@ final class HudLayout {
             return false;
         }
         @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+            if(sliding){update(e.x());return true;}
             if(held!=null)held.move(e.x(),e.y());
             return held!=null;
         }
         @Override public boolean mouseReleased(MouseButtonEvent e){
+            if(sliding&&e.isLeftMouse()){update(e.x());save();return true;}
             if(held==null||!e.isLeftMouse())return false;
             held.drop(layout.wf.prefs,e.x(),e.y());held=null;return true;
         }
         @Override public void removed(){
+            if(sliding)save();
             if(held!=null)held.dragging=false;
             held=null;super.removed();
         }

@@ -27,7 +27,12 @@
 
 > **Upgrading?** Keep your `config/wayfinder/` folder. The Community ZIP includes the same JAR, the player guide, skull coordinates and a checksum. The Source ZIP is for developers.
 
-## New in 1.8.3
+## New in 1.8.4
+
+- **Track crafting materials.** Press **E**, open a recipe, set the number of batches and select **Pin recipe**. Use **Items → Pinned** to change quantities or unpin. Shared ingredients add up across recipes. The HUD counts items in your inventory and shows gem fees separately. Bookmarks stay independent.
+- **Adjust HUD opacity.** Open **Settings → Map & HUD → Arrange HUD**. Drag the slider to change panel backgrounds from 0% to 100%. Text and icons keep their contrast. Right-click the slider to restore 50%. Drag the crafting preview to choose where it appears.
+
+## Also in 1.8
 
 - **Compare item details.** Press **E**, select an item and open **Info >**. The guide covers all 1,241 items. When you carry a matching item, choose **In bag** to see the current tooltip. Search by effect or special attack, such as `Keen Jab`.
 
@@ -54,7 +59,7 @@ The offline summaries combine observed item details with the [MineBounds item di
 | 1 · Check the ingredients | 2 · Find a drop | 3 · Pick a camp |
 | --- | --- | --- |
 | ![Lynx Claws ingredients and quantities](docs/images/recipe.png) | ![The Lynx profile lists drops and their rarities](docs/images/drops.png) | ![Map preview of the Lynx Den](docs/images/camp.png) |
-| Search **Lynx Claws** under **Items**. Set a quantity and open **Need list** to see what you lack. | Search **Lynx Pelt** under **Mobs**. Select **Lynx** to see its known drops. | Select **Show on map** to preview the den, then **Navigate** for directions. |
+| Search **Lynx Claws** under **Items**. Set a quantity and select **Pin recipe** to track materials. | Search **Lynx Pelt** under **Mobs**. Select **Lynx** to see its known drops. | Select **Show on map** to preview the den, then **Navigate** for directions. |
 
 | While hovering over an item | Action |
 | --- | --- |
@@ -122,7 +127,7 @@ Open **Enchants → Levels** or `/wf calc` to compare levels and shard costs. Ad
 **Track multiple block quests**
 
 1. Open `/enchants`, choose an enchant and go directly to **Modify → Upgrades**. Repeat for each enchant with a **Blocks Mined** quest.
-2. Open `/wf track` to see the saved counts. A `~` marks a local estimate. Reopen **Upgrades** to read the server count again.
+2. Open `/wf track` to see the saved counts. Counts include estimated local breaks between server readings. Reopen **Upgrades** to read the server count again.
 3. For an optional background check, look for **Learned** under **Progress**. **Auto** checks at the estimated goal and stops when the server confirms completion. If blocks are still required, it waits for the remaining progress. You perform the upgrade yourself.
 
 ![Progress page showing a learned block quest and the check controls](docs/images/progress.png)
@@ -146,7 +151,7 @@ Open **Timers** or `/wf alerts` to select mine alerts and lead times. If a clock
 
 ![Mine countdowns and individual notification controls](docs/images/timers.png)
 
-**Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. A `~` marks an estimate and `--:--` means the shift time is unknown.
+**Settings → Echo** shows an island compass and grid beneath the mine timers. Cyan marks the target and mint marks your island. The shift message starts a four-minute maximum countdown. A shift can happen early. **Est.** marks an estimate and `--:--` means the shift time is unknown.
 
 ## Troubleshooting
 

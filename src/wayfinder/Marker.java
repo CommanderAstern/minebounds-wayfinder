@@ -105,7 +105,7 @@ final class Marker {
                 int tw=mc.font.width(label);
                 x=Math.clamp(x-tw/2,8,w-tw-8);
                 y=Math.clamp(y,12,h-22);
-                g.fill(x-4,y-3,x+tw+4,y+11,0xe6151425);
+                g.fill(x-4,y-3,x+tw+4,y+11,wf.layout.back(0x151425));
                 g.text(mc.font,label,x,y,Chart.GREEN);
             }
         }
@@ -125,7 +125,7 @@ final class Marker {
             }
         }
     }
-    void draw(Minecraft mc,GuiGraphicsExtractor g,Point p,Atlas.Place target){
+    void draw(Minecraft mc,GuiGraphicsExtractor g,Point p,Atlas.Place target,HudLayout layout){
         Point goal=target.p();
         var camera=mc.gameRenderer.mainCamera();
         var eye=camera.position();
@@ -153,7 +153,7 @@ final class Marker {
         int tw=Math.max(mc.font.width(label),mc.font.width(distance));
         int lx=Math.clamp(x-tw/2,5,w-tw-5),ly=y<66?y+11:y-31;
         ly=Math.clamp(ly,4,h-24);
-        g.fill(lx-4,ly-3,lx+tw+4,ly+21,0xe6151425);
+        g.fill(lx-4,ly-3,lx+tw+4,ly+21,layout.back(0x151425));
         g.text(mc.font,label,lx+(tw-mc.font.width(label))/2,ly,0xffedfafb);
         g.text(mc.font,distance,lx+(tw-mc.font.width(distance))/2,ly+11,accent);
     }

@@ -80,12 +80,12 @@ final class CodexView {
     private int columns,limit,settingsGroup,tipMode;
     private boolean frames;
     private int lastBag=-1,pressed=-1;
-    private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed,showList;
+    private boolean savedOnly,uses,map,library,recipeBook,compact,collapsed;
     private List<Entry> results;
     private List<Row> rows=List.of();
     CodexView(Wayfinder wf){
         this.wf=wf;
-        book=new Codex();
+        book=wf.crafting().book;
         saved=book.saved(wf.prefs);
     }
     private int option(Option option){return option.index(wf.prefs);}
@@ -135,13 +135,19 @@ final class CodexView {
     private boolean live(Screen s){
         return wf.active&&Codex.enabled(wf.prefs)&&mc.player!=null&&mc.gui.screen()==s;
     }
+    private boolean pinnedFilter(){return tab==0&&Codex.FILTER[0][category].equals("Pinned");}
+    private void quantity(int next){
+        qty=Math.clamp(next,1,99);
+        if(wf.crafting().quantity(selected.name())>0)wf.crafting().set(selected.name(),qty);
+    }
     private void filter(){
-        results=Codex.sorted(book.filter(tab,category,search,savedOnly?saved:null),option(Option.SORT),saved);
+        var list=book.filter(tab,category,search,savedOnly?saved:null,wf.crafting().pins());
+        results=Codex.sorted(list,option(Option.SORT),saved);
         page=0;
     }
     private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
     private void closeDetails(){
-        reading=false;carried.clear();selected=null;back.clear();map=uses=showList=false;focus(0);detail="";rows=List.of();
+        reading=false;carried.clear();selected=null;back.clear();map=uses=false;focus(0);detail="";rows=List.of();
     }
     private void open(Entry e,boolean showUses){
         if(e==null)return;
@@ -149,16 +155,16 @@ final class CodexView {
             if(back.size()>=48)back.removeLast();
             back.push(new State(selected,spot,scroll,qty,uses,map,detail,reading,lineOffset,copy));
         }
-        reading=false;carried.clear();selected=e;uses=showUses;showList=false;focus(0);spot=0;map=false;qty=1;detail="";
+        reading=false;carried.clear();selected=e;uses=showUses;focus(0);spot=0;map=false;qty=Math.max(1,wf.crafting().quantity(e.name()));detail="";
         if(e.tab()!=0&&!search.isBlank()&&e.rows().stream().anyMatch(r->Codex.lower(r.label()).contains(Codex.lower(search))))detail=search;
         lastBag=-1;
         refresh();
     }
     private void previous(){
         if(reading){reading=false;return;}
-        if(map||showList){map=showList=false;return;}
+        if(map){map=false;return;}
         if(back.isEmpty()){closeDetails();return;}
-        var v=back.pop();selected=v.entry;spot=v.spot;qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
+        var v=back.pop();selected=v.entry;spot=v.spot;qty=wf.crafting().quantity(selected.name());if(qty==0)qty=v.qty;uses=v.uses;map=v.map;detail=v.query;
         focus(0);refresh();scroll=v.scroll;reading=v.reading;lineOffset=v.offset;copy=v.copy;lastBag=-1;
     }
     private void mark(Entry e){
@@ -413,6 +419,7 @@ final class CodexView {
         int size=!library&&e.tab()==0&&!pin?16:Math.min(52,Math.min(width-4,height-(label?15:4)));
         art(g,e,x+(width-size)/2,y+(height-size-(label?11:0))/2,size);
         if(label)text(g,e.name(),x+4,y+height-11,active?MINT:TEXT,width-7);
+        if(wf.crafting().quantity(e.name())>0)g.fill(x+2,y+height-3,x+width-2,y+height-1,MINT);
         if(!pin&&saved.contains(e.name()))g.text(font,"★",x+width-9,y+1,GOLD);
     }
     private void drawPins(GuiGraphicsExtractor g){
@@ -494,7 +501,11 @@ final class CodexView {
         g.fill(left,base,w,base+1,MINT);
         text(g,"CODEX",x+2,base+7,MINT,46);
         int space=width-(library?89:110);
-        if(space>=24)text(g,results.size()+(space>=54?" "+Codex.TABS[tab]:""),x+45,base+7,FAINT,space);
+        if(space>=24){
+            String title=Codex.TABS[tab];
+            if(results.size()==1)title=title.substring(0,title.length()-1);
+            text(g,results.size()+(space>=54?" "+title:""),x+45,base+7,FAINT,space);
+        }
         if(!library)drawGear(g,w-65,base+4);
         button(g,w-44,base+4,18,14,"★",savedOnly?TEAL:RAISED,savedOnly?GOLD:FAINT,()->{savedOnly=!savedOnly;filter();});
         button(g,w-23,base+4,18,14,library?"×":"–",RAISED,TEXT,()->{
@@ -510,13 +521,13 @@ final class CodexView {
             if(tab==i)g.fill(a,base+36,b-1,base+37,MINT);
         }
         String[] categories=Codex.FILTER[tab];
-        int perLine=width<156?3:categories.length;
+        int perLine=width<(tab==0?210:156)?3:categories.length;
         for(int i=0;i<categories.length;i++){
             int k=i,a=x+i%perLine*width/perLine,b=x+(i%perLine+1)*width/perLine;
             String label=categories[i];
             if(font.width(label)>b-a-4)label=switch(label){
-                case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
-            button(g,a,base+40+i/perLine*15,b-a-1,14,label,category==i?RAISED:BG,category==i?GOLD:FAINT,()->{category=k;filter();});
+                case "Pinned"->"Pins";case "Recipe"->"Craft";case "Aggressive"->"Aggro";case "Reactive"->"React";case "Passive"->"Calm";case "Wildlife"->"Wild";default->label;};
+            button(g,a,base+40+i/perLine*15,b-a-1,14,label,category==i?RAISED:BG,category==i?GOLD:FAINT,()->{category=k;if(pinnedFilter()){savedOnly=false;search="";}filter();});
         }
         int filterRows=1+(categories.length-1)/perLine;
         Grid grid;
@@ -536,6 +547,12 @@ final class CodexView {
             tile(g,results.get(start+i),a,y,b-a-1,t-y-1,names,false);
         }
         if(results.isEmpty()){
+            if(pinnedFilter()&&wf.crafting().pins().isEmpty()){
+                text(g,"No pins yet",x+3,top+8,MINT,width-6);
+                text(g,"Recipe > Pin recipe",x+3,top+22,FAINT,width-6);
+                button(g,x,top+38,width,16,"Recipes",TEAL,MINT,()->{category=1;search="";savedOnly=false;filter();});
+                return;
+            }
             text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,FAINT,width-6);
             button(g,x,top+23,width,16,"Reset",TEAL,MINT,()->{savedOnly=false;category=0;search="";filter();});
         }
@@ -620,7 +637,7 @@ final class CodexView {
                 g.centeredText(font,(spot+1)+"/"+count,right-36,a+10,FAINT);
                 button(g,right-15,a+6,15,16,">",RAISED,MINT,()->spot=(spot+1)%count);
             }
-            button(g,x,bottom-17,width/2-2,17,map?"Details":"Show on map",RAISED,TEXT,()->{map=!map;showList=false;});
+            button(g,x,bottom-17,width/2-2,17,map?"Details":"Show on map",RAISED,TEXT,()->map=!map);
             button(g,x+width/2+1,bottom-17,width-width/2-1,17,"Navigate",TEAL,MINT,()->{
                 wf.start(dest);mc.gui.screen().onClose();
             });
@@ -652,11 +669,19 @@ final class CodexView {
         boolean amounts=!uses&&e.rows().stream().anyMatch(r->r.amount()>0);
         if(amounts){
             inventory();
-            button(g,x,top,15,15,"–",RAISED,TEXT,()->qty=Math.max(1,qty-1));
+            button(g,x,top,15,15,"–",RAISED,TEXT,()->quantity(qty-1));
             g.centeredText(font,"×"+qty,x+31,top+4,TEXT);
-            button(g,x+48,top,15,15,"+",RAISED,TEXT,()->qty=Math.min(99,qty+1));
-            button(g,right-76,top,76,15,showList?"All materials":"Need list",showList?TEAL:RAISED,MINT,()->{showList=!showList;scroll=0;});
-            if(width>216)text(g,showList?"Missing":"Have / Need",x+74,top+4,FAINT,width-153);
+            button(g,x+48,top,15,15,"+",RAISED,TEXT,()->quantity(qty+1));
+            boolean recipe=Crafting.recipe(e);
+            if(recipe){
+                var craft=wf.crafting();
+                boolean tracked=craft.quantity(e.name())>0;
+                button(g,right-76,top,76,15,tracked?"Unpin":"Pin recipe",tracked?TEAL:RAISED,MINT,()->{
+                    craft.set(e.name(),tracked?0:qty);
+                    if(pinnedFilter())filter();
+                });
+            }
+            if(width>216||!recipe)text(g,"Have / Need",x+70,top+4,FAINT,width-(recipe?151:70));
             top+=18;
         }
         if(e.tab()!=0&&(e.rows().size()>6||!detail.isEmpty())){
@@ -683,7 +708,7 @@ final class CodexView {
                 long want=(long)row.amount()*qty;
                 int count=held.getOrDefault(row.target(),0);
                 boolean gems=row.label().equals("Gems");
-                cost=gems?String.format(Locale.ROOT,"%,d",want):showList?(count>=want?"Ready":"Need "+(want-count)):count+" / "+want;
+                cost=gems?String.format(Locale.ROOT,"%,d",want):count+" / "+want;
                 if(!gems&&count>=want)tone=MINT;
             }
             String tip=row.label()+"  "+row.info()+"  "+cost;

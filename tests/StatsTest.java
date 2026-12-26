@@ -52,6 +52,15 @@ final class StatsTest {
             rates.reset();
             rates.message("XP Info\nTotal XP: 370,100",1101000);
             check(rates.rate()<0&&rates.shards.balance<0&&rates.windowLabel().equals("5 min"),"new session clears rolling history only");
+            check(HudLayout.savedOpacity(prefs)==50,"50 percent HUD default");
+            check(HudLayout.tint(0xe70d1723,50)==0x800d1723&&HudLayout.tint(0xff654321,0)==0x654321
+                &&HudLayout.tint(0x00123456,100)==0xff123456,"alpha range preserves color");
+            check(HudLayout.sliderValue(-20,10,100)==0&&HudLayout.sliderValue(60,10,100)==50
+                &&HudLayout.sliderValue(250,10,100)==100,"slider clamps drag");
+            prefs.set("hudOpacity",0);
+            check(HudLayout.savedOpacity(new Prefs(dir))==0,"transparent background persists");
+            prefs.set("hudOpacity","bad");
+            check(HudLayout.savedOpacity(prefs)==50,"bad setting recovery");
             var pos=new PanelPosition(prefs,"stats");
             pos.layout(800,480,220,190,290,145);
             pos.start(300,151);pos.move(107,100);

@@ -107,7 +107,7 @@ final class EchoMine {
         if(position==TOP)return afterTimers==4?4:afterTimers+3;
         return Math.max(height/2+12,height-OFFSET[position-1]);
     }
-    void draw(GuiGraphicsExtractor g,Minecraft mc,Point p,long time,int position,int afterTimers){
+    void draw(GuiGraphicsExtractor g,Minecraft mc,Point p,long time,int position,int afterTimers,HudLayout layout){
         boolean demo=previewUntil!=0&&time<previewUntil;
         int id=demo?6:target(time),seconds=demo?60+(int)((previewUntil-time)/1000):remaining(time);
         boolean arrived=id>0&&inside(p,id)&&!demo;
@@ -115,9 +115,9 @@ final class EchoMine {
         int color=demo?Menu.GOLD:seconds==0?Menu.FAINT:seconds<=20?Menu.GOLD:0xff79edff;
         int w=WIDTH,h=HEIGHT,l=(g.guiWidth()-w)/2;
         int t=panelY(position,g.guiHeight(),afterTimers);
-        g.fill(l+2,t,l+w-2,t+h,0xed0b1927);
-        g.fill(l,t+2,l+2,t+h-2,0xed0b1927);
-        g.fill(l+w-2,t+2,l+w,t+h-2,0xed0b1927);
+        g.fill(l+2,t,l+w-2,t+h,layout.back(0x0b1927));
+        g.fill(l,t+2,l+2,t+h-2,layout.back(0x0b1927));
+        g.fill(l+w-2,t+2,l+w,t+h-2,layout.back(0x0b1927));
         if(fresh)g.fill(l+2,t,l+w-2,t+1,Menu.MINT);
         for(int i=0;i<16;i++){
             int a=l+5+i%4*4,b=t+4+i/4*4;
@@ -140,7 +140,7 @@ final class EchoMine {
             g.fill(l+29,t+9,l+39,t+14,Menu.MINT);
             g.fill(l+32,t+6,l+36,t+17,Menu.MINT);
         }
-        String label=(demo?"Demo ":seconds==0?"Echo ~":"Echo ")+id;
+        String label=(demo?"Demo ":seconds==0?"Est. ":"Echo ")+id;
         String distance=arrived?"Here":(int)Math.ceil(Math.hypot(dx,dz))+"m";
         g.text(mc.font,label,l+47,t+7,fresh?Menu.MINT:Menu.TEXT);
         g.centeredText(mc.font,distance,l+111,t+7,arrived?Menu.MINT:Menu.TEXT);

@@ -77,7 +77,7 @@ final class MiningStats {
         String pace(long t){
             if(stale(t))return "Waiting for HUD";
             double rate=hourly(t);
-            return rate<0?"--":"~"+small(rate);
+            return rate<0?"--":small(rate);
         }
     }
     final Wallet gems=new Wallet(),shards=new Wallet();

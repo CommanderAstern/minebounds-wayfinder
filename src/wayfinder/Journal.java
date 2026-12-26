@@ -15,7 +15,7 @@ final class Journal {
         boolean confirmed(){return progress>=goal;}
         // A completed block requirement does not prove the player spent the shards.
         boolean showBar(){return level<99||level==99&&!confirmed();}
-        String count(){return (local==0?"":"~")+fmt(total())+" / "+fmt(goal);}
+        String count(){return fmt(total())+" / "+fmt(goal);}
     }
     record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
         Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){

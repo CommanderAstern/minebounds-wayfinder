@@ -250,7 +250,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(i>=box.first()+box.rows())break;
             if(i++<box.first())continue;
             int color=q.confirmed()?Menu.GOLD:Menu.MINT;
-            g.fill(a,b,a+width,b+32,0xe50d1924);
+            g.fill(a,b,a+width,b+32,layout.back(0xe50d1924));
             g.fill(a,b,a+2,b+32,color);
             int l=a+6;
             var icon=UpgradeLayout.icons.get(q.name());
@@ -267,13 +267,13 @@ public final class Wayfinder implements ClientModInitializer {
             b+=36;
         }
         if(count>box.rows()){
-            g.fill(a,b,a+width,b+13,Menu.BG);
+            g.fill(a,b,a+width,b+13,layout.back(Menu.BG));
             g.text(mc.font,(box.first()+1)+"-"+Math.min(count,box.first()+box.rows())+" / "+count+" upgrades",a+6,b+2,Menu.FAINT);
             b+=15;
         }
         if(toast){
             a=layout.alerts.x;b=layout.alerts.y;
-            g.fill(a,b,a+len,b+17,0xf016473f);g.text(mc.font,mc.font.plainSubstrByWidth(message,len-10),a+5,b+4,Menu.MINT);
+            g.fill(a,b,a+len,b+17,layout.back(0xf016473f));g.text(mc.font,mc.font.plainSubstrByWidth(message,len-10),a+5,b+4,Menu.MINT);
         }
     }
     Survey survey;
@@ -294,6 +294,11 @@ public final class Wayfinder implements ClientModInitializer {
     String cue="";
     KeyMapping key;
     CodexView codex;
+    private Crafting crafts;
+    Crafting crafting(){
+        if(crafts==null)crafts=new Crafting(new Codex(),prefs);
+        return crafts;
+    }
     Future<?> task;
     static Point here(Minecraft mc){var p=mc.player;return new Point(p.getX(),p.getY(),p.getZ());}
     static void tell(String s){
@@ -406,7 +411,7 @@ public final class Wayfinder implements ClientModInitializer {
                     int w=g.guiWidth(),h=g.guiHeight();
                     String msg=mc.font.plainSubstrByWidth(journal.banner,w-30);
                     int half=mc.font.width(msg)/2+8;
-                    g.fill(w/2-half,h-24,w/2+half,h-6,Menu.BG);
+                    g.fill(w/2-half,h-24,w/2+half,h-6,layout.back(Menu.BG));
                     g.fill(w/2-half,h-8,w/2+half,h-6,journal.bargain?Menu.GOLD:Menu.MINT);
                     g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?Menu.GOLD:Menu.MINT);
                 });
@@ -431,7 +436,7 @@ public final class Wayfinder implements ClientModInitializer {
             int lead=60*prefs.num("minutes",5,30);
             boolean open=r.open()&&r.seconds()==(r.mine().duration()==0?60:r.mine().duration());
             if(open||(!r.open()&&r.seconds()<=lead&&r.seconds()+Math.max(1,now-second)>lead)){
-                notice=r.mine().name()+(open?" • starting now":" • "+r.text())+" ~";
+                notice=r.mine().name()+(open?" • starting now":" • "+r.text());
                 until=now+8;break;
             }
         }
@@ -442,6 +447,7 @@ public final class Wayfinder implements ClientModInitializer {
         if(world!=mc.level){
             auctions.reset();sync.reset();echo.reset();stats.clear();
             mutations.clear();art.clear();
+            if(crafts!=null)crafts.clearCounts();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
             journal=null;
             lastScreen=null;
@@ -563,11 +569,12 @@ public final class Wayfinder implements ClientModInitializer {
         if(!active||mc.player==null||mc.gui.screen()!=null||world!=mc.level)return;
         int w=g.guiWidth(),h=g.guiHeight();
         layout.card(g,false);
+        if(Codex.enabled(prefs)&&prefs.values.containsKey(Crafting.KEY))crafting().draw(g,this,false);
         if(journal!=null)journalHud(g,mc);
         if(auctions.running&&!auctions.single&&auctions.pass.total>0&&prefs.on("ahSummary")){
             String progress=mc.font.plainSubstrByWidth(auctions.progress(),Math.min(190,w-20));
             int end=mc.font.width(progress)+16,top=h-(dest==null?54:84);
-            g.fill(5,top,end,top+15,Menu.BG);
+            g.fill(5,top,end,top+15,layout.back(Menu.BG));
             g.fill(5,top+14,5+(end-5)*auctions.pass.page/auctions.pass.total,top+15,Menu.MINT);
             g.text(mc.font,progress,10,top+3,Menu.MINT);
         }
@@ -577,14 +584,14 @@ public final class Wayfinder implements ClientModInitializer {
         boolean topEcho=echoPosition==EchoMine.TOP;
         if(prefs.on("markers")){
             marker.guidance(mc,g,localLine,skulls,this,p);
-            if(dest!=null)marker.draw(mc,g,p,dest);
+            if(dest!=null)marker.draw(mc,g,p,dest,layout);
         }
         if(dest!=null){
             int size=Math.min(98,Math.min(w/4,h/3));
             if(topEcho)size=Math.min(size,(w-EchoMine.WIDTH)/2-11);
             if(prefs.on("mini")){
                 int x=w-size-6,y=6;
-                g.fill(x-2,y-2,x+size+2,y+size+2,0xe3091721);
+                g.fill(x-2,y-2,x+size+2,y+size+2,layout.back(0xe3091721));
                 Chart.mini(g,this,x,y,size,p,dest);
             }
             int space=Math.min(w-12,255);
@@ -593,7 +600,7 @@ public final class Wayfinder implements ClientModInitializer {
             int tw=mc.font.width(distance);
             String detail=!cue.isEmpty()?cue:queued==null?status:"Next  •  "+Routes.destination(queued.to());
             int top=Math.max(32,h-184);
-            g.fill(5,top,space+5,top+26,0xe20d1924);g.fill(5,top,7,top+26,0xff6fe9c3);
+            g.fill(5,top,space+5,top+26,layout.back(0xe20d1924));g.fill(5,top,7,top+26,0xff6fe9c3);
             g.text(mc.font,mc.font.plainSubstrByWidth(title,space-tw-14),10,top+4,0xffedfafb);
             g.text(mc.font,distance,space-tw,top+4,0xff71f1c5);
             g.text(mc.font,mc.font.plainSubstrByWidth(detail,space-10),10,top+15,0xffa3b9c8);
@@ -606,19 +613,19 @@ public final class Wayfinder implements ClientModInitializer {
             for(int i=0;i<Math.min(cap,clocks.size());i++){
                 var r=clocks.get(i);int color=r.open()?0xff72efbf:0xffffce88;
                 int room=w/2-10;
-                String line=mc.font.plainSubstrByWidth("~ "+r.mine().name()+"  "+r.text(),room);
+                String line=mc.font.plainSubstrByWidth(r.mine().name()+"  "+r.text(),room);
                 int half=mc.font.width(line)/2+4;
-                g.fill(w/2-half,y,w/2+half,y+12,0xdb0b1721);
+                g.fill(w/2-half,y,w/2+half,y+12,layout.back(0xdb0b1721));
                 g.centeredText(mc.font,line,w/2,y+2,color);y+=13;
             }
         }
         if(warning){
             int half=mc.font.width(notice)/2+5;
-            g.fill(w/2-half,y,w/2+half,y+14,0xff6fe9c3);
-            g.centeredText(mc.font,notice,w/2,y+3,0xff0c2731);
+            g.fill(w/2-half,y,w/2+half,y+14,layout.back(Menu.TEAL));
+            g.centeredText(mc.font,notice,w/2,y+3,Menu.MINT);
             y+=15;
         }
-        if(echoPosition!=0)echo.draw(g,mc,p,echoTime,echoPosition,y);
+        if(echoPosition!=0)echo.draw(g,mc,p,echoTime,echoPosition,y,layout);
     }
 }
 

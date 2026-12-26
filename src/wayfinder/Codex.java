@@ -65,7 +65,7 @@ final class Codex {
     record Entry(String name,int tab,String category,String sub,String note,String tags,
                  int icon,String vanilla,List<Row> rows,List<Spot> spots,List<String> facts) {}
     static final String[] TABS={"Items","NPCs","Mobs"};
-    static final String[][] FILTER={{"All","Recipe","Shop","Mines","Drops"},
+    static final String[][] FILTER={{"All","Recipe","Shop","Mines","Drops","Pinned"},
         {"All","Shops","Services"},{"All","Aggressive","Reactive","Passive","Wildlife"}};
     final Map<String,Entry> entries=new LinkedHashMap<>();
     final Map<String,List<Row>> uses=new HashMap<>();
@@ -107,8 +107,12 @@ final class Codex {
         }));
     }
     List<Entry> filter(int tab,int filter,String text,Set<String> saved){
+        return filter(tab,filter,text,saved,Set.of());
+    }
+    List<Entry> filter(int tab,int filter,String text,Set<String> saved,Set<String> tracked){
         String q=lower(text.strip()),group=FILTER[tab][filter];
-        var matches=order.stream().filter(e->e.tab==tab&&(filter==0||group.equals(e.category))&&
+        var matches=order.stream().filter(e->e.tab==tab&&(filter==0||group.equals(e.category)||
+            group.equals("Pinned")&&tracked.contains(e.name))&&
             (saved==null||saved.contains(e.name))&&search.get(e.name).contains(q));
         if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->{
             String title=lower(e.name);
