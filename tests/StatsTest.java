@@ -25,8 +25,8 @@ final class StatsTest {
         var card=HudLayout.statsRows(s,61002);
         check(card.capped()&&card.title().equals("P13")&&card.target().equals("Ready to prestige"),"ready header");
         check(card.balance().equals("629,408 XP")&&card.remaining().contains("53,000"),"exact total and gem cost");
-        check(card.pace().equals("Gems/h   600.00K")&&card.shards().equals("Shards/h   60.00K"),"both wallet rates at cap");
-        check(s.visible(80000)&&HudLayout.statsRows(s,80000).pace().endsWith("Waiting for HUD"),"ready persists without invented rates");
+        check(card.gemRate().equals("Gems/h   600.00K")&&card.shards().equals("Shards/h   60.00K"),"both wallet rates at cap");
+        check(s.visible(80000)&&HudLayout.statsRows(s,80000).gemRate().endsWith("Waiting for HUD"),"ready persists without invented rates");
         check(!s.hud("7.5K\ue0118.52K\ue011",90000)&&!s.hud("\uefcd9K\ue011",90000),"reject unrelated and incomplete wallets");
         check(s.hud(wallet.replace("7.5K","8K").replace("1.71M","1.72M"),121100),"recognize wallet alone");
         check(s.shards.gains==1500&&s.gems.gains==20000&&!s.due(121100),"earn while XP checks paused");
@@ -52,7 +52,50 @@ final class StatsTest {
         s.reset();
         check(!s.visible(210000)&&s.shards.balance<0&&s.gems.balance<0,"explicit reset clears wallet");
     }
+    static void balanceReplies(){
+        var s=new MiningStats();
+        String header="Balances (Miner_1)",gems="\u2022 \ua45b",shards="\u2022 \ua45d";
+        s.hud(hud(13,"6K"),1000);
+        check(!s.balanceDue(1000),"no unsolicited /bal");
+        s.automatic=true;
+        check(s.balanceDue(1000),"initial balance requested in auto mode");
+        s.balPending=true;
+        check(!s.due(1000)&&!s.balanceDue(1000),"serialize both commands");
+        s.message("Balances (Other)\n"+gems+"444K\n"+shards+"22K",1010,"Miner_1");
+        s.message("Other: "+header+"\n"+gems+"444K",1020,"Miner_1");
+        s.message(header+"\n"+shards+"9K",1030,"Miner_1");
+        s.message(header+"\n"+gems+"12,34",1040,"Miner_1");
+        check(s.bal.balance<0&&s.balPending,"ignore other accounts, chat, shards and bad separators");
+        s.message(header+"\n"+gems+"1.23M\n"+shards+"100K",1100,"miner_1");
+        check(!s.balPending&&s.bal.balance==1230000&&s.bal.gains==0&&s.shards.balance==6000,"own baseline only");
+        s.hud(hud(13,"7K"),16000);
+        check(s.table(16000).rates().get(4).equals("--"),"HUD is separate from /bal history");
+        s.message(header,16001,"Miner_1");
+        s.message(gems+"1,230,256.00",16100,"Miner_1");
+        var card=HudLayout.statsRows(s,16100);
+        check(card.gems().equals("Gems   1,230,256")&&card.gain().equals("+256")&&card.gemRate().equals("Gems/h   61.44K"),"normal HUD gem rows");
+        check(s.table(16100).totals().get(4).equals("256")&&s.table(16100).rates().get(4).equals("61.44K"),"refresh cached table");
+        s.message(header,18000,"Miner_1");
+        s.message(gems+"2B",22000,"Miner_1");
+        check(s.bal.balance==1230256,"expire split headers");
+        s.message(header+"\n"+gems+"35.5K",30000,"Miner_1");
+        s.message("XP Info\nTotal XP: 629,408\nReady to prestige",30001);
+        check(s.bal.gains==256&&HudLayout.statsRows(s,30001).pace().equals("Gems needed   17,500"),"spending and fee gap");
+        s.hud(hud(13,"8K"),89999);
+        check(!s.balanceDue(90000),"idle at cap");
+        s.balMined=true;
+        check(!s.balanceDue(89999)&&s.balanceDue(90000)&&!s.due(90000),"balance only at cap, one minute minimum");
+        s.hud(hud(14,"8K"),90001);
+        check(s.bal.gains==256,"prestige keeps balance history");
+        s.reset();
+        check(s.bal.balance<0&&s.bal.gains==0,"reset clears the command baseline");
+        s.message(header+"\n"+gems+"0",91000,"Miner_1");
+        check(s.bal.balance==0,"empty wallet");
+        s.clear();
+        check(!s.automatic&&s.bal.balance<0&&!s.balPending,"disconnect clears command state");
+    }
     static void run() throws Exception {
+        balanceReplies();
         atCap();
         var dir=Files.createTempDirectory("hud-");
         try{

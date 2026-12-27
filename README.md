@@ -63,9 +63,10 @@ Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Trackin
 - **Arrange trackers.** Under **Settings → Map & HUD** or **Settings → Stats**, select **Arrange HUD**. Drag your stats card, mutation progress or alert bar. Right-click a panel to reset it. Press <kbd>Esc</kbd> to finish. Codex stays in its usual position.
 - **Measure a mining session.** Stats start off. Open `/wf stats` and select **Enable stats**. Choose **Read XP** before mining and again after at least 15 seconds. Wayfinder uses the difference between the first and most recent `/xpinfo` totals to estimate XP per hour and the time to fill the last rank. The [prestige requirements](https://minebounds.com/wiki/ranks) include the final XP bar. Gem costs are separate.
 - **Prediction window.** Click to cycle through Session (default), 5, 10, 15, 30 and 60 minutes. This changes hourly rates and prestige ETA while keeping session gains. XP uses readings through the latest sample. Changing windows sends no commands.
-- **Track earnings.** Shard and gem rates count increases in the rounded HUD balances. Rewards count too, and spending between samples can hide gains. Use **Reset session** for a new baseline.
+- **Count gems.** Select **Read gems** or type `/bal`. Your first reply sets the starting balance. Read again after at least 15 seconds to see gems per hour. The card shows your last balance, positive gains and the age of the reading. Other players’ balances are ignored.
+- **Track earnings.** Shards use the Exiles HUD. Gems use HUD estimates until your first `/bal`, then use only your own balance replies. Rounded amounts and spending between samples can hide gains. Rewards count too. Use **Reset** for a new baseline.
 - **Ready to prestige.** At the XP cap, the stats card shows hourly gem and shard gains. XP polling pauses until the next prestige. If you log in at the cap, use `/xpinfo` once. Wallet gains carry over within the same world.
-- **Optional refresh.** Auto starts off. When enabled, it takes a starting `/xpinfo` reading if needed once you close the menu, then checks after mining at most once a minute. Responses remain visible in chat. Changing worlds clears session stats.
+- **Optional refresh.** Auto starts off. Close the menu after enabling it to read `/xpinfo` and `/bal`. Each command runs at most once a minute after mining. The two requests are staggered, and replies stay visible in chat. Changing worlds clears session stats.
 
 | Session rates and prestige estimate | Arrange panels and adjust opacity |
 | --- | --- |

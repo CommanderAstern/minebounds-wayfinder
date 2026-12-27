@@ -437,7 +437,7 @@ public final class Wayfinder implements ClientModInitializer {
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
             if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){
                 journal.mined();
-                if(prefs.on("statsEnabled"))stats.mined=true;
+                if(prefs.on("statsEnabled"))stats.mined=stats.balMined=true;
             }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
@@ -445,7 +445,8 @@ public final class Wayfinder implements ClientModInitializer {
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
             if(!overlay&&active){
                 echo.message(message.getString(513),EchoMine.now());
-                if(prefs.on("statsEnabled"))stats.message(message.getString(1025),MiningStats.now());
+                if(prefs.on("statsEnabled")&&Minecraft.getInstance().player!=null)
+                    stats.message(message.getString(1025),MiningStats.now(),Minecraft.getInstance().player.getGameProfile().name());
             }
             if(overlay&&active&&journal!=null&&!journal.data.quests.isEmpty())
                 journal.live(message.getString(513),System.currentTimeMillis()/1000);

@@ -27,6 +27,8 @@ final class MiningStats {
     // Exiles changes the spacing glyphs as each currency's display width changes.
     private static final String GAP="[\\ue000-\\ue0ff]{1,4}";
     private static final Pattern WALLET=Pattern.compile("^"+BAL+GAP+BAL+GAP);
+    private static final Pattern BAL_HEADER=Pattern.compile("^Balances \\(([A-Za-z0-9_]{1,16})\\)$");
+    private static final Pattern BAL_GEMS=Pattern.compile("^\u2022\\s*\ua45b\\s*((?:[0-9]{1,3}(?:,[0-9]{3}){1,4}|[0-9]{1,15})(?:\\.[0-9]{1,3})?[KMBT]?)$");
     private static final java.lang.reflect.Field EVENTS=events();
     private static java.lang.reflect.Field events(){
         try{
@@ -82,7 +84,13 @@ final class MiningStats {
             return rate<0?"--":small(rate);
         }
     }
-    final Wallet gems=new Wallet(),shards=new Wallet();
+    // Never alternate rounded boss-bar samples with command replies in one series.
+    final Wallet gems=new Wallet(),shards=new Wallet(),bal=new Wallet();
+    private long balUntil,balRequested;
+    boolean balPending,balMined;
+    Wallet gemSource(){return bal.balance>=0?bal:gems;}
+    String gemPace(long t){return bal.balance<0?gems.pace(t):bal.pace(bal.last);}
+    String lastBalance(){return bal.balance<0?"Run /bal":fmt(bal.balance);}
     int prestige=-1;
     String rank="?";
     long seen,firstAt,sampled,infoUntil,requested,deadline;
@@ -94,11 +102,12 @@ final class MiningStats {
     double progress(){return ready()||prestige==40?1:goal(prestige)>0&&xp>=0?Math.min(1,xp/goal(prestige)):0;}
     String status="";
     void clear(){
-        prestige=-1;rank="?";seen=0;automatic=pending=false;requested=0;
+        prestige=-1;rank="?";seen=0;automatic=pending=false;requested=balRequested=0;
         reset();
     }
     void reset(){
-        resetXp();gems.clear();shards.clear();
+        resetXp();gems.clear();shards.clear();bal.clear();
+        balUntil=0;balPending=balMined=false;
     }
     private void resetXp(){
         confirmedReady=receivedTotal=pending=mined=false;
@@ -146,10 +155,29 @@ final class MiningStats {
         table=null;seen=t;
         return true;
     }
-    void message(String message,long t){
-        if(message.length()>1024||infoUntil<t&&!message.contains("XP Info"))return;
+    void message(String message,long t){message(message,t,"");}
+    void message(String message,long t,String player){
+        if(message.length()>1024)return;
+        if(balUntil<t&&infoUntil<t&&!message.contains("XP Info")&&!message.contains("Balances ("))return;
         for(String line:message.split("\\R",16)){
             String s=line.strip();
+            if(s.startsWith("Balances (")){
+                var header=BAL_HEADER.matcher(s);
+                balUntil=header.matches()&&header.group(1).equalsIgnoreCase(player)?t+3500:0;
+                continue;
+            }
+            if(balUntil!=0&&t<=balUntil&&!s.isEmpty()){
+                balUntil=0;
+                var amount=BAL_GEMS.matcher(s);
+                if(amount.matches()){
+                    double value=balance(amount.group(1).replace(",",""));
+                    if(value<=9_007_199_254_740_991L){
+                        bal.sample(value,t);balPending=balMined=false;table=null;
+                        if(status.contains("/bal"))status="";
+                    }
+                    continue;
+                }
+            }
             if(s.equals("XP Info")){infoUntil=t+3500;receivedTotal=false;continue;}
             if(infoUntil==0||t>infoUntil)continue;
             var total=TOTAL.matcher(s);
@@ -214,8 +242,8 @@ final class MiningStats {
         String badge=prestige==40?"Max prestige":ready()?READY:prestige<0?"":"P"+(prestige+1)+" XP ETA   "+eta();
         String fee=prestige>=0&&prestige<40?"P"+(prestige+1)+" also needs "+fmt(cost(prestige))+" gems. ":"";
         var totals=List.of(fmt(xp),fmt(next),fmt(gained()),
-            shards.balance<0?"--":small(shards.gains),gems.balance<0?"--":small(gems.gains));
-        var rates=List.of(goal>0?fmt(goal):"--",fmt(remaining()),small(rate()),shards.pace(t),gems.pace(t));
+            shards.balance<0?"--":small(shards.gains),gemSource().balance<0?"--":small(gemSource().gains));
+        var rates=List.of(goal>0?fmt(goal):"--",fmt(remaining()),small(rate()),shards.pace(t),gemPace(t));
         table=new Table(title,badge,totals,rates,fee,staleShards,staleGems);
         return table;
     }
@@ -226,8 +254,14 @@ final class MiningStats {
     }
     boolean due(long t){
         // Get a baseline before the first block. Further reads require mining activity.
-        return automatic&&!pending&&(xp<0||mined)&&(prestige>=0||gems.balance>=0)&&t-seen<2500&&prestige<40
+        return automatic&&!pending&&!balPending&&(xp<0||mined)&&(prestige>=0||gems.balance>=0)&&t-seen<2500&&prestige<40
             &&remaining()!=0&&autoWait(t)==0;
+    }
+    boolean balanceDue(long t){
+        return automatic&&!pending&&!balPending&&(bal.balance<0||balMined)
+            &&(prestige>=0||gems.balance>=0)&&t-seen<2500
+            &&(requested==0||t-requested>=2000)
+            &&(balRequested==0||t-balRequested>=AUTO_MS)&&(bal.balance<0||t-bal.last>=AUTO_MS);
     }
     String hint(long t){
         if(pending)return "Reading XP...";
@@ -243,12 +277,19 @@ final class MiningStats {
         if(wait>0)return "/xpinfo in "+((wait+999)/1000)+"s";
         return rate()<0?"Run /xpinfo again":"Manual";
     }
-    void request(Wayfinder wf,long t){
+    void request(Wayfinder wf,long t){request(wf,t,false);}
+    void request(Wayfinder wf,long t,boolean wallet){
         var mc=Minecraft.getInstance();
         if(!wf.prefs.on("statsEnabled")||!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
-        if(pending||requested!=0&&t-requested<5000)return;
+        long previous=wallet?balRequested:requested;
+        if(pending||balPending||previous!=0&&t-previous<5000)return;
         if(!ready()&&((prestige<0&&gems.balance<0)||t-seen>3000)){status="Waiting for the Exiles rank HUD";return;}
         if(wf.auctions.running||wf.sync.busy()){status="Wait for the current check to finish";return;}
+        if(wallet){
+            balRequested=t;balPending=true;status="Reading /bal...";
+            mc.getConnection().sendCommand("bal");
+            return;
+        }
         requested=t;deadline=t+8000;pending=true;mined=false;status="Reading /xpinfo...";
         mc.getConnection().sendCommand("xpinfo");
     }
@@ -266,6 +307,12 @@ final class MiningStats {
         if(pending&&t>=deadline){
             pending=automatic=false;status="No XP reply. Try /xpinfo manually.";
         }
-        if(due(t)&&mc.gui.screen()==null&&!wf.sync.busy()&&!wf.auctions.running)request(wf,t);
+        if(balPending&&t-balRequested>=8000){
+            balPending=automatic=false;status="No /bal reply. Try /bal manually.";
+        }
+        if(automatic&&mc.gui.screen()==null&&!wf.sync.busy()&&!wf.auctions.running){
+            if(due(t)&&(balRequested==0||t-balRequested>=2000))request(wf,t);
+            else if(balanceDue(t))request(wf,t,true);
+        }
     }
 }

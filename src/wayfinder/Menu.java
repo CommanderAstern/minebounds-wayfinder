@@ -922,8 +922,8 @@ final class Menu extends Screen {
             action(g,a,y0+bh+2,span,bh,"experience_bottle","Enable stats",palette.selected,palette.accent,()->prefs.set("statsEnabled",true));
             g.enableScissor(a,y0+2*bh+4,a+span,bottom);
             int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,palette.text);
-            line=wrapped(g,"Manual mode uses two /xpinfo readings at least 15 seconds apart. Use Read XP before and after mining.",a+5,line+6,span-10,palette.muted);
-            wrapped(g,"Auto is optional. It takes a starting reading, then checks after mining at most once a minute.",a+5,line+6,span-10,palette.muted);
+            line=wrapped(g,"Read XP uses /xpinfo. Read gems uses /bal. Take two readings at least 15 seconds apart for rates.",a+5,line+6,span-10,palette.muted);
+            wrapped(g,"Optional Auto takes a starting reading, then checks each command at most once a minute after mining.",a+5,line+6,span-10,palette.muted);
             g.disableScissor();
             return;
         }
@@ -942,7 +942,7 @@ final class Menu extends Screen {
                 int tx=l+half-6-font.width(value);
                 g.fill(l,b,l+half,b+rowHeight-1,i%2==0?palette.panel:palette.bg);
                 text(g,(j==0?STATS_LEFT:STATS_RIGHT).get(i),l+5,b+(rowHeight-8)/2,palette.muted,tx-l-7);
-                text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:palette.text,half-4);
+                text(g,value,tx,b+(rowHeight-8)/2,i==3?0xff8dd6ff:i==4?palette.gold:palette.text,half-4);
             }
             b+=rowHeight;
         }
@@ -951,11 +951,15 @@ final class Menu extends Screen {
         b+=4;
         String note=!s.status.isEmpty()?s.status:!s.visible(t)?"Waiting for the Exiles rank HUD":
             s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
-        text(g,note,a+3,b,palette.muted,span-6);b+=11;
-        int third=span/3;
-        action(g,a,b,third-2,bh,"experience_bottle","Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
-        button(g,a+third,b,third-2,bh,"Auto  "+(s.automatic?"ON":"OFF"),s.automatic?palette.selected:palette.raised,palette.text,()->s.automatic=!s.automatic);
-        button(g,a+2*third,b,span-2*third,bh,"Reset session",palette.raised,palette.text,()->s.reset());
+        String wallet=s.bal.balance<0?"Gems from HUD":"Last /bal   "+s.lastBalance();
+        int wx=a+span-font.width(wallet)-4;
+        text(g,note,a+3,b,palette.muted,wx-a-9);
+        text(g,wallet,wx,b,palette.gold,span-6);b+=11;
+        int third=span/3,q=span/4;
+        action(g,a,b,q-2,bh,"experience_bottle","Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
+        action(g,a+q,b,q-2,bh,"emerald","Read gems",palette.selected,palette.gold,()->s.request(wf,MiningStats.now(),true));
+        button(g,a+2*q,b,q-2,bh,"Auto "+(s.automatic?"ON":"OFF"),s.automatic?palette.selected:palette.raised,palette.text,()->s.automatic=!s.automatic);
+        button(g,a+3*q,b,span-3*q,bh,"Reset",palette.raised,palette.text,()->s.reset());
         b+=bh+2;
         button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),palette.raised,palette.accent,()->prefs.toggle("statsHud"));
         action(g,a+third,b,third-2,bh,"item_frame","Arrange HUD",palette.raised,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
@@ -966,8 +970,8 @@ final class Menu extends Screen {
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
             int n=wrapped(g,table.cost()+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,palette.text);
-            n=wrapped(g,"Auto reads /xpinfo on close, then at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,palette.muted);
-            wrapped(g,"Estimates count increases in rounded HUD balances, including rewards. Spending between samples can hide gains.",a+3,n+5,span-8,palette.muted);
+            n=wrapped(g,"Auto reads /bal and /xpinfo on close, then each at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,palette.muted);
+            wrapped(g,"Your first /bal starts the gem counter. Rounding and spending between readings can hide earnings.",a+3,n+5,span-8,palette.muted);
             g.disableScissor();
         }
     }

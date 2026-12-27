@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.5
+WAYFINDER FOR MINEBOUNDS   /   1.9.6
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.5.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.6.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.5
+TOOLS IN 1.9.6
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
@@ -36,11 +36,12 @@ In Amethyst, lavender replaces mint and rough routes are pink.
 STATS AND MOVABLE PANELS
 Stats start off. Open /wf stats or M > Settings > Stats > Enable stats.
 Disable stats clears the session and hides the tracker. Read XP sends /xpinfo once.
+Read gems uses /bal. Your first personal reply starts the gem counter.
 Take a reading before and after mining, at least 15 seconds apart.
 Session mode uses the first and latest XP totals, including idle
 time between them. Auto starts off each session. When enabled it takes a
 starting reading on menu close if needed, then checks after mining at
-most once a minute. Replies stay in chat.
+most once a minute per command. Replies stay in chat.
 Click Prediction window to switch all hourly rates and XP ETA between
 Session (default), 5, 10, 15, 30 and 60 minutes. Gains stay session totals.
 XP uses readings within that window up to the latest /xpinfo. Rates
@@ -52,9 +53,10 @@ Auto pauses XP reads until the next prestige. If you log in at the cap,
 run /xpinfo once to confirm it. Wallet tracking continues across prestige
 in the same world and waits for fresh balances when the HUD is missing.
 Costs and XP targets come from https://minebounds.com/wiki/ranks.
-Shard and gem gains count increases in the rounded Exiles HUD balances.
+Shard gains use the Exiles HUD. Gem gains use HUD estimates until the
+first /bal, then count increases only between your own /bal replies.
 These estimates include rewards and can miss gains spent between readings.
-Reset session for a fresh baseline. Changing worlds resets the tracker.
+Choose Reset for a fresh baseline. Changing worlds resets the tracker.
 
 Choose Arrange HUD under Map & HUD or Stats. Drag the stats card, mutation
 stack, crafting tracker or notification bar. Right-click a panel to reset
