@@ -52,7 +52,7 @@ final class CodexTest {
             check(portrait!=null&&craft!=null&&portrait==craft.book.portraits.get("Crystal Elk"),"shared portrait catalogue");
             check(craft==wf.crafting()&&craft.quantity("Lynx Claws")==2,"load pins once from current preferences");
             check(wf.portrait("Crystal Elk")==portrait,"portrait reuse after crafting opens");
-        }finally{gate.countDown();wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{gate.countDown();wf.worker.shutdownNow();}
     }
     static void run() throws Exception {
         descriptions();

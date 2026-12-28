@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.6
+WAYFINDER FOR MINEBOUNDS   /   1.9.7
 
 An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
 No companion app, account link or server plugin is required.
@@ -8,11 +8,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.6.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.7.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.6
+TOOLS IN 1.9.7
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
@@ -25,7 +25,9 @@ When you return, detailed tiles reload over the overview.
 STYLE
 Open M > Settings. Hover over a category icon for its name and purpose.
 Interface includes Map & HUD and Codex. Tracking includes Stats, Mutations,
-Echo and AH scan. Extras includes Fun and Dev.
+Echo and Market. Extras includes Fun and Dev.
+Hover over an info bubble (i) to see why server commands require a click.
+You choose each menu action. Wayfinder reads the screens you open.
 Open Map & HUD. Choose Obsidian (default), Classic or Amethyst.
 In Obsidian, click a map filter or the search box to open the destination
 list. The icon rail switches screens. Compact windows use horizontal tabs.
@@ -39,9 +41,8 @@ Disable stats clears the session and hides the tracker. Read XP sends /xpinfo on
 Read gems uses /bal. Your first personal reply starts the gem counter.
 Take a reading before and after mining, at least 15 seconds apart.
 Session mode uses the first and latest XP totals, including idle
-time between them. Auto starts off each session. When enabled it takes a
-starting reading on menu close if needed, then checks after mining at
-most once a minute per command. Replies stay in chat.
+time between them. Each button requests one reading. Replies stay in
+chat. Mining and closing the menu send no commands.
 Click Prediction window to switch all hourly rates and XP ETA between
 Session (default), 5, 10, 15, 30 and 60 minutes. Gains stay session totals.
 XP uses readings within that window up to the latest /xpinfo. Rates
@@ -49,9 +50,9 @@ need two readings at least 15 seconds apart. Waiting for HUD means the
 wallet is unavailable. Changing the window makes no extra server requests.
 XP ETA is time to fill the final rank at that rate. You also need gems.
 At the XP cap the card shows Ready to prestige, gems/h and shards/h.
-Auto pauses XP reads until the next prestige. If you log in at the cap,
-run /xpinfo once to confirm it. Wallet tracking continues across prestige
-in the same world and waits for fresh balances when the HUD is missing.
+If you log in at the cap, run /xpinfo once to confirm it.
+Wallet tracking continues across prestige in the same world and waits
+for fresh balances when the HUD is missing.
 Costs and XP targets come from https://minebounds.com/wiki/ranks.
 Shard gains use the Exiles HUD. Gem gains use HUD estimates until the
 first /bal, then count increases only between your own /bal replies.
@@ -142,49 +143,25 @@ Opening its upgrade screen again adds it back. The default offset leaves
 one panel width above the cards for boosters. Click Position to change it.
 When the cards cannot all fit, additional groups rotate every six seconds.
 
-Background quest checks are optional. Use /enchants and go directly to
-an enchant > Modify > Upgrades once per enchant after joining. Check
-M > Enchants > Progress for Learned. Wayfinder matches the item tooltip
-name and the Modify and Upgrades labels in the server menu. Sync refreshes a specific quest.
-Check now refreshes the oldest learned quest. Background checks silence
-the enchant page sounds. Manual menu navigation keeps its sounds.
-Auto starts off and checks once when a learned quest reaches its estimated block goal.
-If the server reports fewer blocks, mine the remaining amount for a new
-check. Separate automatic checks are spaced at least 30 seconds apart.
-A confirmed goal stops checks for that upgrade. No periodic polling.
+When your estimate reaches the goal, a reminder prompts you to check
+the server count. Select Open Enchants under Progress or type /enchants.
+Choose the enchant and open Modify > Upgrades yourself. If the server
+shows fewer blocks, mine the remaining amount. You decide when to upgrade.
 Once the server confirms the final 99 to 100 block goal, its bar disappears.
 The quest stays under Progress until the menu shows the enchant at max level.
-The tracker waits for AH, uses fresh controls and stops on a changed
-menu. Repeat the direct path for a new level. Upgrade manually.
 
 The estimate includes one block per local pickaxe break since the last
 exact reading. An explicit action-bar count can refresh a matching quest.
 Opening Upgrades resets the estimate to the server count.
 
-M > Market or /wf ah shows local asking prices. Auto starts off
-each time you join a world. With Auto off, manually browsing /ah still
-records visible listings.
-Refresh sends /ah once in the background and reads the returned public
-page. It preserves filters and never presses Next. It cannot see prices
-on other pages. Auto repeats this after the configured interval.
-Use Settings > AH scan > Mode to choose One page or All pages. Changing
-modes stops the current scan. Both run while playing or using Wayfinder.
-All pages reads Browse replies in the background. It clears a saved search
-if shown, returns to page one when needed and follows the Next Page control
-once per page. The default wait is 0.6 seconds after each reply, plus server
-latency. Slower settings are available. By default the next starts 10 minutes
-after completion. Use Stop or turn Auto off to cancel. Unread counts
-pages with no recognized asks. Wayfinder continues only when the next
-page control is identified. An unexpected page, missing control or timeout
-ends the pass. The HUD can show progress during play. Scan failures
-stay in the background and personal or unrelated dialogs still open.
-Auto retries from page one after 10 to 40 minutes.
-Scan all retries immediately. Opening /ah or /enchants yourself takes priority
-and ends the pass. Other menus pause it. If a page button gets stale, the scanner
-reopens /ah and follows verified Next Page buttons to the first unread page.
-It stops after three unsuccessful reopens at the same checkpoint. It never
-selects, buys, sells or removes listings.
-Server rules and availability can change. Use Auto only where allowed.
+MARKET
+
+M > Market or /wf ah shows your saved asking prices. Select Open AH or
+type /ah to open the server's auction house. Choose your search, sort
+order and pages. Wayfinder records only the listings on pages you open.
+When you close the auction house, it leaves your filters alone.
+To refresh a price, view that item's listings again.
+
 Prices are observations at different times. Listings can shift between
 pages. The Prices and Watchlist charts show mean public asking prices per item.
 Choose 6h, 24h or 7d. Hover a point for its local time and sample count.
@@ -193,8 +170,7 @@ Blank periods have no samples. Older data uses the last recorded sighting.
 The most recent window can be incomplete. Price charts keep up to
 65,536 item samples across all windows. These are not sale prices.
 
-Settings > AH scan controls automatic scans, page delay, repeat interval,
-completion notices and vendor alerts. You can also use Market > Scan settings.
+Open Settings > Market to adjust alerts and minimum profit.
 Settings > Dev previews a watchlist or vendor alert on the left HUD for
 nine seconds. Test alerts never send a command or add a price.
 Settings > Fun > ranka only mode hides new MEMBER chat messages locally.
@@ -202,13 +178,13 @@ This optional filter is off by default and uses the current rank badge.
 Vendor alerts compare public asks per unit with gem sell values shown
 in Collector, Black Market or Rogue Banker tooltips. Visit the vendor, view items
 in your inventory or browse /ah to learn values. Vendor alerts work only
-as listings are read. They do not start automatic scans. Below vendor
-lists matches seen in the last 30 minutes. Quotes expire after a day.
+as you browse. Below vendor lists matches seen in the last 30 minutes.
+Quotes expire after a day.
 Vendor alerts and Below vendor skip damaged items. For gear with a known
 durability limit, Wayfinder must be able to verify full durability.
-Earlier scans stay in history. Refresh the listings to check their
+Earlier listings stay in history. View the listings again to check their
 condition. Watchlist limits still apply regardless of durability.
-Settings > AH scan > Min profit margin sets a 0–99% minimum for vendor
+Settings > Market > Min profit margin sets a 0–99% minimum for vendor
 alerts and Below vendor. Use +/- 1 or 5 points, or click the percentage
 to reset. At 0%, any positive profit qualifies. At 10%, a stack worth
 6,000 gems qualifies at 5,400 or less. Margin is gross profit divided by
@@ -234,12 +210,9 @@ rolls can share a name. Prices are not verified sales. Listings with
 the same name, seller, quantity and price may merge when revisited.
 The history uses up to 3,000 sightings within seven days. Personal
 listings retain the last status actually shown in My Listings.
-A public offer absent from one complete Browse pass shows Missed once.
-After two it shows Missing. The time is the last actual sighting.
-A matching offer resets the count. One-page refreshes and incomplete
-passes cannot mark offers absent. Missing offers leave Below vendor
-but stay in price history. A sale, expiry and withdrawal can all look
-the same in Browse. Page changes during a scan can also hide offers.
+An offer can move between pages, expire or be withdrawn. The time shown
+is when you last saw the offer. Leaving a page does not mark its offers
+as missing or sold.
 
 Quest, auction summaries and limits stay in config/wayfinder/journal-
 <player UUID>.json. Menu readings and mutation summaries are processed locally.

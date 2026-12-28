@@ -28,43 +28,19 @@ final class ExtrasTest {
     }
     static void run()throws Exception{
         settingsLayout();
-        Verify.check(Auctions.matches("ɴᴇxᴛ ᴘᴀɢᴇ\nPage 2 of 319",false,2),"next page");
-        Verify.check(Auctions.matches("ᴄʟᴇᴀʀ ꜱᴇᴀʀᴄʜ\nreset",true,1),"clear search");
-        Verify.check(!Auctions.matches("Buy\nPage 2 of 319",false,2)&&!Auctions.matches("Next page\nPage 3 of 319",false,2),"bad links");
-        var page=Auctions.page(Journal.fields("BROWSE\nMY LISTINGS 1...\nSELL\nexperience\nx\nNEWEST\n1/9"));
-        Verify.check(page.filtered()&&page.pages()==9&&page.index()==1,"filter detection");
-        Verify.check(Auctions.page(Journal.fields("BROWSE\nMY LISTINGS 1...\nSELL\nYour listings\n1/9"))==null,"ignore personal");
-        Verify.check(Auctions.snapshot(Journal.fields("Browse\nmy listings\nSell\nNEWEST\n47 / 291")),"non-first single page");
-        Verify.check(!Auctions.snapshot(Journal.fields("Browse\nMY LISTINGS\nSELL\nYour listings\n1/2")),"own offers pass through");
-        Verify.check(!Auctions.snapshot(Journal.fields("BROWSE\nSELL\nAnother menu")),"unrelated server dialogs");
-        Verify.check(Auctions.infer(List.of("Next page\nPage 2 of 317")).index()==1,"first from next");
-        Verify.check(Auctions.infer(List.of("Previous page\nPage 3 of 4")).index()==4,"last from previous");
-        Verify.check(Auctions.infer(List.of("Next page\nPage 2 of 3","Previous page\nPage 1 of 3"))==null,"conflicting links");
-        Verify.check(Auctions.infer(List.of("Buy item\nPage 2 of 3"))==null,"no listing interaction");
-        Verify.check(Auctions.matches("Previous page\nPage 2 of 12","previous page",2),"resume on later page");
-        var scan=new Auctions(null);
-        scan.running=scan.waiting=true;
-        scan.cancel();
-        Verify.check(scan.listening(System.currentTimeMillis())&&!scan.running,"discard late reply after stop");
-        scan.interrupt();Verify.check(!scan.listening(System.currentTimeMillis()),"manual auction command wins");
-        scan.toggle();scan.reset();
-        Verify.check(!scan.enabled()&&!scan.manual&&!scan.running&&!scan.listening(0),"reset clears opt-in and pending work");
-        var pass=new Auctions.Pass();
+        Verify.check(Journal.browse(Journal.fields("BROWSE\nMY LISTINGS 1...\nSELL\nexperience\nx\nNEWEST\n1/9")),"filtered page");
+        Verify.check(Journal.personal(Journal.fields("Browse\nMY LISTINGS\nSELL\nYour listings\n1/2")),"personal listing");
+        Verify.check(!Journal.browse(Journal.fields("BROWSE\nSELL\nAnother menu")),"unrelated server dialog");
         var history=new Journal(null);
         for(int n=1;n<=317;n++){
             var lines=new StringBuilder("BROWSE\nMY LISTINGS 1...\nSELL\nNEWEST\n"+n+"/317\n");
             if(n!=63)for(int i=1;i<=5;i++){
                 lines.append(100*n+i).append("\nExample ×2\nby Player ").append(n%2==0?"—":"-").append(" 3h ago\n");
             }
-            var fields=Journal.fields(lines.toString());
-            var pageData=Auctions.page(fields);
-            Verify.check(pass.accepts(pageData)&&pass.expected()==n,"order");
-            pass.record(pageData,Journal.offers(fields,n),history,n);
-            Verify.check(!pass.accepts(pageData)&&pass.complete()==(n==317),"duplicates and last page");
+            history.observe(lines.toString(),n);
         }
-        Verify.check(pass.gaps==1&&pass.count==1580&&history.data.history.size()==1580&&history.data.history.getLast().unit()==15852.5,"skip unknown page without invented asks");
-        Verify.check(!new Auctions.Pass().accepts(new Auctions.Page(3,317,false)),"refuse unexpected jump");
-        System.out.println("317 simulated AH pages, one unread and 1,580 parsed asks passed.");
+        Verify.check(history.data.history.size()==1580&&history.data.history.getLast().unit()==15852.5,"skip unknown page without invented asks");
+        System.out.println("317 visible AH pages, one unread and 1,580 parsed asks passed.");
         var entries=new ArrayList<List<String>>();
         entries.add(List.of("ᴛɪᴇʀ ɪ\ue123ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ"," | ᴍᴜᴛᴀᴛɪᴏɴ ʟᴇᴠᴇʟ: 1/5"));
         for(var m:Book.all.stream().filter(e->e.name().equals("Archaeologist")).findFirst().get().mutations())
@@ -94,7 +70,7 @@ final class ExtrasTest {
         }
         Verify.check(DetailMap.color(DetailMap.pack(120,0xabcdef))==0xaacdef,"pack");
         Files.delete(dir);
-        System.out.println("Auction controls, mutation cards, icons and HD terrain passed.");
+        System.out.println("Visible listings, mutation cards, icons and HD terrain passed.");
     }
     public static void main(String[] args)throws Exception{
         var map=new DetailMap(Path.of(args[0]));map.load(new Atlas.Ground());

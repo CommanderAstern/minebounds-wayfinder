@@ -210,25 +210,7 @@ public final class Wayfinder implements ClientModInitializer {
     Prefs prefs;
     final MiningStats stats=new MiningStats();
     HudLayout layout;
-    final Auctions auctions=new Auctions(this);
     final MutationReader mutations=new MutationReader();
-    final QuestSync sync=new QuestSync(this);
-    public static void menuClick(net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket action){
-        var a=Auctions.instance;
-        if(a!=null&&a.wf.active&&Minecraft.getInstance().isSameThread())a.wf.sync.clicked(action);
-    }
-    public static boolean quietQuestSound(net.minecraft.network.protocol.game.ClientboundSoundPacket packet){
-        // Packet handlers also run on the network thread before Minecraft schedules playback.
-        if(!Minecraft.getInstance().isSameThread())return false;
-        var a=Auctions.instance;
-        return a!=null&&a.wf.active&&a.wf.sync.consumePageSound(packet.getSound().value().location(),System.currentTimeMillis());
-    }
-    public static boolean scanResponse(net.minecraft.server.dialog.Dialog d){
-        var a=Auctions.instance;
-        if(a==null||!a.wf.active||a.wf.journal==null)return false;
-        if(a.listening(System.currentTimeMillis())&&a.accept(d))return true;
-        return a.wf.sync.accept(d);
-    }
     Journal journal;
     Object lastScreen;
     void sampleMenu(Minecraft mc){
@@ -278,7 +260,7 @@ public final class Wayfinder implements ClientModInitializer {
             if(icon!=null&&width>=163){Menu.sprite(g,icon,l,b+5,16);l+=21;}
             if(slot==upgradeLabels.size())upgradeLabels.add(new UpgradeLayout.Labels());
             var labels=upgradeLabels.get(slot);
-            labels.update(q,sync.state(q),a+width-l,second,mc.font.getSplitter());
+            labels.update(q,q.status(),a+width-l,second,mc.font.getSplitter());
             g.text(mc.font,labels.title,l,b+4,palette.text);
             g.text(mc.font,labels.levels,a+width-6-labels.levelWidth,b+4,palette.muted);
             g.text(mc.font,labels.progress,l,b+15,color);
@@ -437,7 +419,6 @@ public final class Wayfinder implements ClientModInitializer {
         net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents.AFTER.register((level,player,pos,state)->{
             if(active&&world==level&&journal!=null&&player==Minecraft.getInstance().player&&(player.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE))){
                 journal.mined();
-                if(prefs.on("statsEnabled"))stats.mined=stats.balMined=true;
             }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->overlay||!muted(message));
@@ -477,11 +458,6 @@ public final class Wayfinder implements ClientModInitializer {
                     g.centeredText(mc.font,msg,w/2,h-19,journal.bargain?palette.gold:palette.accent);
                 });
         });
-        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(cmd->{
-            if(!active)return;
-            if(cmd.matches("(?i)/?(ah|auction|auctionhouse|enchants)( .*)?"))auctions.interrupt();
-            sync.command(cmd);
-        });
         registerPins();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,Identifier.fromNamespaceAndPath("mb_wayfinder","navigation"),this::render);
@@ -506,7 +482,7 @@ public final class Wayfinder implements ClientModInitializer {
     private void tick(Minecraft mc){
         boolean open=false;while(key.consumeClick())open=true;
         if(world!=mc.level){
-            auctions.reset();sync.reset();echo.reset();stats.clear();
+            echo.reset();stats.clear();
             mutations.clear();art.clear();upgradeLabels.clear();
             if(crafts!=null)crafts.clearCounts();
             if(journal!=null&&!worker.isShutdown())journal.flush(worker);
@@ -532,12 +508,10 @@ public final class Wayfinder implements ClientModInitializer {
         journal.vendorMargin=prefs.vendorMargin();
         journal.vendorProfit=prefs.vendorProfit();
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
-        if(age%10==1&&prefs.on("statsEnabled"))stats.tick(this,mc);
+        if(age%10==1&&prefs.on("statsEnabled"))stats.tick(mc);
         sampleMenu(mc);
         if(age%6==0)try{mutations.sample(mc,journal);}
         catch(RuntimeException ex){prefs.issue="Unsupported mutation menu";}
-        sync.tick(mc);
-        if(!sync.busy()||auctions.running)auctions.tick(mc);
         if(age%60==0)journal.flush(worker);
         long now=System.currentTimeMillis()/1000;
         if(now!=second){if(second==0)second=now-1;refresh(now);}
@@ -661,13 +635,6 @@ public final class Wayfinder implements ClientModInitializer {
         layout.card(g,false);
         if(Codex.enabled(prefs)&&prefs.values.containsKey(Crafting.KEY))drawCrafting(g,false);
         if(journal!=null)journalHud(g,mc);
-        if(auctions.running&&!auctions.single&&auctions.pass.total>0&&prefs.on("ahSummary")){
-            String progress=mc.font.plainSubstrByWidth(auctions.progress(),Math.min(190,w-20));
-            int end=mc.font.width(progress)+16,top=h-(dest==null?54:84);
-            g.fill(5,top,end,top+15,layout.back(palette.bg));
-            g.fill(5,top+14,5+(end-5)*auctions.pass.page/auctions.pass.total,top+15,palette.accent);
-            g.text(mc.font,progress,10,top+3,palette.accent);
-        }
         Point p=here(mc);
         long echoTime=EchoMine.now();
         int echoPosition=echo.visiblePosition(prefs,p,echoTime);

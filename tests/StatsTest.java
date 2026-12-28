@@ -11,12 +11,10 @@ final class StatsTest {
         String end="XP Info\n\u2022 Total XP: 629,408.00\n\u2022 Ready to prestige";
         String wallet="\uefcd\uf0641.71M\ue0127.5K\ue0118.52K";
         s.hud(hud(13,"6.5K"),1000);
-        s.automatic=true;
         s.message("XP Info\nTotal XP: 599,789.37\nXP to next rank: 2,225.63",1000);
         check(!s.ready()&&HudLayout.statsRows(s,1000).pace().startsWith("XP/h"),"normal XP card");
         check(s.hud("\uefcc\ue00113-\ua90a"+wallet,61000),"wallet survives a changed rank label");
-        s.mined=true;
-        check(s.due(61000),"last XP check allowed on changed label");
+        check(s.xp==599789.37&&s.hint(61000).equals("Run /xpinfo again"),"changed label keeps the manual XP sample");
         s.message("XP Info",61000);
         s.message("\u2022 Total XP: 629,408.00",61001);
         s.message("\u2022 Ready to prestige",61002);
@@ -29,9 +27,9 @@ final class StatsTest {
         check(s.visible(80000)&&HudLayout.statsRows(s,80000).gemRate().endsWith("Waiting for HUD"),"ready persists without invented rates");
         check(!s.hud("7.5K\ue0118.52K\ue011",90000)&&!s.hud("\uefcd9K\ue011",90000),"reject unrelated and incomplete wallets");
         check(s.hud(wallet.replace("7.5K","8K").replace("1.71M","1.72M"),121100),"recognize wallet alone");
-        check(s.shards.gains==1500&&s.gems.gains==20000&&!s.due(121100),"earn while XP checks paused");
+        check(s.shards.gains==1500&&s.gems.gains==20000&&s.ready(),"wallet gains at XP cap");
         s.hud(hud(14,"9K"),122000);
-        check(!s.ready()&&s.due(122000)&&s.xp<0&&s.shards.gains==2500&&s.gems.gains==20000,"resume XP without losing wallet history");
+        check(!s.ready()&&s.hint(122000).equals("Run /xpinfo")&&s.xp<0&&s.shards.gains==2500&&s.gems.gains==20000,"new prestige needs a manual XP reading and keeps wallet history");
         check(!HudLayout.statsRows(s,122000).capped(),"ordinary card returns");
         s.clear();
         s.message(end,130000);
@@ -56,11 +54,8 @@ final class StatsTest {
         var s=new MiningStats();
         String header="Balances (Miner_1)",gems="\u2022 \ua45b",shards="\u2022 \ua45d";
         s.hud(hud(13,"6K"),1000);
-        check(!s.balanceDue(1000),"no unsolicited /bal");
-        s.automatic=true;
-        check(s.balanceDue(1000),"initial balance requested in auto mode");
+        check(!s.balPending&&s.lastBalance().equals("Run /bal"),"HUD alone leaves the balance prompt visible");
         s.balPending=true;
-        check(!s.due(1000)&&!s.balanceDue(1000),"serialize both commands");
         s.message("Balances (Other)\n"+gems+"444K\n"+shards+"22K",1010,"Miner_1");
         s.message("Other: "+header+"\n"+gems+"444K",1020,"Miner_1");
         s.message(header+"\n"+shards+"9K",1030,"Miner_1");
@@ -82,9 +77,7 @@ final class StatsTest {
         s.message("XP Info\nTotal XP: 629,408\nReady to prestige",30001);
         check(s.bal.gains==256&&HudLayout.statsRows(s,30001).pace().equals("Gems needed   17,500"),"spending and fee gap");
         s.hud(hud(13,"8K"),89999);
-        check(!s.balanceDue(90000),"idle at cap");
-        s.balMined=true;
-        check(!s.balanceDue(89999)&&s.balanceDue(90000)&&!s.due(90000),"balance only at cap, one minute minimum");
+        check(s.lastBalance().equals("35,500")&&!s.balPending&&!s.pending,"wallet and XP stay manual at the cap");
         s.hud(hud(14,"8K"),90001);
         check(s.bal.gains==256,"prestige keeps balance history");
         s.reset();
@@ -92,7 +85,7 @@ final class StatsTest {
         s.message(header+"\n"+gems+"0",91000,"Miner_1");
         check(s.bal.balance==0,"empty wallet");
         s.clear();
-        check(!s.automatic&&s.bal.balance<0&&!s.balPending,"disconnect clears command state");
+        check(s.bal.balance<0&&!s.balPending&&!s.pending,"disconnect clears command state");
     }
     static void run() throws Exception {
         balanceReplies();
@@ -185,15 +178,12 @@ final class StatsTest {
         check(units.shards.balance==3750000000000L,"decimal trillions");
         check(MiningStats.small(1.23e9).equals("1.23B")&&MiningStats.small(units.shards.balance).equals("3.75T"),"compact wallet rates");
         var s=new MiningStats();
-        check(!s.automatic&&!s.hud("1.7M 6.58K",1),"requires HUD markers");
+        check(!s.hud("1.7M 6.58K",1),"requires HUD markers");
         check(s.hud(hud(13,"6.58K"),1000)&&s.prestige==13&&s.rank.equals("P"),"prestige and rank");
         check(s.gems.balance==1700000&&s.shards.balance==6580,"wallet order");
-        check(!s.due(1000)&&s.hint(1000).equals("Run /xpinfo"),"manual mode never polls");
-        s.automatic=true;
-        check(!s.mined&&s.due(1000),"auto starts before mining");
+        check(!s.pending&&!s.balPending&&s.hint(1000).equals("Run /xpinfo"),"HUD prompts for a manual reading");
         s.pending=true;
-        check(!s.due(1000),"no duplicate request");
-        s.automatic=false;
+        check(s.hint(1000).equals("Reading XP..."),"explicit read waits for a response");
         var before=s.table(1001);
         s.message("Player: Total XP: 500",1001);
         s.message("• Total XP: 100",1001);
@@ -207,29 +197,23 @@ final class StatsTest {
         s.message("Melee Lvl 20 · 25,980/27,233 XP (1,253 to go)",1004);
         check(s.xp==364752.20&&s.next==7089.8&&Math.abs(s.remaining()-264655.8)<.01,"rank versus prestige");
         check(s.eta().equals("--")&&s.rate()<0,"no fabricated rate");
-        check(s.hint(15002).equals("/xpinfo in 1s")&&s.hint(16002).equals("Run /xpinfo again"),"manual next step");
+        check(!s.pending&&s.hint(15002).equals("Wait 1s to read XP")&&s.hint(16002).equals("Run /xpinfo again"),"manual next step");
         s.hud(hud(13,"6.78K"),61000);
-        s.automatic=true;
-        check(!s.due(61002)&&s.hint(61002).equals("Mine to refresh"),"no idle polling");
-        s.automatic=false;
+        check(!s.pending&&!s.balPending&&s.sampled==1002&&s.hint(61002).equals("Run /xpinfo again"),"HUD changes do not advance manual readings");
         check(s.shards.gains==200&&s.shards.hourly(61000)==12000,"session shard rate");
         s.hud(hud(13,"5K"),61001);
         check(s.shards.gains==200,"spending is not earnings");
-        s.mined=true;check(!s.due(61002),"manual by default");
-        s.automatic=true;
-        check(!s.due(61001)&&s.due(61002),"respect mining interval");
-        check(s.hint(61001).equals("Auto in 1s"),"auto countdown");
         s.message("XP Info\n• Total XP: 365,752.20\n• XP to next rank: 6,089.80",61002);
         check(s.rate()==60000&&s.gained()==1000&&s.eta().equals("4h 23m"),"two XP endpoints");
         s.message("XP Info\n• Total XP: 629,408",122000);
-        check(s.eta().equals("Ready to prestige")&&!s.due(122001),"complete");
+        check(s.eta().equals("Ready to prestige")&&s.hint(122001).equals(MiningStats.READY),"complete");
         s.hud(hud(14,"5K"),123001);
         check(s.xp<0&&s.rate()<0&&s.next<0,"prestige resets rates");
         check(MiningStats.goal(0)==69999&&MiningStats.goal(39)==1999999&&MiningStats.goal(40)==0,"prestige boundaries");
         check(MiningStats.cost(13)==53000&&MiningStats.cost(16)==64000&&MiningStats.cost(39)==120000,"gem costs");
         check(s.table(123001).badge().startsWith("P15")&&s.table(123001).totals().get(0).equals("--"),"fresh prestige table");
         s.clear();check(s.table(123001).badge().isEmpty()&&s.table(123001).cost().isEmpty(),"clear settings table");
-        check(!s.automatic&&s.shards.balance<0&&s.prestige<0,"world reset");
-        System.out.println("Session stats, wallet rounding, XP goal, rates, resets and cooldown passed.");
+        check(!s.pending&&!s.balPending&&s.shards.balance<0&&s.prestige<0,"world reset");
+        System.out.println("Manual readings, wallet rounding, XP goal, rates and resets passed.");
     }
 }

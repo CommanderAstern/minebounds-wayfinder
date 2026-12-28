@@ -16,6 +16,7 @@ class Verify {
         CodexTest.run();
         JournalTest.run();
         AtlasMarketTest.run();
+        ManualActionsTest.run();
         EchoMineTest.run();
         ExtrasTest.run();
         GuidanceTest.run();
@@ -32,20 +33,12 @@ class Verify {
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(0,0,1),2,pin)),"obstruction");
         check(!Double.isFinite(Plushies.alongRay(eye,new Vec3(1,0,0),5,pin)),"miss");
         var folder=Files.createTempDirectory("wf-check");
-        for(int old=1;old<=4;old++){
-            Files.writeString(folder.resolve("settings.properties"),"ahDelay="+old);
-            var migrated=new Prefs(folder);
-            int preset=migrated.num("ahPageDelay",1,5);
-            check(Auctions.DELAYS[preset-1]==new int[]{600,2500,3000,5000}[old-1],"AH timing migration");
-        }
-        Files.delete(folder.resolve("settings.properties"));
         Prefs cfg=new Prefs(folder);
         check(!cfg.on("lowPower"),"full quality by default");
         cfg.toggle("lowPower");
         check(new Prefs(folder).on("lowPower")&&cfg.on("motion"),"low power retains map motion setting");
         cfg.toggle("lowPower");
-        check(!cfg.on("ahAllPages")&&new Auctions(null).refresh(),"fresh install defaults to one response");
-        check(!cfg.on("rankaOnly")&&cfg.on("ahSummary"),"mute opt-in and scan summary defaults");
+        check(!cfg.on("rankaOnly"),"chat filter stays opt-in");
         check(Wayfinder.memberChat("ABC \ua8f6 \ue154\ua8eb [Player head] Player: hi"),"member glyph");
         check(Wayfinder.memberChat("[MEMBER] Name: test"),"badge");
         check(!Wayfinder.memberChat("\ua8f6 \ue154\ua8ee [Player head] Name: member hi"),"higher rank");
@@ -54,26 +47,23 @@ class Verify {
         check(quest.total()==585&&quest.progress()==485,"one unit per local break");
         check(quest.read(570,3).total()==570,"exact sync clears estimate");
         var calibration=new Journal(null);
-        var checks=new QuestSync(null);
-        checks.routes.put("Test",new QuestSync.Route(List.of(),42,750));
         calibration.data.quests.put("Test",quest.read(741,4));
         for(int i=0;i<8;i++)calibration.mined();
-        checks.toggle();
-        check(checks.pending(calibration,Long.MAX_VALUE)==null,"no timed checks below goal");
+        check(!calibration.data.quests.get("Test").ready(),"estimate just below goal");
         calibration.mined();
-        check("Test".equals(checks.pending(calibration,100)),"check on final break");
-        calibration.pendingGoals.remove("Test");
+        var estimate=calibration.data.quests.get("Test");
+        check(estimate.ready()&&!estimate.confirmed()&&estimate.progress()==741,"local progress cannot confirm completion");
+        calibration.toast="";
         for(int i=0;i<100;i++)calibration.mined();
-        check(checks.pending(calibration,Long.MAX_VALUE)==null,"one attempt per crossing");
-        calibration.data.quests.put("Test",quest.read(748,5));
+        check(calibration.data.quests.get("Test").equals(estimate)&&calibration.toast.isEmpty(),"goal stays stable without repeat prompts");
+        calibration.data.quests.put("Test",estimate.read(748,5));
         calibration.mined();
-        check(checks.pending(calibration,Long.MAX_VALUE)==null,"mine the remaining amount");
+        check(calibration.data.quests.get("Test").total()==749,"a new reading can revise the estimate down");
         calibration.mined();
-        checks.nextAllowed=30000;
-        check(checks.pending(calibration,29999)==null&&"Test".equals(checks.pending(calibration,30000)),"space out separate checks");
+        check(calibration.data.quests.get("Test").ready(),"mine the remaining amount");
         calibration.data.quests.put("Test",quest.read(750,6));
         calibration.mined();
-        check(checks.pending(calibration,Long.MAX_VALUE)==null&&!checks.canCheck(calibration.data.quests.get("Test")),"stop on confirmed goal");
+        check(calibration.data.quests.get("Test").confirmed()&&calibration.data.quests.get("Test").local()==0,"stop on confirmed goal");
         var sample=new Journal(folder.resolve("trend.json"));
         long then=900000;
         var current=List.of(new Journal.Offer("Stone",2,100,1,1,false,"seen",then),
@@ -82,7 +72,7 @@ class Verify {
         sample.recordOffers(current,then);sample.recordOffers(current,then);
         sample.recordOffers(List.of(new Journal.Offer("Stone",2,100,1,1,false,"seen",then+1800)),then+1800);
         var graph=PriceTrend.graph(sample.data,"Stone",then+1800,0);
-        check(graph.points()[21].mean()==75&&graph.points()[21].count()==2&&graph.points()[22]==null&&graph.points()[23].mean()==50,"means, gaps and rescans");
+        check(graph.points()[21].mean()==75&&graph.points()[21].count()==2&&graph.points()[22]==null&&graph.points()[23].mean()==50,"means, gaps and repeat observations");
         check(PriceTrend.graph(sample.data,"Stone",then+1800,1).points()[23].count()==3,"hourly rollup");
         sample.flush(Runnable::run);
         var loaded=new Journal(sample.file);

@@ -31,81 +31,15 @@ final class JournalTest {
         DialogText.append(menuText,Component.literal("test"),8,budget);
         try{DialogText.append(menuText,Component.literal("x"),8,budget);throw new AssertionError();}
         catch(IllegalArgumentException expected){check(menuText.size()==1);}
-        var link=new Auctions.Control("Next page\nPage 2 of 317",click);
-        check(Auctions.navigation(List.of(link),"next page",2)==click);
-        check(Auctions.navigation(List.of(link,new Auctions.Control("Buy",click)),"next page",2)==null);
-        check(!Auctions.matches("Next page\nPage 2 of 317\nConfirm purchase",false,2));
         var nested=Component.literal("x").append(Component.literal("Modify").withStyle(s->s.withClickEvent(click)));
         var message=new PlainMessage(nested,200);
         var item=new ItemBody(null,Optional.of(message),false,false,16,16);
         var empty=new ItemBody(null,Optional.empty(),false,false,16,16);
-        var buttons=QuestSync.controls(DialogText.messages(List.of(item,empty)));
-        check(buttons.size()==1&&buttons.get(click).span().equals("Modify"));
-        check(buttons.equals(QuestSync.controls(DialogText.messages(List.of(message)))));
-        var altTag=new net.minecraft.nbt.CompoundTag();
-        altTag.putString("id","second");
-        var altClick=new ClickEvent.Custom(click.id(),Optional.of(altTag));
-        var scan=new Auctions(null);
-        scan.running=true;scan.single=false;scan.next=click;
-        scan.pass.page=50;scan.pass.total=432;scan.pass.count=250;
-        scan.scheduleNext(1000);
-        check(scan.due==1600&&scan.deadline==10000);
-        check(scan.reopen()&&scan.next==null&&scan.resumeNext==-1);
-        var forward=new Auctions.Control("Next page\nPage 51 of 433",altClick);
-        check(!scan.resume(new Auctions.Page(50,433,false),List.of(forward)));
-        check(scan.next==altClick&&scan.pass.count==250&&scan.resumeNext==51);
-        check(scan.resume(new Auctions.Page(51,433,false),List.of())&&scan.resumeNext==0);
-        check(scan.reopen()&&!scan.resume(new Auctions.Page(1,317,false),List.of(link)));
-        check(scan.resumeNext==2&&scan.next==click&&scan.pass.page==50);
-        check(!scan.resume(new Auctions.Page(3,317,false),List.of())&&scan.failed&&!scan.running&&scan.next==null);
-        check(scan.reopen()&&!scan.resume(new Auctions.Page(50,433,true),List.of(forward))&&scan.next==null);
-        check(scan.reopen()&&!scan.resume(new Auctions.Page(52,433,false),List.of())&&scan.next==null);
-        check(scan.reopen()&&scan.reopen()&&scan.reopen()&&!scan.reopen()&&scan.resumeNext==0);
-        scan.reopen();scan.cancel();check(scan.resumeNext==0&&scan.reopens==0&&!scan.running);
-        var icon=Component.literal("\ue133").withStyle(s->s.withClickEvent(click).withHoverEvent(itemTitle("ᴛɪᴇʀ ɪ\ue123ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ")));
-        var otherIcon=Component.literal("\ue133").withStyle(s->s.withClickEvent(altClick).withHoverEvent(itemTitle("Tier I Black Hole")));
-        var grid=new PlainMessage(Component.empty().append(icon).append(otherIcon),200);
-        var gridBody=new ItemBody(null,Optional.of(grid),false,false,16,16);
-        var choices=QuestSync.controls(DialogText.messages(List.of(gridBody)));
-        check(choices.size()==2&&QuestSync.unique(choices,choices.get(click)).equals(click));
-        check(QuestSync.matchesName(choices.get(click),"Archaeologist"));
-        var sounds=new QuestSync(null);
-        var pageSound=Identifier.parse("minebounds:enchant_ui_page");
-        check(!sounds.consumePageSound(pageSound,100));
-        sounds.expectPageSound(0,100);
-        check(!sounds.consumePageSound(pageSound,101));
-        for(int step=1;step<=3;step++){
-            long now=step*1000;
-            if(step==3)sounds.stop("Done");
-            sounds.expectPageSound(step,now);
-            check(!sounds.consumePageSound(Identifier.parse("minecraft:ui.button.click"),now));
-            check(!sounds.consumePageSound(Identifier.parse("minebounds:alert"),now));
-            check(sounds.consumePageSound(pageSound,now+42));
-            check(!sounds.consumePageSound(pageSound,now+43));
-        }
-        sounds.expectPageSound(2,4000);check(!sounds.consumePageSound(pageSound,4500));
-        sounds.expectPageSound(2,5000);sounds.command("enchants");check(!sounds.consumePageSound(pageSound,5001));
-        sounds.expectPageSound(2,6000);sounds.cancel();check(!sounds.consumePageSound(pageSound,6001));
-        sounds.expectPageSound(2,7000);sounds.reset();check(!sounds.consumePageSound(pageSound,7001));
-        var select=new QuestSync.Button("icon","Archaeologist   Tier I   Click to select");
-        var modify=new QuestSync.Button("Modify","");
-        var viewButton=new QuestSync.Button("Upgrades","");
-        var route=java.util.List.of(select,modify,viewButton);
-        var tracked=j.data.quests.get("Archaeologist");
-        check(QuestSync.safe(route,tracked));
-        var modifyLabel=new QuestSync.Button("\ue832ᴍᴏᴅɪꜰʏ\ue833","Paper");
-        var upgradesLabel=new QuestSync.Button("\ue832ᴜᴘɢʀᴀᴅᴇꜱ\ue833","Paper");
-        check(QuestSync.safe(List.of(choices.get(click),modifyLabel,upgradesLabel),tracked));
-        check(!QuestSync.safe(List.of(choices.get(altClick),modifyLabel,upgradesLabel),tracked));
-        check(!QuestSync.safe(List.of(choices.get(click),modifyLabel,new QuestSync.Button("Mutations","Paper")),tracked));
-        check(!QuestSync.safe(java.util.List.of(select,modify,new QuestSync.Button("Upgrade","")),tracked));
-        check(!QuestSync.safe(java.util.List.of(select,modify,modify),tracked));
-        check(QuestSync.unique(java.util.Map.of(1,modify,2,modify),modify)==null);
-        check(QuestSync.unique(java.util.Map.of(1,viewButton,2,modify),modify)==2);
-        check(!QuestSync.valid(new QuestSync.Route(route,85,700),tracked));
-        check(!QuestSync.valid(new QuestSync.Route(route,86,701),tracked));
-        j.mined();j.mined();check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").local()==1&&j.toast.contains("confirm"));
-        j.observe(quest.replace("699/700","700/700"),30);check(j.pendingGoals.isEmpty()&&j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").confirmed());
+        var messages=DialogText.messages(List.of(item,empty));
+        check(messages.equals(List.of(nested))&&messages.getFirst().getString().equals("xModify"));
+        check(messages.equals(DialogText.messages(List.of(message))));
+        j.mined();j.mined();check(j.data.quests.get("Archaeologist").ready()&&j.data.quests.get("Archaeologist").local()==1&&!j.data.quests.get("Archaeologist").confirmed()&&!j.toast.isBlank());
+        j.observe(quest.replace("699/700","700/700"),30);check(j.data.quests.get("Archaeologist").local()==0&&j.data.quests.get("Archaeologist").confirmed());
         String other=quest.replace("ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ","Black Hole").replace("699/700","8/10").replace("86 / 100","50 / 100");
         j.observe(other,31);j.mined();
         check(j.data.quests.size()==2&&j.data.quests.get("Black Hole").total()==9);
@@ -119,10 +53,10 @@ final class JournalTest {
         var last=new Journal(tmp.resolve("final-level.json"));
         String finalQuest=quest.replace("86 / 100","99 / 100").replace("699/700","749/750");
         last.observe(finalQuest,40);last.observe(other,40);last.mined();
-        check(last.hudCount()==2&&last.pendingGoals.contains("Archaeologist"));
+        check(last.hudCount()==2&&last.data.quests.get("Archaeologist").ready()&&!last.data.quests.get("Archaeologist").confirmed());
         last.observe(finalQuest.replace("749/750","750/750"),41);
         check(last.hudCount()==1&&last.data.quests.size()==2&&!last.data.quests.get("Archaeologist").showBar());
-        check(last.data.quests.get("Black Hole").showBar()&&last.pendingGoals.isEmpty());
+        check(last.data.quests.get("Black Hole").showBar());
         last.flush(Runnable::run);last=new Journal(last.file);
         check(last.hudCount()==1&&last.data.quests.size()==2);
         for(String unrelated:List.of("Level 100 / 100","Archaeologist\nMutation level: 5/5",
@@ -132,9 +66,9 @@ final class JournalTest {
         }
         last.observe("ᴛɪᴇʀ ɪ\ue123ᴀʀᴄʜᴀᴇᴏʟᴏɢɪꜱᴛ\nʟᴇᴠᴇʟ 100 / 100",43);
         check(last.data.quests.size()==1&&last.data.quests.containsKey("Black Hole")&&last.dirty);
-        last.mined();check(last.pendingGoals.contains("Black Hole"));
+        last.mined();check(last.data.quests.get("Black Hole").ready()&&!last.data.quests.get("Black Hole").confirmed());
         last.observe("Black Hole\nLevel: MAX",44);
-        check(last.pendingGoals.isEmpty()&&last.hudCount()==0);
+        check(last.hudCount()==0);
         last.flush(Runnable::run);check(new Journal(last.file).data.quests.isEmpty());
         Files.delete(last.file);
         last.observe(quest,45);check(last.hudCount()==1);
@@ -149,8 +83,8 @@ final class JournalTest {
         labels.update(firstCard,"",169,10,font);
         check(measured[0]==calls);
         var mined=firstCard.step();
-        labels.update(mined,"Checking",169,10,font);
-        check(labels.progress.equals("1,201 / 3,000  Checking"));
+        labels.update(mined,"Estimated",169,10,font);
+        check(labels.progress.equals("1,201 / 3,000  Estimated"));
         labels.update(mined,"",169,10,font);
         check(labels.progress.equals("1,201 / 3,000"));
         labels.update(mined,"",66,10,font);
@@ -184,18 +118,16 @@ final class JournalTest {
         compare.observe(ah,100);compare.observe(own.replace("Listed","Sold:"),101);
         var fresh=new Journal.Offer("Other",1,100,3,1,false,"seen",200);
         for(int i=0;i<2;i++){
-            var pass=new Auctions.Pass();
-            pass.record(new Auctions.Page(1,1,false),java.util.List.of(fresh),compare,200);
-            check(pass.compare(compare));
+            compare.recordOffers(List.of(fresh),200);
+            compare.compareBrowse(java.util.Set.of(fresh.signature()),200);
             check(compare.data.history.getFirst().state().equals(i==0?"missed":"missing"));
             check(compare.data.history.getFirst().seen()==100&&compare.data.history.get(2).state().equals("sold"));
         }
         compare.observe(ah,300);check(!compare.data.history.getLast().absent());
-        var partial=new Auctions.Pass();
-        partial.record(new Auctions.Page(1,2,false),java.util.List.of(fresh),compare,310);
-        check(!partial.compare(compare));
-        partial.record(new Auctions.Page(2,2,false),java.util.List.of(),compare,315);
-        check(!partial.compare(compare)&&compare.data.history.stream().noneMatch(Journal.Offer::absent));
+        // Looking at only part of the market cannot prove that a different listing disappeared.
+        compare.observe("BROWSE\nMY LISTINGS\nSELL\nNEWEST\n1/2\n100\nOther\nby Player - just now",310);
+        compare.observe("BROWSE\nMY LISTINGS\nSELL\nNEWEST\n2/2",315);
+        check(compare.data.history.stream().noneMatch(Journal.Offer::absent));
         j.flush(Runnable::run);
         var restored=new Journal(path);
         check(restored.data.history.getLast().listedBy().equals("User")&&restored.data.history.getFirst().listedBy().isEmpty());
@@ -226,7 +158,7 @@ final class JournalTest {
         large.dirty=true;large.flush(Runnable::run);
         check(!large.issue.isEmpty()&&Files.readString(path).equals(original));
         Files.delete(path);Files.delete(tmp);
-        System.out.println("Quest sync, local estimate, price alerts, item stacks, duplicates, status, retention, save/load and calculator passed.");
+        System.out.println("Visible upgrades, local estimate, price alerts, item stacks, duplicates, status, retention, save/load and calculator passed.");
     }
 }
 

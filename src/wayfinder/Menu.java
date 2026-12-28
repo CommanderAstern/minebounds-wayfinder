@@ -22,7 +22,7 @@ final class Menu extends Screen {
         STATS("Stats","experience_bottle","XP, shards, gems and prediction window"),
         MUTATIONS("Mutations","enchanted_book","Upgrade progress and confirmation"),
         ECHO("Echo","echo_shard","Echo Mine direction and countdown"),
-        MARKET("AH scan","gold_ingot","Scan schedule, alerts and profit limits"),
+        MARKET("Market","gold_ingot","Auction history, alerts and profit limits"),
         FUN("Fun","firework_rocket","Local chat filters"),
         DEV("Dev","redstone","Preview watchlist and vendor alerts");
         static final SettingPage[] ALL=values();
@@ -240,16 +240,11 @@ final class Menu extends Screen {
             });
         }
         if(tab==9){
-            var scan=wf.auctions;
-            int left=x+5,t=y+(wideStyle()?57:63);
-            button(g,left,t,72,16,scan.enabled()?"Auto  ON":"Auto  OFF",scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.muted,scan::toggle);
-            button(g,left+74,t,66,16,scan.action(),wideStyle()?palette.primary:palette.panel,wideStyle()?palette.text:palette.gold,()->{
-                if(scan.running||scan.manual)scan.cancel();else scan.start();
-            });
-            int cap=w>480?98:66;
-            if(w>335)text(g,scan.label(),left+147,t+4,scan.failed?palette.gold:palette.text,w-160-cap);
-            if(g.mouseY()>=t&&g.mouseY()<t+16&&g.mouseX()>=left+74&&g.mouseX()<left+140)tip=scan.hint();
-            button(g,x+w-cap-5,t,cap,16,cap>70?"Scan settings":"Settings",palette.selected,palette.accent,()->{tab(5);settingsPage=SettingPage.MARKET;});
+            int left=x+5,t=y+(wideStyle()?57:63),cap=w>480?98:66;
+            action(g,left,t,86,16,"gold_ingot","Open AH",palette.selected,palette.accent,()->openServerMenu("ah"));
+            info(g,left+97,t+8,AH_HELP);
+            text(g,w>=450?"Prices from pages you visit":"Manual browsing",left+112,t+4,palette.muted,w-128-cap);
+            button(g,x+w-cap-5,t,cap,16,cap>70?"Market settings":"Settings",palette.raised,palette.text,()->{tab(5);settingsPage=SettingPage.MARKET;});
         }
     }
     int layer;
@@ -814,19 +809,15 @@ final class Menu extends Screen {
         }catch(NumberFormatException ex){invalidProfit=true;}
     }
     void auctionSettings(GuiGraphicsExtractor g,int a,int half,int r){
-        Auctions scan=wf.auctions;
         int t=grid.contentY(),right=a+half+2,span=half*2+2;
-        button(g,a,t,half,r-2,"Auto scan   "+(scan.enabled()?"ON":"OFF"),scan.enabled()?palette.selected:palette.raised,scan.enabled()?palette.accent:palette.text,scan::toggle);
-        boolean busy=scan.running||scan.manual;
-        button(g,right,t,half,r-2,busy?"Stop scan":scan.refresh()?"Refresh once":half<165?"Scan all":"Scan all in background",palette.selected,palette.accent,()->{
-            if(busy)scan.cancel();else scan.start();
-        });
+        action(g,a,t,half-21,r-2,"gold_ingot","Open AH",palette.selected,palette.accent,()->openServerMenu("ah"));
+        info(g,a+half-10,t+(r-2)/2,AH_HELP);
+        action(g,right,t,half,r-2,"book","View market",palette.raised,palette.text,()->tab(9));
         t+=r;
-        button(g,a,t,half,r-2,scan.refresh()?"Mode   One page":"Mode   All pages",palette.raised,palette.text,scan::changeMode);
-        button(g,right,t,half,r-2,"Repeat after   "+scan.interval()+" min",palette.raised,palette.text,scan::cycleInterval);
+        text(g,"Browse /ah to record prices. You control each page.",a+5,t+(r-10)/2,palette.muted,span-10);
         t+=r;
-        switcher(g,a,t,half,r-2,half<190?"Scan summary":"Scan progress & summary","ahSummary");
-        switcher(g,right,t,half,r-2,"Vendor alerts","resaleAlerts");
+        switcher(g,a,t,half,r-2,"Vendor alerts","resaleAlerts");
+        text(g,half<194?"Both limits apply":"Both profit limits must be met",right+5,t+(r-10)/2,palette.muted,half-10);
         t+=r;
         int margin=journal().vendorMargin;
         int btn=Math.min(39,half/7);
@@ -854,21 +845,10 @@ final class Menu extends Screen {
         if(g.mouseX()>=a&&g.mouseX()<a+half&&g.mouseY()>=t&&g.mouseY()<t+r-2)
             settingHelp(g,"Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit.");
         t+=r;
-        g.fill(a,t,a+span,t+2*r-2,palette.panel);
-        text(g,scan.label(),a+6,t+(r-8)/2,scan.failed?palette.gold:palette.accent,span-14);
-        String last=scan.finished==0?"No scan yet this session":"Last scan "+Journal.age(scan.finished);
-        String info=scan.pass.page+" / "+scan.pass.total+" pages   •   "+scan.pass.summary()+"   •   "+last;
-        text(g,info,a+6,t+r+(r-8)/2,palette.text,span-14);
-        t+=2*r;
-        if(scan.refresh())action(g,a,t,half,r-2,"gold_ingot","Market",palette.selected,palette.accent,()->tab(9));
-        else button(g,a,t,half,r-2,"Page delay   "+scan.delay()/1000.0+"s",palette.raised,palette.text,scan::cycleDelay);
-        action(g,right,t,half,r-2,"clock","Reset timing",palette.raised,palette.text,()->{
-            prefs.set("ahPageDelay",1);prefs.set("ahInterval",1);scan.timingChanged();
-            if(scan.enabled()&&!scan.running&&!scan.manual&&scan.status.equals("Complete"))scan.due=scan.finished*1000+600_000;
-        });
-        t+=r;
-        text(g,scan.refresh()?"Read one /ah page and keep the search filters":scan.hint(),a+4,t+3,palette.gold,span-8);
-        if(bottom-t>30)text(g,"Scans run in the background. Auto starts paused. Opening /ah yourself takes priority.",a+4,t+17,palette.muted,span-8);
+        g.enableScissor(a,t,a+span,bottom);
+        int next=wrapped(g,"History and alerts use the listings you view. Prices may have changed since your last visit.",a+5,t+6,span-10,palette.muted);
+        if(next+15<bottom)text(g,"You can still type /ah in chat.",a+5,next+5,palette.accent,span-10);
+        g.disableScissor();
     }
     void setMargin(int percent){
         journal().vendorMargin=Math.clamp(percent,0,99);
@@ -918,12 +898,13 @@ final class Menu extends Screen {
         int y0=grid.contentY(),span=half*2+2,bh=Math.min(24,r)-2;
         if(!prefs.on("statsEnabled")){
             g.fill(a,y0,a+span,y0+bh,palette.panel);
-            text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,palette.muted,span-12);
+            text(g,"Mining stats   /   OFF",a+6,y0+(bh-8)/2,palette.muted,span-30);
+            info(g,a+span-11,y0+bh/2,STATS_HELP);
             action(g,a,y0+bh+2,span,bh,"experience_bottle","Enable stats",palette.selected,palette.accent,()->prefs.set("statsEnabled",true));
             g.enableScissor(a,y0+2*bh+4,a+span,bottom);
             int line=wrapped(g,"Track XP per hour, prestige ETA and estimated shard and gem gains in Exiles.",a+5,y0+2*bh+10,span-10,palette.text);
             line=wrapped(g,"Read XP uses /xpinfo. Read gems uses /bal. Take two readings at least 15 seconds apart for rates.",a+5,line+6,span-10,palette.muted);
-            wrapped(g,"Optional Auto takes a starting reading, then checks each command at most once a minute after mining.",a+5,line+6,span-10,palette.muted);
+            wrapped(g,"You choose when to update. The HUD continues to show visible shard and gem changes between readings.",a+5,line+6,span-10,palette.muted);
             g.disableScissor();
             return;
         }
@@ -950,16 +931,16 @@ final class Menu extends Screen {
         g.fill(a,b,a+span,b+2,palette.raised);g.fill(a,b,a+(int)(span*pct),b+2,palette.accent);
         b+=4;
         String note=!s.status.isEmpty()?s.status:!s.visible(t)?"Waiting for the Exiles rank HUD":
-            s.due(t)?"Close the menu to read XP":s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
+            s.hint(t)+(s.xp<0?"":"   /   XP read "+MiningStats.duration((t-s.sampled)/1000)+" ago");
         String wallet=s.bal.balance<0?"Gems from HUD":"Last /bal   "+s.lastBalance();
         int wx=a+span-font.width(wallet)-4;
         text(g,note,a+3,b,palette.muted,wx-a-9);
         text(g,wallet,wx,b,palette.gold,span-6);b+=11;
-        int third=span/3,q=span/4;
+        int third=span/3,q=(span-21)/3;
         action(g,a,b,q-2,bh,"experience_bottle","Read XP",palette.selected,palette.accent,()->s.request(wf,MiningStats.now()));
         action(g,a+q,b,q-2,bh,"emerald","Read gems",palette.selected,palette.gold,()->s.request(wf,MiningStats.now(),true));
-        button(g,a+2*q,b,q-2,bh,"Auto "+(s.automatic?"ON":"OFF"),s.automatic?palette.selected:palette.raised,palette.text,()->s.automatic=!s.automatic);
-        button(g,a+3*q,b,span-3*q,bh,"Reset",palette.raised,palette.text,()->s.reset());
+        info(g,a+2*q+9,b+bh/2,STATS_HELP);
+        button(g,a+2*q+21,b,span-2*q-21,bh,"Reset",palette.raised,palette.text,()->s.reset());
         b+=bh+2;
         button(g,a,b,third-2,bh,"HUD   "+(prefs.on("statsHud")?"ON":"OFF"),palette.raised,palette.accent,()->prefs.toggle("statsHud"));
         action(g,a+third,b,third-2,bh,"item_frame","Arrange HUD",palette.raised,palette.accent,()->minecraft.gui.setScreen(new HudLayout.Editor(this)));
@@ -970,7 +951,7 @@ final class Menu extends Screen {
         if(b+10<bottom){
             g.enableScissor(a,b,a+span,bottom);
             int n=wrapped(g,table.cost()+"ETA covers XP only. The window changes hourly rates and ETA. Gains cover the whole session.",a+3,b,span-8,palette.text);
-            n=wrapped(g,"Auto reads /bal and /xpinfo on close, then each at most once a minute after mining. Replies appear in chat.",a+3,n+5,span-8,palette.muted);
+            n=wrapped(g,"Read XP sends /xpinfo. Read gems sends /bal. Take two readings at least 15 seconds apart to calculate rates.",a+3,n+5,span-8,palette.muted);
             wrapped(g,"Your first /bal starts the gem counter. Rounding and spending between readings can hide earnings.",a+3,n+5,span-8,palette.muted);
             g.disableScissor();
         }
@@ -996,6 +977,29 @@ final class Menu extends Screen {
     private String lastHelp="";
     private int helpWidth;
     private List<net.minecraft.util.FormattedCharSequence> helpLines=List.of();
+    private static final String AH_HELP="MineBounds requires you to control each action. Open AH runs /ah once. You choose the search, sort and pages. Background scans could put your account at risk.";
+    private static final String QUEST_HELP="MineBounds requires you to choose each menu step. Open Enchants runs /enchants once. Select the enchant, then Modify > Upgrades to confirm the count. Automatic clicks could break the rules.";
+    private static final String STATS_HELP="MineBounds disallows automatic commands. Read XP runs /xpinfo once and Read gems runs /bal once. Take a second reading after at least 15 seconds for hourly rates.";
+    // The two buttons open ordinary, visible server menus. No follow-up actions.
+    private void openServerMenu(String command){
+        if(minecraft.gui.screen()!=this||!wf.active||wf.world!=minecraft.level||minecraft.player==null)return;
+        var connection=minecraft.getConnection();
+        if(connection==null||!("ah".equals(command)||"enchants".equals(command)))return;
+        onClose();
+        connection.sendCommand(command);
+    }
+    private void info(GuiGraphicsExtractor g,int cx,int cy,String message){
+        boolean hover=Math.abs(g.mouseX()-cx)<=8&&Math.abs(g.mouseY()-cy)<=8;
+        int edge=hover?palette.gold:palette.accent;
+        // Pixel circle with a high-contrast lowercase i, independent of the server font.
+        for(int row=-6;row<=6;row++){
+            int half=switch(Math.abs(row)){case 6->2;case 5->4;case 4,3->5;default->6;};
+            g.fill(cx-half,cy+row,cx+half+1,cy+row+1,edge);
+        }
+        g.fill(cx-1,cy-4,cx+1,cy-2,palette.bg);
+        g.fill(cx-1,cy-1,cx+1,cy+4,palette.bg);
+        if(hover)settingHelp(g,message);
+    }
     private void settingHelp(GuiGraphicsExtractor g,String message){
         int cap=Math.min(216,width/2-22);
         if(cap!=helpWidth||!message.equals(lastHelp)){
@@ -1099,11 +1103,13 @@ final class Menu extends Screen {
             int pos=prefs.num("questOffset",3,4);
             button(g,a+half+2,t,half,r-2,"Position  "+UpgradeLayout.positions[pos-1],palette.raised,palette.accent,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
             t+=r;
-            button(g,a,t,W,r-2,"Confirm at 100%    "+(wf.sync.automatic?"ON":"OFF"),wf.sync.automatic?palette.selected:palette.raised,palette.accent,wf.sync::toggle);
+            action(g,a,t,half,r-2,"enchanted_book","Open Enchants",palette.selected,palette.accent,()->openServerMenu("enchants"));
+            info(g,a+half+11,t+(r-2)/2,QUEST_HELP);
+            text(g,"Manual check",a+half+25,t+(r-10)/2,palette.muted,half-28);
             t+=r;
             g.enableScissor(a,t,a+W,bottom-r);
-            int next=wrapped(g,"Each break adds one to the estimate. Auto checks once at the goal. If blocks are still needed, mine the remaining amount to trigger another check.",a+6,t+4,W-12,palette.text);
-            wrapped(g,"Confirmed goals stop here. Learn each quest via /enchants > Modify > Upgrades.",a+6,next+6,W-12,palette.muted);
+            int next=wrapped(g,"Each block you break adds one to the estimate. At 100%, open the enchant and choose Modify > Upgrades to check the exact count.",a+6,t+4,W-12,palette.text);
+            wrapped(g,"Opening Upgrades replaces the estimate with the server count.",a+6,next+6,W-12,palette.muted);
             g.disableScissor();
             action(g,a+half+2,bottom-r,half,r-2,"enchanted_book","View progress",palette.selected,palette.accent,()->tab(8));
             return;
@@ -1117,7 +1123,7 @@ final class Menu extends Screen {
             text(g,"Preview market alerts",a+6,t+(r-8)/2,palette.accent,span-8);
             action(g,a,t+r,half,r-2,"spyglass","Watchlist alert",palette.raised,palette.text,()->{journal().simulate(false);onClose();});
             action(g,a+half+2,t+r,half,r-2,"emerald","Below vendor alert",palette.selected,palette.accent,()->{journal().simulate(true);onClose();});
-            wrapped(g,"Shows a sample on your HUD for 9 seconds. No scan, trade or price history changes.",a+6,t+2*r+6,span-15,palette.muted);
+            wrapped(g,"Shows a sample on your HUD for 9 seconds. Your history stays unchanged.",a+6,t+2*r+6,span-15,palette.muted);
             return;
         }
         int right=a+half+2,third=(span+2)/3;
@@ -1326,9 +1332,9 @@ final class Menu extends Screen {
             String msg="No matches";
             if(tab==9&&groups.isEmpty())msg=switch(marketFilter){
                 case 1->"Choose an item in Prices and set a watch limit.";
-                case 3->"No profitable offers in the last 30 minutes meet both minimums ("+journal().vendorMargin+"% and "+Book.fmt(journal().vendorProfit)+" gems per listing). Adjust them in Scan settings.";
+                case 3->"No profitable offers in the last 30 minutes meet both minimums ("+journal().vendorMargin+"% and "+Book.fmt(journal().vendorProfit)+" gems per listing). Adjust them in Market settings.";
                 case 2->"Open My Listings in /ah to sync your listings.";
-                default->"Refresh or browse /ah to collect prices.";
+                default->"Open AH and browse listings to record prices.";
             };
             wrapped(g,msg,l+5,body+6,W-10,palette.gold);
             if(tab==9)limitBox.setVisible(false);
@@ -1525,21 +1531,11 @@ final class Menu extends Screen {
         var quests=journal().data.quests;
         int a=x+5,W=w-10,t=body;
         int pos=prefs.num("questOffset",3,4),control=Math.min(161,W/2);
-        var sync=wf.sync;
-        var learned=quests.values().stream().filter(sync::ready).toList();
-        var checkable=learned.stream().filter(sync::canCheck).toList();
-        int third=W/3;
-        button(g,a,t,third-2,18,sync.automatic?"Auto ON":"Auto OFF",sync.automatic?palette.selected:palette.raised,palette.accent,sync::toggle);
-        button(g,a+third,t,third-2,18,sync.busy()?"Stop check":!quests.isEmpty()&&quests.values().stream().allMatch(Journal.Quest::confirmed)?"Goals met":"Check now",palette.selected,palette.accent,()->{
-            if(sync.busy())sync.cancel();
-            else if(learned.isEmpty())sync.status="Use /enchants > enchant > Modify > Upgrades first";
-            else if(checkable.isEmpty())sync.status="All learned goals confirmed";
-            else sync.start(checkable.stream().min(Comparator.comparingLong(Journal.Quest::synced)).orElseThrow().name());
-        });
-        button(g,a+2*third,t,W-2*third,18,learned.size()+" / "+quests.size()+" learned",palette.panel,palette.muted,
-            ()->sync.status="Use /enchants > enchant > Modify > Upgrades once per session");
+        action(g,a,t,112,18,"enchanted_book","Open Enchants",palette.selected,palette.accent,()->openServerMenu("enchants"));
+        info(g,a+124,t+9,QUEST_HELP);
+        text(g,quests.size()+" tracked",a+139,t+5,palette.muted,W-145);
         t+=21;
-        text(g,sync.status,a+4,t+1,palette.accent,W-8);
+        text(g,"Select an enchant, then Modify > Upgrades.",a+4,t+1,palette.accent,W-8);
         t+=13;
         switcher(g,a,t,W-control-3,18,"Upgrade HUD","mutationHud");
         button(g,a+W-control,t,control,18,"Position  "+UpgradeLayout.positions[pos-1],palette.raised,palette.accent,()->{wf.layout.quests.reset(prefs);prefs.set("questOffset",pos%4+1);});
@@ -1561,22 +1557,18 @@ final class Menu extends Screen {
             g.fill(a,t,a+W,t+step-3,palette.panel);g.fill(a,t,a+2,t+step-3,color);
             var icon=UpgradeLayout.icons.get(q.name());if(icon!=null)sprite(g,icon,a+7,t+7,19);
             String cost=q.cost()>0?"    /    "+Book.fmt(q.cost())+" shards":"";
-            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,palette.text,span-(W>=375&&sync.canCheck(q)?68:0));
-            String state=q.ready()?sync.state(q):Book.fmt(q.goal()-q.total())+" left";
+            text(g,q.name()+"   "+q.level()+" > "+(q.level()+1)+(W>=375?cost:""),a+33,t+5,palette.text,span);
+            String state=q.ready()?q.status():Book.fmt(q.goal()-q.total())+" left";
             text(g,q.count()+"    /    "+state,a+33,t+18,color,span);
             int yBar=t+step-12;
             if(q.showBar()){
                 g.fill(a+7,yBar,r-6,yBar+3,palette.raised);g.fill(a+7,yBar,a+7+(int)((r-a-13)*(double)q.total()/q.goal()),yBar+3,color);
             }
             if(step>44)text(g,(q.local()>0?Book.fmt(q.progress())+" confirmed   +   "+Book.fmt(q.local())+" local":q.confirmed()?"Ready to upgrade":"Confirmed count")+(W<375?cost:""),a+7,t+33,palette.muted,r-a-11);
-            if(W>=375&&sync.canCheck(q)){
-                int left=r-68;
-                button(g,left,t+3,65,15,"Sync",palette.selected,palette.accent,()->sync.start(q.name()));
-            }
             button(g,r,t+3,side,16,W>=440?"Calculator":"Levels",palette.selected,palette.accent,()->{
                 tab(7);choose(q.name());offset=Math.clamp(options.indexOf(q.name()),0,Math.max(0,options.size()-rows));
             });
-            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",palette.raised,palette.gold,()->{if(q.name().equals(sync.target))sync.cancel();sync.routes.remove(q.name());journal().forget(q.name());});
+            button(g,r,t+21,side,16,W>=440?"Stop tracking":"Remove",palette.raised,palette.gold,()->journal().forget(q.name()));
             t+=step;
         }
         if(paged){
@@ -1586,7 +1578,7 @@ final class Menu extends Screen {
         }else if(t+12<bottom){
             g.enableScissor(a,t,a+W,bottom);
             t=wrapped(g,"Add or refresh each enchant in /enchants > Modify > Upgrades.",a+5,t+3,W-12,palette.text)+5;
-            wrapped(g,"Counts include local breaks. Auto checks once at 100% and stops when confirmed.",a+5,t,W-12,palette.muted);
+            wrapped(g,"Each break adds to the estimate. At 100%, reopen Upgrades to check your progress.",a+5,t,W-12,palette.muted);
             g.disableScissor();
         }
     }
@@ -1712,7 +1704,7 @@ final class Menu extends Screen {
             b+=height+4;
         }
         if(bottom-b>96){
-            text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Full scans clear your AH search",a+5,b,palette.muted,W-10);b+=15;
+            text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Pages you visited",a+5,b,palette.muted,W-10);b+=15;
         }
         int end=bottom-35;
         g.enableScissor(a,b,a+W,end);

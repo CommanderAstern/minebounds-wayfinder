@@ -57,7 +57,7 @@ final class AtlasMarketTest {
             var mixed=Resale.dialog(wf,dialog,true,102);
             var offers=Journal.offers(fields,102,mixed);
             check(offers.size()==2&&Resale.below(j,offers.getFirst(),102)&&!Resale.below(j,offers.getLast(),102),"separate identical names");
-            new Auctions.Pass().record(new Auctions.Page(1,1,false),offers,j,102);
+            j.observe(fields,102,mixed);
             check(j.bargain&&j.toast.contains("+1,500 gross")&&j.data.history.size()==2,"alert only for full item");
             check(!j.data.history.getLast().missed().vendorEligible(),"preserve wear on missed listings");
             check(Journal.offers(fields,103,page).stream().noneMatch(Journal.Offer::vendorEligible),"ambiguous hover count");
@@ -78,7 +78,7 @@ final class AtlasMarketTest {
             Files.writeString(path,Files.readString(path).replaceAll(",\"vendorEligible\":(true|false)",""));
             var legacy=new Journal(path);
             check(legacy.data.history.size()==2&&legacy.data.history.stream().noneMatch(Journal.Offer::vendorEligible),
-                "unverified legacy rows wait for rescan");
+                "unverified legacy rows wait for another observation");
             j.limit(blade,600);j.toast="";
             j.observe(Journal.fields(header+row.replace("500","444")),103,page);
             check(j.toast.contains("444 each")&&!j.toast.contains("gross"),"manual watchlist remains independent");

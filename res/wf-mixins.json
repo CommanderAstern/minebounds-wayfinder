@@ -1,1 +1,0 @@
-{"required": true, "package": "wayfinder.mixin", "compatibilityLevel": "JAVA_25", "client": ["AuctionMixin","QuestSoundMixin"], "injectors": {"defaultRequire": 1}}

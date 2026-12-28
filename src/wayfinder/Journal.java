@@ -15,6 +15,7 @@ final class Journal {
         int total(){return (int)Math.min(goal,(long)progress+local);}
         boolean ready(){return total()>=goal;}
         boolean confirmed(){return progress>=goal;}
+        String status(){return confirmed()?"Goal met":ready()?"Check Upgrades":"";}
         // A completed block requirement does not prove the player spent the shards.
         boolean showBar(){return level<99||level==99&&!confirmed();}
         String count(){return fmt(total())+" / "+fmt(goal);}
@@ -75,7 +76,6 @@ final class Journal {
     }
     // Queue a single check on the transition to a full local estimate.
     // An exact reading clears it. No timer can enqueue another check.
-    final Set<String> pendingGoals=new LinkedHashSet<>();
     final Path file;
     Data data=new Data();
     boolean dirty;
@@ -343,7 +343,6 @@ final class Journal {
                     }
                 }
             }
-            pendingGoals.remove(next.name);
             data.quests.put(next.name,new Quest(next.name,next.level,next.progress,next.goal,next.cost,now,0,stats));dirty=true;
             banner=next.name()+"  •  "+next.count()+" blocks  /  Synced";
             notify(next.name()+(next.ready()?" • Block goal met":" • "+next.count()+" blocks"));
@@ -390,7 +389,6 @@ final class Journal {
         data.history=updated;dirty=true;
     }
     void forget(String name){
-        pendingGoals.remove(name);
         if(data.quests.remove(name)!=null){dirty=true;if(!toast.startsWith("AH"))until=0;}
     }
     // Only accept a named, matching quest with an explicit block count. Never
@@ -406,7 +404,6 @@ final class Journal {
             if(!q.name.equalsIgnoreCase(m.group(1))||!m.group(2).equals(""+q.level)||number(m.group(4))!=q.goal)continue;
             int value=(int)number(m.group(3));
             if(value<=q.progress||value>q.goal||now<q.synced)return false;
-            pendingGoals.remove(q.name);
             entry.setValue(q.read(value,now));dirty=true;
             if(value==q.goal)notify(q.name+" • Block goal met");
             return true;
@@ -418,10 +415,10 @@ final class Journal {
         for(var entry:data.quests.entrySet()){
             var q=entry.getValue();if(q.ready())continue;
             var n=q.step();entry.setValue(n);dirty=true;
-            if(n.ready()){pendingGoals.add(q.name);done=q.name;goals++;}
+            if(n.ready()){done=q.name;goals++;}
             else if(q.total()<Math.ceil(q.goal*.9)&&n.total()>=Math.ceil(q.goal*.9)){almost=q.name;near++;}
         }
-        if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Estimated goal reached, awaiting confirmation");
+        if(goals>0)notify((goals==1?done:goals+" upgrades")+" • Estimate reached • Check Modify > Upgrades");
         else if(near>0)notify((near==1?almost:near+" upgrades")+" • About 90% mined");
     }
     void limit(String name,double amount){

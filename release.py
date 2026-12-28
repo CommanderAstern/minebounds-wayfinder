@@ -7,12 +7,12 @@ parser=argparse.ArgumentParser(description="Package and validate the Wayfinder r
 parser.add_argument('--out', type=P, default=P('dist'))
 out=parser.parse_args().out
 out.mkdir(parents=True, exist_ok=True)
-jar=P('Wayfinder-1.9.5.jar')
+jar=P('Wayfinder-1.9.7.jar')
 notes=P('README.txt')
 csvfile=P('MineBounds-Skulls.csv')
 # Package only reviewed paths. Never pick up scratch files from a developer checkout.
-classes="""Atlas Atmosphere AuctionMixin Auctions Book Chart Codex CodexView Crafting Deadlands DetailMap DialogText Durability EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend QuestSoundMixin QuestSync Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
-tests="""CodexTest AtlasMarketTest EchoMineTest ExtrasTest GuidanceTest JournalTest MarkerTest StatsTest Performance Verify""".split()
+classes="""Atlas Atmosphere Book Chart Codex CodexView Crafting Deadlands DetailMap DialogText Durability EchoMine HudLayout Journal MapIndex Marker Menu MutationReader PackArt PanelPosition Plushies Prefs PriceTrend Relief Resale Routes MiningStats Stroke Survey UpgradeLayout Walk Theme Obsidian TimerStrip Wayfinder""".split()
+tests="""CodexTest AtlasMarketTest EchoMineTest ExtrasTest GuidanceTest JournalTest ManualActionsTest MarkerTest StatsTest Performance Verify""".split()
 tools="""Bake Glyphs""".split()
 textures={
  "codex_items": "ef4f4d933223dcc1766ad044ade595c4d4f526fe573a157927936b35f2864312",
@@ -24,7 +24,7 @@ textures={
  "wardenfall": "56250174354e7163cc3959d3f626b00cac79823e3884a6a0b844bba3a72fa440",
  "world": "b649cfa263c0fed07157dae0abd37e606f060d5d9570c1b5819e8228642ec77e"
 }
-resources=set("""fabric.mod.json wf-accents.gz wf-book.gz wf-codex.gz wf-durability.tsv wf-ground.gz wf-mixins.json
+resources=set("""fabric.mod.json wf-accents.gz wf-book.gz wf-codex.gz wf-durability.tsv wf-ground.gz
 wf-places.tsv wf-relief.gz wf-timers.tsv wf-tint.gz assets/mb_wayfinder/lang/en_us.json""".split())
 for image in textures:
  resources.add('assets/mb_wayfinder/textures/'+image+'.png')
@@ -50,20 +50,20 @@ with zipfile.ZipFile(jar) as z:
  assert z.testzip() is None
  audit(z)
  names=z.namelist()
- allowed={'wayfinder/'+('mixin/' if n.endswith('Mixin') else '')+n for n in classes}
+ allowed={'wayfinder/'+n for n in classes}
  for n in names:
   if n.endswith('.class'):
-   assert n.split('$')[0].removesuffix('.class') in allowed and re.fullmatch(r'wayfinder/(?:mixin/)?[\w$]+\.class',n),n
+   assert n.split('$')[0].removesuffix('.class') in allowed and re.fullmatch(r'wayfinder/[\w$]+\.class',n),n
   elif n.endswith('/'):
-   assert n in {'assets/','assets/mb_wayfinder/','assets/mb_wayfinder/lang/','assets/mb_wayfinder/textures/','wayfinder/','wayfinder/mixin/','META-INF/'},n
+   assert n in {'assets/','assets/mb_wayfinder/','assets/mb_wayfinder/lang/','assets/mb_wayfinder/textures/','wayfinder/','META-INF/'},n
   else:assert n in resources or n in ('META-INF/MANIFEST.MF','LICENSE'),n
  for n in allowed:assert n+'.class' in names,n
  for n in resources:assert z.read(n)==(P('res')/n).read_bytes(),n
  meta=json.loads(z.read('fabric.mod.json'))
- assert meta['version']=='1.9.5'
+ assert meta['version']=='1.9.7'
  assert meta['license']=='MIT' and z.read('LICENSE')==P('LICENSE').read_bytes()
- assert 'wayfinder/mixin/AuctionMixin.class' in names and 'wf-mixins.json' in names
- assert 'wayfinder/mixin/QuestSoundMixin.class' in names and 'QuestSoundMixin' in json.loads(z.read('wf-mixins.json'))['client']
+ assert not meta.get('mixins') and 'wf-mixins.json' not in names
+ assert not any(n.startswith('wayfinder/mixin/') for n in names)
  assert not any('surface-v2' in k or 'journal-' in k for k in names)
  assert len(gzip.decompress(z.read('wf-relief.gz')))==1624*1420*2
  for key,dims in [('codex_items',(1024,1056)),('codex_faces',(1280,704)),('world',(1624,1420)),('ridge',(3840,2688)),('region',(960,672)),('wardenfall',(2112,1632)),('symbols',(256,128)),('enchants',(593,368))]:
@@ -82,8 +82,8 @@ with zipfile.ZipFile(jar) as z:
   assert [float(n) for n in places[r['Pin']][3:6]]==[float(r['X'])+.5,float(r['Y']),float(r['Z'])+.5]
  print('Validated',len(names),'JAR entries and',len(places),'destinations')
 shutil.copy2(jar,out/jar.name)
-release=out/'Wayfinder-1.9.5-Community.zip'
-source=out/'Wayfinder-1.9.5-Source.zip'
+release=out/'Wayfinder-1.9.7-Community.zip'
+source=out/'Wayfinder-1.9.7-Source.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:
  for f in (jar,notes,csvfile,P("LICENSE")):z.write(f,f.name)
  z.writestr('SHA256.txt',hashlib.sha256(jar.read_bytes()).hexdigest()+'  '+jar.name+'\n')
@@ -103,7 +103,7 @@ The map assets are ready to use. Optional offline rebuild commands from the sour
 java -Xmx1100m tools/Bake.java path/to/ground.BbN-uhSk.bin
 java tools/Glyphs.java
 The first command requires the original MineBounds public ground binary including the color plane.
-The final Wayfinder-1.9.5.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
+The final Wayfinder-1.9.7.jar is copied beside Build.ps1. Game and Fabric binaries are not bundled.
 """)
 for f in [release,source]:
  with zipfile.ZipFile(f) as z:

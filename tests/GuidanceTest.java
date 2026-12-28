@@ -67,7 +67,7 @@ class GuidanceTest {
                 wf.age++;wf.guide(near,(x,y,z)->y<1?Cell.FLOOR:Cell.AIR,true);
             }
             check(wf.localComplete&&wf.path.size()==15&&wf.global.isEmpty(),"new route prefers clear shortcut");
-        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{wf.worker.shutdownNow();}
     }
     static void changingGate(){
         var wf=new Wayfinder();
@@ -99,7 +99,7 @@ class GuidanceTest {
                 }
                 check(changes.size()==3&&Routes.arrived(player,pin),"arrive after all three changes");
             }
-        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{wf.worker.shutdownNow();}
     }
     static void surfaceEdges(Ground ground){
         Arrays.fill(ground.data,(byte)0);
@@ -172,7 +172,7 @@ class GuidanceTest {
             only.get(5,java.util.concurrent.TimeUnit.SECONDS);
             for(int t=0;t<100;t++){wf.age++;wf.guide(start,wall,true);}
             check(wf.task==only&&callbacks.isEmpty()&&wf.global.isEmpty(),"no retry loop when atlas is empty");
-        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{wf.worker.shutdownNow();}
     }
     static void liveTrail(){
         var wf=new Wayfinder();
@@ -308,7 +308,7 @@ class GuidanceTest {
             check(wf.localComplete&&wf.path.getLast().center().equals(goal),"restore after chunk reload");
             wf.stop();
             check(wf.localLine.isEmpty()&&wf.path.isEmpty()&&wf.search==null,"clear previous trail");
-        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{wf.worker.shutdownNow();}
     }
     static void searchPages(){
         Pos a=new Pos(-107,-24,-57);
@@ -576,9 +576,6 @@ class GuidanceTest {
         surfaceEdges(ground);
         nearbyGate(folder,ground);
         Files.delete(folder);
-        var scan=new Auctions(null);check(!scan.enabled()&&!scan.manual&&!scan.running,"paused on start");
-        scan.toggle();check(scan.manual&&scan.enabled(),"manual opt-in");
-        scan.toggle();check(!scan.enabled()&&!scan.manual,"cancel");
         System.out.println("Solid line clipping, corners, slabs, handoff, 900 zoom steps and default pause passed.");
     }
 }

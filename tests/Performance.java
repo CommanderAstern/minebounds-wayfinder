@@ -62,7 +62,7 @@ final class Performance {
                 return hash;
             });
             System.out.println("Guidance collision reads per tick "+reads[0]/6000);
-        }finally{wf.worker.shutdownNow();Auctions.instance=null;}
+        }finally{wf.worker.shutdownNow();}
         var stroke=Stroke.begin(0,0,1920,1080);
         var random=new Random(47);
         for(int i=0;i<256;i++){

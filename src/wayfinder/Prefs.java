@@ -18,12 +18,9 @@ final class Prefs {
             values.remove("mutationReduction");
             values.remove("panel.codex");
             values.remove("panel.gear");
-            // The old fastest preset becomes 0.6 s. Keep slower choices unchanged.
-            if(values.containsKey("ahDelay")&&!values.containsKey("ahPageDelay")){
-                int old=num("ahDelay",1,4);
-                values.setProperty("ahPageDelay",Integer.toString(old==1?1:old+1));
-            }
-            values.remove("ahDelay");
+            // Retire the scanner settings without touching saved listings or alert limits.
+            for(String key:List.of("ahDelay","ahPageDelay","autoAuction","ahAllPages","ahSummary",
+                "ahInterval","ahNewInterval","ahScanMode"))values.remove(key);
             Path times=folder.resolve("timers.tsv");
             if(!Files.exists(times))try(var src=Prefs.class.getResourceAsStream("/wf-timers.tsv")){Files.copy(src,times);}
             mines=parse(Files.readAllLines(times));
@@ -52,7 +49,7 @@ final class Prefs {
         if(list.isEmpty())throw new IllegalArgumentException();
         return List.copyOf(list);
     }
-    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("lowPower")||k.equals("coverage")||k.equals("autoAuction")||k.equals("ahAllPages")||k.equals("rankaOnly")||k.equals("statsEnabled")?"false":"true"));}
+    boolean on(String k){return Boolean.parseBoolean(values.getProperty(k,k.startsWith("done.")||k.equals("lowPower")||k.equals("coverage")||k.equals("rankaOnly")||k.equals("statsEnabled")?"false":"true"));}
     int num(String k,int def,int max){
         String value=values.getProperty(k);
         if(value==null)return Math.clamp(def,1,max);

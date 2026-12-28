@@ -19,7 +19,7 @@
 
 ![The 2.5D map with Gemstone Grotto selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
 
-*Screenshots show Wayfinder 1.9.5 in an isolated single-player test world. Auction listings, enchant levels, quest progress and mining rates use sample data.*
+*Screenshots show Wayfinder 1.9.5 in an isolated single-player test world. Enchant levels, quest progress and mining rates use sample data.*
 
 ## Install in Prism
 
@@ -40,9 +40,9 @@ Both modes release zoom textures after the map has been idle for three seconds. 
 
 Obsidian is the default when you have no saved style. Change it under **M → Settings → Map & HUD**. The five icons on the left open Map, Enchants, Auction House, Timers and Settings. On compact screens the tabs stay at the top.
 
-![Map and HUD settings with three themes, low power mode and marker controls](docs/images/settings.png)
+Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Tracking**, choose **Stats**, **Mutations**, **Echo** or **Market**. **Extras** contains **Fun** and **Dev**. On small screens, hover over the row of icons to see each section’s name and purpose.
 
-Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Tracking**, choose **Stats**, **Mutations**, **Echo** or **AH scan**. **Extras** contains **Fun** and **Dev**. On small screens, hover over the row of icons to see each section’s name and purpose.
+> **You control server actions.** Hover over an **ⓘ** bubble to see why each command needs a click. Wayfinder reads the pages you open and leaves every menu choice to you.
 
 - **Explore.** Click the map search box or a category to open the location list. Close it with the minus button. Right-click a result or the terrain to preview a route. The bottom panel shows the destination, distance and **Navigate**. Select **Blocks** for mine contents. Routes start at your position. Select **Set origin** in the mine list for a different starting point, then click the **From** label to clear it.
 - **Plan.** Review slot costs under **Enchants → Mutations**. The checkboxes change your local plan. Review asking prices and their history under **Auction House → Prices**.
@@ -65,12 +65,10 @@ Settings groups **Map & HUD** and **Codex** under **Interface**. Under **Trackin
 - **Prediction window.** Click to cycle through Session (default), 5, 10, 15, 30 and 60 minutes. This changes hourly rates and prestige ETA while keeping session gains. XP uses readings through the latest sample. Changing windows sends no commands.
 - **Count gems.** Select **Read gems** or type `/bal`. Your first reply sets the starting balance. Read again after at least 15 seconds to see gems per hour. The card shows your last balance, positive gains and the age of the reading. Other players’ balances are ignored.
 - **Track earnings.** Shards use the Exiles HUD. Gems use HUD estimates until your first `/bal`, then use only your own balance replies. Rounded amounts and spending between samples can hide gains. Rewards count too. Use **Reset** for a new baseline.
-- **Ready to prestige.** At the XP cap, the stats card shows hourly gem and shard gains. XP polling pauses until the next prestige. If you log in at the cap, use `/xpinfo` once. Wallet gains carry over within the same world.
-- **Optional refresh.** Auto starts off. Close the menu after enabling it to read `/xpinfo` and `/bal`. Each command runs at most once a minute after mining. The two requests are staggered, and replies stay visible in chat. Changing worlds clears session stats.
+- **Ready to prestige.** At the XP cap, the stats card shows hourly gem and shard gains. If you log in at the cap, use `/xpinfo` once. Wallet gains carry over within the same world.
+- **Refresh a reading.** Each click on **Read XP** or **Read gems** requests one reading. Mining and closing the menu send no commands. Changing worlds clears session stats.
 
-| Session rates and prestige estimate | Arrange panels and adjust opacity |
-| --- | --- |
-| ![Example session showing XP, shard and gem gains](docs/images/stats.png) | ![HUD editor with a pinned recipe and the opacity slider at 50%](docs/images/hud.png) |
+![HUD editor with a pinned recipe and the opacity slider at 50%](docs/images/hud.png)
 
 ## Inventory Codex
 
@@ -179,28 +177,19 @@ Open **Enchants → Levels** or `/wf calc` to compare levels and shard costs. Ad
 
 **Track multiple block quests**
 
-1. Open `/enchants`, choose an enchant and go directly to **Modify → Upgrades**. Repeat for each enchant with a **Blocks Mined** quest.
-2. Open `/wf track` to see the saved counts. Counts include estimated local breaks between server readings. Reopen **Upgrades** to read the server count again.
-3. For an optional background check, look for **Learned** under **Progress**. **Auto** checks at the estimated goal and stops when the server confirms completion. If blocks are still required, it waits for the remaining progress. You perform the upgrade yourself.
-
-![Three example block quests tracked together with check controls](docs/images/progress.png)
+1. Select **Open Enchants** under **Enchants → Progress** or type `/enchants`. Choose an enchant and open **Modify → Upgrades**. Repeat for each **Blocks Mined** quest.
+2. Open `/wf track` to see the saved counts. Wayfinder estimates progress from local block breaks between server readings.
+3. At the estimated goal, a reminder prompts you to check **Modify → Upgrades** again. The server count replaces the estimate. If the goal is complete, you choose whether to upgrade.
 
 ## Market
 
-Open `/ah` to record visible listings. Use **Market** or `/wf ah` to view unit prices over **6 hours, 24 hours or 7 days**. Search `@name` for a seller, or select an item, enter a maximum unit price and choose **Watch**.
+Select **Open AH** or type `/ah` to open the auction house. Choose your search, sort order and pages yourself. Wayfinder records visible listings as you browse. Alerts and price comparisons can miss offers on pages you haven't opened.
 
-![Market price history with average and lowest asking prices per unit](docs/images/market.png)
+Use **Market** or `/wf ah` to view saved unit prices over **6 hours, 24 hours or 7 days**. Search `@name` for a seller, or select an item, enter a maximum unit price and choose **Watch**.
 
-- **Asking prices** reflect observed offers. A listing missing from two complete scans may have sold, expired or been removed.
-- **Below vendor** compares a listing with gem quotes learned from Collector, Black Market and Rogue Banker tooltips. Under **Settings → AH scan**, set a minimum percentage and a minimum gem profit for the entire listing. Both must pass. Check variants and fees before buying.
+- **Asking prices** reflect observed offers. A listing can move between pages, expire or be withdrawn. Its absence gives no proof of a sale.
+- **Below vendor** compares a listing with gem quotes learned from Collector, Black Market and Rogue Banker tooltips. Under **Settings → Market**, set a minimum percentage and a minimum gem profit for the entire listing. Both must pass. Check variants and fees before buying.
 - **Example.** Three cards worth 2,000 gems each give a 6,000-gem payout. With a 2,000-gem minimum and a 0% margin setting, the highest qualifying total price is 4,000 gems.
-
-| Compare a listing with vendor payout | Set the minimum profit |
-| --- | --- |
-| ![Example listing below the vendor price](docs/images/profit.png) | ![Scan interval, percentage margin and flat profit settings](docs/images/scan.png) |
-
-> [!IMPORTANT]
-> **Auction and quest Auto modes start off each session.** Market **Refresh** sends `/ah` and reads one page. **Scan all** can clear your search and follows the server’s page controls. Quest checks send `/enchants` and use the learned menu controls. Use these features only where permitted. Wayfinder never trades, moves, mines, fights or upgrades for you.
 
 ## Timers and Echo Mine
 
@@ -228,7 +217,7 @@ Wayfinder’s original code is available under the [MIT License](LICENSE). Keep 
 
 ### Local data and credits
 
-Keep `config/wayfinder/` and game logs private. They can identify your account, visited terrain, sellers and upgrade activity. Share the release files only. See the [player guide](README.txt) for reset instructions, scanner timing and other settings, including HUD placement, alert previews and the optional **ranka only mode** chat filter.
+Keep `config/wayfinder/` and game logs private. They can identify your account, visited terrain, sellers and upgrade activity. Share the release files only. See the [player guide](README.txt) for reset instructions, market alerts and other settings, including HUD placement, alert previews and the optional **ranka only mode** chat filter.
 
 The [MineBounds world map](https://minebounds.com/worldmap) supplies public terrain and locations. The [MineBounds wiki](https://minebounds.com/wiki/items) supplies catalog artwork and listings. [Cookout Wiki](https://cookoutwiki.netlify.app/) supplies recipe, camp, collectible and timer references. See also the [Echo Mine guide](https://minebounds.com/wiki/echo-mine).
 

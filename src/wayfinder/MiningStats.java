@@ -36,7 +36,7 @@ final class MiningStats {
             return f.trySetAccessible()?f:null;
         }catch(ReflectiveOperationException|RuntimeException unsupported){return null;}
     }
-    private static final long MIN_SAMPLE_MS=15000,AUTO_MS=60000;
+    private static final long MIN_SAMPLE_MS=15000;
     static long now(){return System.nanoTime()/1_000_000L;}
     private static final int[] WINDOWS={0,5,10,15,30,60};
     private int window=1;
@@ -55,7 +55,7 @@ final class MiningStats {
         }
         double hourly(long start,long end,double delta,double total){
             if(window!=1){
-                // Allow 3s of jitter around the boundary for minute-spaced XP checks.
+                // Allow 3s of jitter around the boundary between readings.
                 var base=samples.ceilingEntry(end-WINDOWS[window-1]*60000L-3000);
                 if(base==null)return -1;
                 start=base.getKey();
@@ -87,30 +87,30 @@ final class MiningStats {
     // Never alternate rounded boss-bar samples with command replies in one series.
     final Wallet gems=new Wallet(),shards=new Wallet(),bal=new Wallet();
     private long balUntil,balRequested;
-    boolean balPending,balMined;
+    boolean balPending;
     Wallet gemSource(){return bal.balance>=0?bal:gems;}
     String gemPace(long t){return bal.balance<0?gems.pace(t):bal.pace(bal.last);}
     String lastBalance(){return bal.balance<0?"Run /bal":fmt(bal.balance);}
     int prestige=-1;
     String rank="?";
-    long seen,firstAt,sampled,infoUntil,requested,deadline;
+    long seen,firstAt,sampled,infoUntil,requested;
     double xp=-1,next=-1,first=-1;
-    boolean automatic,mined,pending;
+    boolean pending;
     private boolean confirmedReady,receivedTotal;
     boolean ready(){return prestige!=40&&(confirmedReady||goal(prestige)>0&&xp>=goal(prestige));}
     boolean visible(long t){return ready()||prestige==40||(prestige>=0||gems.balance>=0)&&t-seen<=5000;}
     double progress(){return ready()||prestige==40?1:goal(prestige)>0&&xp>=0?Math.min(1,xp/goal(prestige)):0;}
     String status="";
     void clear(){
-        prestige=-1;rank="?";seen=0;automatic=pending=false;requested=balRequested=0;
+        prestige=-1;rank="?";seen=0;requested=balRequested=0;
         reset();
     }
     void reset(){
         resetXp();gems.clear();shards.clear();bal.clear();
-        balUntil=0;balPending=balMined=false;
+        balUntil=0;balPending=false;
     }
     private void resetXp(){
-        confirmedReady=receivedTotal=pending=mined=false;
+        confirmedReady=receivedTotal=pending=false;
         table=null;firstAt=sampled=infoUntil=0;xp=next=first=-1;
         xpHistory.samples.clear();status="";
     }
@@ -172,7 +172,7 @@ final class MiningStats {
                 if(amount.matches()){
                     double value=balance(amount.group(1).replace(",",""));
                     if(value<=9_007_199_254_740_991L){
-                        bal.sample(value,t);balPending=balMined=false;table=null;
+                        bal.sample(value,t);balPending=false;table=null;
                         if(status.contains("/bal"))status="";
                     }
                     continue;
@@ -247,53 +247,33 @@ final class MiningStats {
         table=new Table(title,badge,totals,rates,fee,staleShards,staleGems);
         return table;
     }
-    private long autoWait(long t){
-        long sinceRequest=requested==0?AUTO_MS:t-requested;
-        long sinceReading=xp<0?AUTO_MS:t-sampled;
-        return Math.max(0,AUTO_MS-Math.min(sinceRequest,sinceReading));
-    }
-    boolean due(long t){
-        // Get a baseline before the first block. Further reads require mining activity.
-        return automatic&&!pending&&!balPending&&(xp<0||mined)&&(prestige>=0||gems.balance>=0)&&t-seen<2500&&prestige<40
-            &&remaining()!=0&&autoWait(t)==0;
-    }
-    boolean balanceDue(long t){
-        return automatic&&!pending&&!balPending&&(bal.balance<0||balMined)
-            &&(prestige>=0||gems.balance>=0)&&t-seen<2500
-            &&(requested==0||t-requested>=2000)
-            &&(balRequested==0||t-balRequested>=AUTO_MS)&&(bal.balance<0||t-bal.last>=AUTO_MS);
-    }
     String hint(long t){
         if(pending)return "Reading XP...";
         if(prestige==40)return "Max prestige";
         if(ready())return READY;
-        if(automatic){
-            if(xp>=0&&!mined)return "Mine to refresh";
-            long wait=autoWait(t);
-            return wait==0?"Auto queued":"Auto in "+((wait+999)/1000)+"s";
-        }
         if(xp<0)return "Run /xpinfo";
         long wait=MIN_SAMPLE_MS-(t-firstAt);
-        if(wait>0)return "/xpinfo in "+((wait+999)/1000)+"s";
+        if(wait>0)return "Wait "+((wait+999)/1000)+"s to read XP";
         return rate()<0?"Run /xpinfo again":"Manual";
     }
+    // Each Read button issues its own command immediately. Never queue or retry a request.
     void request(Wayfinder wf,long t){request(wf,t,false);}
     void request(Wayfinder wf,long t,boolean wallet){
         var mc=Minecraft.getInstance();
-        if(!wf.prefs.on("statsEnabled")||!wf.active||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
+        if(!(mc.gui.screen() instanceof Menu)||!wf.prefs.on("statsEnabled")||!wf.active
+            ||wf.world!=mc.level||mc.player==null||mc.getConnection()==null)return;
         long previous=wallet?balRequested:requested;
         if(pending||balPending||previous!=0&&t-previous<5000)return;
         if(!ready()&&((prestige<0&&gems.balance<0)||t-seen>3000)){status="Waiting for the Exiles rank HUD";return;}
-        if(wf.auctions.running||wf.sync.busy()){status="Wait for the current check to finish";return;}
         if(wallet){
             balRequested=t;balPending=true;status="Reading /bal...";
             mc.getConnection().sendCommand("bal");
             return;
         }
-        requested=t;deadline=t+8000;pending=true;mined=false;status="Reading /xpinfo...";
+        requested=t;pending=true;status="Reading /xpinfo...";
         mc.getConnection().sendCommand("xpinfo");
     }
-    void tick(Wayfinder wf,Minecraft mc){
+    void tick(Minecraft mc){
         long t=now();
         if(EVENTS!=null)try{
             if(EVENTS.get(mc.gui.hud.getBossOverlay()) instanceof Map<?,?> bars){
@@ -304,15 +284,11 @@ final class MiningStats {
                 }
             }
         }catch(IllegalAccessException|RuntimeException unsupported){status="HUD unavailable";}
-        if(pending&&t>=deadline){
-            pending=automatic=false;status="No XP reply. Try /xpinfo manually.";
+        if(pending&&t-requested>=8000){
+            pending=false;status="No XP reply. Try /xpinfo manually.";
         }
         if(balPending&&t-balRequested>=8000){
-            balPending=automatic=false;status="No /bal reply. Try /bal manually.";
-        }
-        if(automatic&&mc.gui.screen()==null&&!wf.sync.busy()&&!wf.auctions.running){
-            if(due(t)&&(balRequested==0||t-balRequested>=2000))request(wf,t);
-            else if(balanceDue(t))request(wf,t,true);
+            balPending=false;status="No /bal reply. Try /bal manually.";
         }
     }
 }

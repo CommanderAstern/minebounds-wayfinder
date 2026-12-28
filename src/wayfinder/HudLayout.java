@@ -57,7 +57,7 @@ final class HudLayout {
         return new StatsRows(title,s.prestige<0?"Stats":"P"+(s.prestige+1)+"   "+s.eta(),
             s.xp<0?"Waiting for XP":small(s.xp)+(s.prestige<0?"":" / "+fmt(goal(s.prestige)))+" XP",
             "Next rank   "+small(s.next)+" XP","XP/h   "+(rate<0?s.hint(time):small(rate)),
-            rate<0?"":s.automatic?s.hint(time):duration(Math.max(0,time-s.sampled)/1000)+" ago",
+            rate<0?"":duration(Math.max(0,time-s.sampled)/1000)+" ago",
             shards,gems,gain,gemRate,gemAge,false);
     }
     void card(GuiGraphicsExtractor g,boolean preview){
