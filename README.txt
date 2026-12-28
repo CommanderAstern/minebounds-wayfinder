@@ -1,6 +1,7 @@
-WAYFINDER FOR MINEBOUNDS   /   1.9.7
+WAYFINDER FOR MINEBOUNDS (UNOFFICIAL)   /   1.9.7
 
-An unofficial client-side Fabric add-on for Minecraft Java 26.4.1.
+A client-side Fabric add-on for Minecraft Java 26.4.1.
+Independent fan project. MineBounds does not develop or endorse Wayfinder.
 No companion app, account link or server plugin is required.
 
 INSTALL IN PRISM

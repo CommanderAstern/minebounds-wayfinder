@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "mb_wayfinder",
   "version": "1.9.7",
-  "name": "Wayfinder for MineBounds",
-  "description": "Unofficial inventory Codex, 2.5D terrain atlas, collectible finder, mine clocks, routes, enchant calculator, block quest tracker and auction history.",
+  "name": "Wayfinder for MineBounds (Unofficial)",
+  "description": "Plan routes on a 2.5D map, look up recipes in the inventory Codex, track upgrades and compare auction prices from pages you browse. Independent fan project.",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

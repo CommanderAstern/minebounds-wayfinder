@@ -1,8 +1,9 @@
-<h1 align="center"><img src="docs/images/wayfinder.svg" alt="Wayfinder for MineBounds" width="100%"></h1>
+<h1 align="center"><img src="docs/images/wayfinder.svg" alt="Wayfinder for MineBounds (Unofficial)" width="100%"></h1>
 
 <p align="center">
   <strong>Find a recipe, follow a route and track your next upgrade inside Minecraft.</strong><br>
-  Unofficial client-side Fabric mod for MineBounds · Minecraft Java 26.4.1
+  Client-side Fabric mod · Minecraft Java 26.4.1 · Java 25<br>
+  Independent fan project. MineBounds does not develop or endorse Wayfinder.
 </p>
 
 <p align="center">
@@ -16,6 +17,8 @@
   <a href="#timers-and-echo-mine">Timers</a> ·
   <a href="README.txt">Player guide</a>
 </p>
+
+> **New in 1.9.7** · Jump to the auction house with **Open AH** or check a block goal with **Open Enchants**. Use **Read XP** and **Read gems** to measure your mining session. Hover over **ⓘ** in Market, Enchants or Stats for tips.
 
 ![The 2.5D map with Gemstone Grotto selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
 
