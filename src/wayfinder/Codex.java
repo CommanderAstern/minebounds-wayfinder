@@ -79,6 +79,7 @@ final class Codex {
     final Map<String,Entry> portraits=new HashMap<>();
     final Map<String,List<Row>> uses=new HashMap<>();
     final Map<String,String> byTitle=new HashMap<>();
+    final Map<Integer,String> cardTitles=new HashMap<>();
     private record SearchEntry(Entry entry,String title,String terms){
         int rank(String q){return title.equals(q)?0:title.startsWith(q)?1:title.contains(q)?2:3;}
     }
@@ -98,6 +99,7 @@ final class Codex {
                 if(entries.put(e.name,e)!=null)throw new IOException("Duplicate key");
                 String title=lower(e.name);
                 if(e.tab==0)byTitle.put(title,e.name);
+                if(e.mb01>0)cardTitles.put(e.mb01,e.name);
                 if(e.tab==2&&e.icon>=0){
                     String key=e.name.endsWith(" · Mob")?e.name.substring(0,e.name.length()-6):e.name;
                     portraits.put(key,e);

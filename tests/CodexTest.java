@@ -9,6 +9,44 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static wayfinder.Verify.check;
 
 final class CodexTest {
+    static void slots(){
+        var book=new Codex();
+        var h=new SlotHighlight();
+        check(!h.enabled()&&!h.click(20,25,0),"one click only focuses");
+        check(!h.click(20,25,301)&&!h.click(30,25,350),"reject slow or distant clicks");
+        h.cancelClick();
+        check(!h.click(30,25,360)&&h.click(31,26,480)&&h.enabled(),"enable with a close pair");
+        var ore=JournalTest.itemTitle("ᴅɪᴀᴍᴏɴᴅ\ue113ᴏʀᴇ x3").item().create();
+        var custom=JournalTest.itemTitle("Renamed Diamond Ore").item().create();
+        var chest=JournalTest.itemTitle("Chest").item().create();
+        h.update("diamond ore",book.filter(0,0,"diamond ore",null),true);
+        check(h.matches(book,ore)&&h.matches(book,custom)&&!h.matches(book,chest),"visible slot names and small caps");
+        check(!h.matches(book,net.minecraft.world.item.ItemStack.EMPTY),"leave empty slots alone");
+        h.update("diamond ore",book.filter(0,0,"diamond ore",Set.of("Diamond Ore")),false);
+        check(h.matches(book,ore)&&!h.matches(book,custom),"respect bookmarks");
+        h.update("melee pierce",book.filter(0,0,"melee pierce",null),true);
+        check(h.matches(book,JournalTest.itemTitle("Lynx Claws").item().create()),"same description search as the grid");
+        var warden=JournalTest.itemTitle("ᴡᴀʀᴅᴇɴ ᴄᴀʀᴅ").item().create();
+        var lore=net.minecraft.core.component.DataComponents.LORE;
+        h.update("#66",book.filter(0,0,"#66",null),true);
+        check(!h.matches(book,warden),"ambiguous card title");
+        for(String code:List.of("MB01 - 66/67","MB01 - 60/67","MB02 - 66/67","MB01 - 66/67 MB01 - 58/67")){
+            warden.set(lore,new net.minecraft.world.item.component.ItemLore(List.of(net.minecraft.network.chat.Component.literal(code))));
+            check(h.matches(book,warden)==code.equals("MB01 - 66/67"),"exact printed edition "+code);
+        }
+        h.update(" ",List.of(),true);
+        check(h.enabled()&&!h.searching()&&!h.matches(book,ore),"blank query leaves everything undimmed");
+        h.click(10,10,600);h.detach();
+        check(!h.click(10,10,650)&&h.click(10,10,790)&&!h.enabled(),"a double-click cannot span screens");
+        h.update("chest",book.filter(0,0,"chest",null),true);
+        check(!h.searching()&&!h.matches(book,chest),"stop highlighting without clearing the query");
+        for(int rows=1;rows<=6;rows++)for(int height:new int[]{228,240,300,480}){
+            int y=CodexView.hintY(height,rows);
+            check(y==-1||y>=(height+114+18*rows)/2&&y+10<=height,"shortcut below last chest slot");
+        }
+        check(CodexView.hintY(228,6)==-1&&CodexView.hintY(360,6)==297,"large chest hint clearance");
+        System.out.println("Chest and inventory search, card editions, double-click toggle and slot clearance passed.");
+    }
     static void tradingCards(Codex c){
         var set=c.filter(0,0,"mb01",null);
         check(set.size()==67,"complete MB01 set");
@@ -107,6 +145,11 @@ final class CodexTest {
                         var grid=CodexView.inventoryGrid(dock,filters,items);
                         check(grid.top()-19==dock.top()+57+15*(filters-1),"pager clears filters");
                         check(grid.bottom()==h-26,"search anchored below grid");
+                        if(items)for(int reminder:new int[]{14,24,34}){
+                            var lit=CodexView.inventoryGrid(dock,filters,true,reminder);
+                            check(lit.bottom()==grid.bottom()-reminder&&lit.top()==grid.top()&&lit.cols()==grid.cols()&&
+                                (lit.bottom()-lit.top())/lit.lines()>=19,"reminder never overlaps tiles or search");
+                        }
                         check((grid.bottom()-grid.top())/grid.lines()>=(items?19:42),"no overlapping rows");
                         check((dock.width()-10)/grid.cols()>=(items?19:56),"tile width");
                         if(w==1280&&h==684&&items&&filters==1)

@@ -9,6 +9,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.inventory.SlotGroup;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -21,9 +23,12 @@ import net.minecraft.world.item.*;
 import wayfinder.Codex.*;
 import static com.mojang.blaze3d.platform.InputConstants.*;
 
-/** One shared browser, hosted by the player's inventory or by the Wayfinder menu.
+/** One shared browser for the player's inventory, chest screens and the Wayfinder menu.
  * It never clicks a slot, opens a server menu or synthesizes a key press. */
 final class CodexView {
+    static boolean supports(Screen screen){
+        return screen instanceof InventoryScreen||screen instanceof ContainerScreen||screen instanceof Library;
+    }
     static final class Library extends Screen {
         Library(){super(Component.literal("Wayfinder Codex"));}
         @Override public boolean isPauseScreen(){return false;}
@@ -62,6 +67,8 @@ final class CodexView {
     }
     private record State(Entry entry,int spot,int scroll,int qty,boolean uses,boolean map,String query,boolean reading,int offset,int copy){}
     private final List<Hit> targets=new ArrayList<>();
+    private final SlotHighlight highlight=new SlotHighlight();
+    private Hit searchHit;
     private final Deque<State> back=new ArrayDeque<>();
     private final Map<String,Integer> held=new HashMap<>();
     private Entry selected,hover;
@@ -93,10 +100,17 @@ final class CodexView {
     }
     record Grid(int top,int bottom,int cols,int lines){}
     static Grid inventoryGrid(Dock dock,int filterRows,boolean items){
-        int top=dock.top()+76+15*(filterRows-1),bottom=dock.top()+dock.height()-24;
+        return inventoryGrid(dock,filterRows,items,0);
+    }
+    static Grid inventoryGrid(Dock dock,int filterRows,boolean items,int reminderHeight){
+        int top=dock.top()+76+15*(filterRows-1),bottom=dock.top()+dock.height()-24-reminderHeight;
         int cols=Math.max(1,(dock.width()-10)/(items?PITCH:56));
         int lines=Math.max(1,(bottom-top)/(items?PITCH:42));
         return new Grid(top,bottom,cols,lines);
+    }
+    static int hintY(int height,int chestRows){
+        int y=height/2+(chestRows==0?83:57+9*chestRows)+6;
+        return y+10<=height?y:-1;
     }
     private Dock dock;
     private boolean settings;
@@ -132,6 +146,7 @@ final class CodexView {
         int start=Codex.initialTab(wf.prefs,tab);
         int lastPage=page;
         if(start!=tab||option(Option.QUERY)!=0){
+            highlight.reset();
             tab=start;search="";category=0;savedOnly=false;lastPage=0;
         }
         filter();page=lastPage;
@@ -139,9 +154,11 @@ final class CodexView {
     }
     void attach(Screen screen){
         library=screen instanceof Library;settings=false;
+        highlight.detach();searchHit=null;
         pressed=-1;focus(0);hover=null;targets.clear();
         prepare();
         ScreenEvents.remove(screen).register(s->{
+            highlight.detach();searchHit=null;
             focus(0);body.clear();tooltip.clear();carried.clear();held.clear();lastBag=-1;
         });
         ScreenEvents.afterExtract(screen).register((s,g)->{
@@ -189,6 +206,8 @@ final class CodexView {
     private void filter(){
         var list=book.filter(tab,category,search,savedOnly?saved:null,crafts.pins());
         results=Codex.sorted(list,option(Option.SORT),saved);
+        if(tab!=0)highlight.reset();
+        else highlight.update(search,results,!savedOnly&&category==0);
         page=0;
     }
     private void refresh(){rows=selected==null?List.of():book.details(selected,uses,detail);scroll=0;}
@@ -261,7 +280,7 @@ final class CodexView {
         if(k==KEY_ESCAPE||mc.options.keyInventory.matches(e)){
             if(reading){reading=false;return true;}
             if(selected!=null&&!library){closeDetails();return true;}
-            if(library){mc.gui.screen().onClose();return true;}
+            if(library){closeLibrary();return true;}
             return false;
         }
         if(option(Option.KEYS)!=0)return selected!=null||library;
@@ -302,6 +321,10 @@ final class CodexView {
         for(int i=targets.size()-1;i>=0;i--){
             Hit hit=targets.get(i);
             if(!hit.contains(e.x(),e.y()))continue;
+            if(hit==searchHit&&e.isLeftMouse()&&!settings){
+                if(highlight.click(e.x(),e.y(),System.nanoTime()/1_000_000))
+                    highlight.update(search,results,!savedOnly&&category==0);
+            }else highlight.cancelClick();
             if(bookmarkClick(e)&&hit.entry!=null){
                 int action=option(Option.RIGHT);
                 if(action==0)mark(hit.entry);
@@ -313,16 +336,22 @@ final class CodexView {
             }
             return true;
         }
+        highlight.cancelClick();
         if(selected!=null){
             if(!inside(e.x(),e.y())&&!library&&(dock==null||!dock.contains(w,e.x(),e.y())))closeDetails();
             return true;
         }
         return library||dock!=null&&dock.contains(w,e.x(),e.y());
     }
+    private void closeLibrary(){
+        if(mc.gui.screen() instanceof Library)mc.gui.screen().onClose();
+        else{library=false;closeDetails();targets.clear();}
+    }
     private void follow(Row row){
         if(row.label().contains("PvP Mine")){
             var menu=new Menu(wf,2);
             menu.layer=MapIndex.MINES;menu.query=row.label();menu.drawer=true;
+            if(mc.gui.screen() instanceof ContainerScreen chest)chest.onClose();
             mc.gui.setScreen(menu);
             return;
         }
@@ -355,9 +384,9 @@ final class CodexView {
         }
     }
     private void draw(Screen screen,GuiGraphicsExtractor g){
-        targets.clear();tileIndex=0;preview=hover=null;hint="";dock=null;
+        targets.clear();searchHit=null;tileIndex=0;preview=hover=null;hint="";dock=null;
         w=g.guiWidth();h=g.guiHeight();mx=g.mouseX();my=g.mouseY();
-        boolean shifted=!library&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
+        boolean shifted=screen instanceof InventoryScreen&&mc.player.getRecipeBook().isOpen(RecipeBookType.CRAFTING);
         recipeBook=shifted&&w<578;
         compact=w<386||h<228;
         g.nextStratum();
@@ -366,7 +395,11 @@ final class CodexView {
             if(selected!=null)closeDetails();
             button(g,w-60,4,56,16,collapsed?"Codex +":"Codex >",palette.selected,palette.accent,()->{
                 if(collapsed){collapsed=false;wf.prefs.set("codexInventory",true);}
-                if(recipeBook||compact)mc.gui.setScreen(new Library());
+                if(recipeBook||compact){
+                    // On narrow windows keep the chest open behind the full Codex.
+                    if(screen instanceof ContainerScreen)library=true;
+                    else mc.gui.setScreen(new Library());
+                }
             });
             return;
         }
@@ -374,6 +407,8 @@ final class CodexView {
         limit=maxColumns(w,shifted);
         dock=library?new Dock(Math.clamp(w/3,108,Math.max(108,w-174)),0,h):inventoryDock(w,h,shifted,columns);
         rail=dock.width();
+        if(!library&&!settings&&selected==null&&screen instanceof AbstractContainerScreen<?> container)
+            highlight.draw(container,g,book,wf.age);
         if(library)g.fill(0,0,w,h,palette.color(0xed060f19,0x0a0a0a));
         else if(selected!=null)g.fill(0,0,w,h,palette.color(0x9a040911,0x000000));
         panelW=library?Math.min(w-rail-14,Math.max(250,center)):Math.min(center,w-2*rail-8);
@@ -398,8 +433,9 @@ final class CodexView {
                     break;
                 }
             }
-            if(!shifted&&h>224&&w-2*rail>206&&option(Option.HINTS)==0&&option(Option.KEYS)==0)
-                g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,h/2+89,palette.muted);
+            int hintY=hintY(h,screen instanceof ContainerScreen chest?chest.getMenu().getRowCount():0);
+            if(!shifted&&hintY>=0&&w-2*rail>206&&option(Option.HINTS)==0&&option(Option.KEYS)==0)
+                g.centeredText(font,"R Details   U Uses   A Save   / Search",w/2,hintY,palette.muted);
         }
         if(settings){g.nextStratum();drawSettings(g);}
         if(!hint.isEmpty()){
@@ -467,8 +503,12 @@ final class CodexView {
         String value=id==1?search:detail;
         boolean chosen=focus==id;
         if(chosen)mc.textInputManager().setTextInputArea(x+4,y+2,width-8,13);
-        hit(x,y,width,17,"",null,()->focus(id));
-        box(g,x,y,width,17,chosen?palette.accent:palette.hover,palette.color(0xff081320,0x0a0a0a));
+        boolean items=id==1&&!library&&tab==0;
+        boolean lit=items&&highlight.enabled();
+        String help=items&&!lit&&!chosen?"Double-click to highlight matching slots":"";
+        hit(x,y,width,17,help,null,()->focus(id));
+        if(items)searchHit=targets.getLast();
+        box(g,x,y,width,17,lit?palette.gold:chosen?palette.accent:palette.hover,palette.color(0xff081320,0x0a0a0a));
         if(value.isEmpty()&&!chosen)text(g,placeholder,x+5,y+5,palette.muted,width-8);
         else{
             while(!value.isEmpty()&&font.width(value)>width-29)value=value.substring(value.offsetByCodePoints(0,1));
@@ -600,6 +640,18 @@ final class CodexView {
         }
         button(g,x+6,y+175,154,17,"Done",palette.selected,palette.accent,()->settings=false);
     }
+    private static final String[] STOP_ONE={"Double-click again to stop highlighting"};
+    private static final String[] STOP_TWO={"Double-click again","to stop highlighting"};
+    private static final String[] STOP_THREE={"Double-click","again to stop","highlighting"};
+    private int reminder(GuiGraphicsExtractor g,int x,int end,int width){
+        if(library||tab!=0||!highlight.enabled())return 0;
+        var lines=font.width(STOP_ONE[0])<=width-6?STOP_ONE:
+            Math.max(font.width(STOP_TWO[0]),font.width(STOP_TWO[1]))<=width-6?STOP_TWO:STOP_THREE;
+        int height=4+lines.length*10,y=end-23-height;
+        g.fill(x,y,x+width,y+height,palette.panel);
+        for(int i=0;i<lines.length;i++)g.centeredText(font,lines[i],x+width/2,y+3+i*10,palette.gold);
+        return height;
+    }
     private void drawIndex(GuiGraphicsExtractor g){
         int left=w-rail,x=left+5,width=rail-10,base=dock.top(),end=base+dock.height();
         if(Obsidian.active()){
@@ -618,7 +670,7 @@ final class CodexView {
         if(!library)drawGear(g,w-65,base+4);
         button(g,w-44,base+4,18,14,"★",savedOnly?palette.selected:palette.raised,savedOnly?palette.gold:palette.muted,()->{savedOnly=!savedOnly;filter();});
         button(g,w-23,base+4,18,14,library?"×":"–",palette.raised,palette.text,()->{
-            if(library)mc.gui.screen().onClose();
+            if(library)closeLibrary();
             else{collapsed=true;wf.prefs.set("codexInventory",false);closeDetails();}
         });
         for(int i=0;i<3;i++){
@@ -647,7 +699,7 @@ final class CodexView {
             int top=base+57+15*(filterRows-1),bottom=end-45;
             int high=tab==0?Math.clamp(h/18,22,33):Math.clamp(h/10,46,66);
             grid=new Grid(top,bottom,Math.max(1,width/(tab==0?high:Math.max(55,high+14))),Math.max(1,(bottom-top)/high));
-        }else grid=inventoryGrid(dock,filterRows,tab==0);
+        }else grid=inventoryGrid(dock,filterRows,tab==0,reminder(g,x,end,width));
         int top=grid.top(),bottom=grid.bottom(),cols=grid.cols(),lines=grid.lines();
         int first=page*capacity;
         capacity=cols*lines;page=first/capacity;turn(0);
@@ -663,10 +715,10 @@ final class CodexView {
                 text(g,"No pins yet",x+3,top+8,palette.accent,width-6);
                 text(g,"Recipe > Pin recipe",x+3,top+22,palette.muted,width-6);
                 button(g,x,top+38,width,16,"Recipes",palette.selected,palette.accent,()->{category=1;search="";savedOnly=false;filter();});
-                return;
+            }else{
+                text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,palette.muted,width-6);
+                button(g,x,top+23,width,16,"Reset",palette.selected,palette.accent,()->{savedOnly=false;category=0;search="";filter();});
             }
-            text(g,savedOnly?"No bookmarks":"No matches",x+3,top+9,palette.muted,width-6);
-            button(g,x,top+23,width,16,"Reset",palette.selected,palette.accent,()->{savedOnly=false;category=0;search="";filter();});
         }
         int pager=library?end-41:top-19;
         button(g,x,pager,20,15,"<",palette.raised,palette.text,()->turn(-1));

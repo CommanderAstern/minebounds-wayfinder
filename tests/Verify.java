@@ -16,6 +16,7 @@ class Verify {
         CodexTest.run();
         JournalTest.run();
         AtlasMarketTest.run();
+        CodexTest.slots(); // AtlasMarketTest binds the offline paper item defaults.
         ManualActionsTest.run();
         EchoMineTest.run();
         ExtrasTest.run();

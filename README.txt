@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS (UNOFFICIAL)   /   1.9.8
+WAYFINDER FOR MINEBOUNDS (UNOFFICIAL)   /   1.9.9
 
 A client-side Fabric add-on for Minecraft Java 26.4.1.
 Independent fan project. MineBounds does not develop or endorse Wayfinder.
@@ -9,11 +9,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.8.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.9.9.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.8
+TOOLS IN 1.9.9
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
@@ -75,6 +75,9 @@ Full tooltips preview item descriptions. Select an item and click Info >
 to see its effects, stats, requirements and available prices. Scroll or
 use the arrows to read more. Esc returns to the recipe or source list.
 Search includes descriptions and stats. Try shard gain or Melee Pierce.
+In a chest or inventory, double-click the Items search box to outline
+matching stacks in gold. Double-click again to stop highlighting. With
+Keep search on, the same search carries over to the next chest.
 Search MB01 to browse all 67 cards in printed order with default sorting.
 Try #66 or 66/67 MB01 for the Ultra Rare Warden Card.
 Guide combines public wiki data with observed item details. In bag shows

@@ -442,7 +442,7 @@ public final class Wayfinder implements ClientModInitializer {
             dispatcher.register(root);
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
-            if(active&&Codex.enabled(prefs)&&(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen||screen instanceof CodexView.Library)){
+            if(active&&Codex.enabled(prefs)&&CodexView.supports(screen)){
                 if(codex==null)codex=new CodexView(this);
                 codex.attach(screen);
             }

@@ -79,6 +79,8 @@ Press <kbd>E</kbd> to browse **1,241 items**, **29 NPC profiles** and **117 mobs
 
 ![The full-height Codex grid on the right of the Minecraft inventory, with search below the icons](docs/images/inventory.png)
 
+**Find items in chests.** Open a chest or your inventory and type in the **Items** search box. Double-click the box to outline matching stacks in gold and dim the rest. The same search covers the chest, your inventory and hotbar. Double-click the box again to stop highlighting and keep the search text. With **Keep search** enabled you can check several chests in a row.
+
 **Find a trading card.** Search `MB01` to browse all 67 cards in printed order with default sorting. Hover over a card to see its number, or search `#66` or `66/67 MB01` to open the Ultra Rare Warden Card.
 
 **Compare item details.** Hover over an item with **Full** tooltips for a preview. Click the item, then **Info >** to see its effects, requirements, stats and vendor payouts where available. Scroll for longer entries. Press Esc to return to the recipe or source list. Search also matches descriptions and stats, so try `shard gain` or `Melee Pierce`.
