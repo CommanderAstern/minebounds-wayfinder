@@ -9,6 +9,26 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 import static wayfinder.Verify.check;
 
 final class CodexTest {
+    static void tradingCards(Codex c){
+        var set=c.filter(0,0,"mb01",null);
+        check(set.size()==67,"complete MB01 set");
+        for(int n=1;n<=67;n++){
+            var card=set.get(n-1);
+            String label=(n<10?"0":"")+n+"/67 MB01";
+            check(card.mb01()==n&&card.name().contains(" Card · "),"number order "+label);
+            check(card.sub().equals(label+" · Trading Card")&&card.facts().contains("Set One · "+label),"visible number "+label);
+            check(card.shortTitle().equals(card.name()+" · "+label),"compact label "+label);
+            check(c.filter(0,0,label,null).equals(List.of(card))&&c.filter(0,0,"#"+n,null).equals(List.of(card)),"unique search "+label);
+        }
+        var warden=c.entries.get("Warden Card · Ultra Rare");
+        check(warden.mb01()==66&&c.filter(0,0,"MB01 - 66/67",null).equals(List.of(warden)),"printed footer");
+        check(c.filter(0,0,"6/67",null).equals(List.of(c.entries.get("Alex Card · Rare"))),"short number is exact");
+        check(c.filter(0,0,"MB01",Set.of(warden.name())).equals(List.of(warden)),"saved card by stable title");
+        check(c.filter(0,1,"#66",null).isEmpty()&&c.filter(0,0,"#00",null).isEmpty()&&
+            c.filter(0,0,"MB02 - 66/67",null).isEmpty()&&c.filter(0,0,"68/67 MB01",null).isEmpty(),"invalid and excluded editions");
+        for(String pack:List.of("Card Pack","Rare Card Pack","Ultra Rare Card Pack"))
+            check(c.entries.get(pack).mb01()==0&&!c.entries.get(pack).sub().contains("MB01"),"unnumbered pack "+pack);
+    }
     static net.minecraft.client.gui.Font testFont(net.minecraft.client.StringSplitter splitter){
         return new net.minecraft.client.gui.Font(null){
             @Override public List<net.minecraft.util.FormattedCharSequence> split(net.minecraft.network.chat.FormattedText text,int width){
@@ -148,6 +168,7 @@ final class CodexTest {
         check(c.filter(2,0,"Lynx Pelt",null).contains(c.entries.get("Lynx")),"mob search");
         check(c.details(c.entries.get("Lynx Pelt"),true,"").stream().anyMatch(r->r.target().equals("Lynx Claws")),"reverse recipe");
         check(c.filter(0,0,"Warden Card",null).size()==4,"card variants");
+        tradingCards(c);
         var cards=c.filter(0,0,"  CaRd  ",null);
         var order=c.filter(0,0,"",null);
         int previousRank=-1,previousPosition=-1;

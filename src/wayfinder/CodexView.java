@@ -501,7 +501,7 @@ final class CodexView {
         boolean hot=rect.contains(mx,my);
         if(hot){
             hover=e;
-            hint=tipMode==2?"":tipMode==1?e.name():e.name()+"  ·  "+e.sub();
+            hint=tipMode==2?"":tipMode==1?e.shortTitle():e.name()+"  ·  "+e.sub();
             if(tipMode==0&&e.tab()==0)preview=e;
         }
         boolean active=e==selected;

@@ -79,6 +79,8 @@ Press <kbd>E</kbd> to browse **1,241 items**, **29 NPC profiles** and **117 mobs
 
 ![The full-height Codex grid on the right of the Minecraft inventory, with search below the icons](docs/images/inventory.png)
 
+**Find a trading card.** Search `MB01` to browse all 67 cards in printed order with default sorting. Hover over a card to see its number, or search `#66` or `66/67 MB01` to open the Ultra Rare Warden Card.
+
 **Compare item details.** Hover over an item with **Full** tooltips for a preview. Click the item, then **Info >** to see its effects, requirements, stats and vendor payouts where available. Scroll for longer entries. Press Esc to return to the recipe or source list. Search also matches descriptions and stats, so try `shard gain` or `Melee Pierce`.
 
 If you carry the item, switch between **Guide** and **In bag** to check current durability, effects and upgrades. Click **In bag** again to cycle through different copies. Only matching names with readable tooltips appear. The comparison runs locally, without a command or a saved inventory log.

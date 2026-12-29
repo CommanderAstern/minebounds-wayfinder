@@ -46,6 +46,7 @@ def addplaces(a):
  for point in a.get('places',[]):loc(*point)
 
 index=[]
+mb01=set()
 for name,a in items.items():
  section=a.get('section','Items')
  t=a['type'];kind=a['kind']
@@ -125,7 +126,20 @@ for name,a in items.items():
      label,value=fact.split(' · ',1)
      row(label,value,'','')
    if not rows:row('Item information','Select Info for full details','','')
- index.append(dict(name=name,tab=['Items','NPCs','Mobs'].index(section),category=group if t=='Profile' else heading,sub=sub,note=note,tags=' '.join(tags),icon=icon,vanilla=vanilla,rows=rows,spots=spots,facts=facts))
+ entry=dict(name=name,tab=['Items','NPCs','Mobs'].index(section),category=group if t=='Profile' else heading,sub=sub,note=note,tags=' '.join(tags),icon=icon,vanilla=vanilla,rows=rows,spots=spots,facts=facts)
+ if a.get('pack'):
+  # Individual cards have a printed collector number. Packs have a card count instead.
+  match=re.fullmatch(r'Set One · ([0-9]{2})/67',facts[0])
+  assert match,name
+  number=int(match[1])
+  assert number not in mb01,name
+  mb01.add(number)
+  label=match[1]+'/67 MB01'
+  entry['mb01']=number
+  entry['sub']=join(label,kind)
+  facts[0]=join('Set One',label)
+ index.append(entry)
+assert mb01==set(range(1,68))
 assert len(index)==1387 and not any('data:image' in str(i) for i in index)
 (out/'wf-codex.gz').write_bytes(gzip.compress(json.dumps(index,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
 print(collections.Counter(e['category'] for e in index))

@@ -4,6 +4,7 @@ import static wayfinder.Theme.palette;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import com.google.gson.Gson;
 import wayfinder.Atlas.*;
@@ -64,7 +65,13 @@ final class Codex {
         }
     }
     record Entry(String name,int tab,String category,String sub,String note,String tags,
-                 int icon,String vanilla,List<Row> rows,List<Spot> spots,List<String> facts) {}
+                 int icon,String vanilla,List<Row> rows,List<Spot> spots,List<String> facts,int mb01) {
+        String shortTitle(){return mb01==0?name:name+" · "+sub.substring(0,sub.indexOf(" · "));}
+    }
+    // A bare number can be a price, effect or requirement. Only explicit card
+    // references use an exact lookup, so 6/67 never returns 16/67 or 66/67.
+    private static final Pattern CARD_NUMBER=Pattern.compile(
+        "(?=#|mb01|[0-9]{1,2}/67)(?:mb01\\s*[-–—:]?\\s*)?#?([0-9]{1,2})(?:/67)?(?:\\s+mb01)?");
     static final String[] TABS={"Items","NPCs","Mobs"};
     static final String[][] FILTER={{"All","Recipe","Shop","Mines","Drops","Pinned"},
         {"All","Shops","Services"},{"All","Aggressive","Reactive","Passive","Wildlife"}};
@@ -120,12 +127,17 @@ final class Codex {
     }
     List<Entry> filter(int tab,int filter,String text,Set<String> saved,Set<String> tracked){
         String q=lower(text.strip()),group=FILTER[tab][filter];
+        var reference=CARD_NUMBER.matcher(q);
+        int number=tab==0&&reference.matches()?Integer.parseInt(reference.group(1)):-1;
+        boolean set=tab==0&&q.equals("mb01");
         var matches=tabs.get(tab).stream().filter(indexed->{
             var e=indexed.entry;
-            return (filter==0||group.equals(e.category)||group.equals("Pinned")&&tracked.contains(e.name))&&
-                (saved==null||saved.contains(e.name))&&indexed.terms.contains(q);
+            if(saved!=null&&!saved.contains(e.name))return false;
+            boolean match=set?e.mb01>0:number>=0?number>0&&e.mb01==number:indexed.terms.contains(q);
+            return match&&(filter==0||group.equals(e.category)||group.equals("Pinned")&&tracked.contains(e.name));
         });
-        if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->e.rank(q)));
+        if(set)matches=matches.sorted(Comparator.comparingInt(e->e.entry.mb01));
+        else if(tab==0&&!q.isEmpty())matches=matches.sorted(Comparator.comparingInt(e->e.rank(q)));
         return matches.map(SearchEntry::entry).toList();
     }
     List<Row> details(Entry e,boolean onlyUses,String text){
