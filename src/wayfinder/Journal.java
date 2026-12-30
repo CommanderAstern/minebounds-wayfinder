@@ -20,12 +20,21 @@ final class Journal {
         boolean showBar(){return level<99||level==99&&!confirmed();}
         String count(){return fmt(total())+" / "+fmt(goal);}
     }
-    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy,boolean vendorEligible){
+    record Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy,boolean vendorEligible,MarketEvidence.Rank rank){
+        Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy,boolean vendorEligible){
+            this(name,quantity,total,seller,ordinal,own,state,seen,listedBy,vendorEligible,null);
+        }
         Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen,String listedBy){
             this(name,quantity,total,seller,ordinal,own,state,seen,listedBy,!Durability.MAX.containsKey(name));
         }
         Offer checked(boolean ok){
-            return vendorEligible==ok?this:new Offer(name,quantity,total,seller,ordinal,own,state,seen,listedBy,ok);
+            return vendorEligible==ok?this:identified(name,ordinal,ok);
+        }
+        Offer identified(String key,int index,boolean ok){
+            return new Offer(key,quantity,total,seller,index,own,state,seen,listedBy,ok);
+        }
+        Offer ranked(MarketEvidence.Rank r){
+            return Objects.equals(rank,r)?this:new Offer(name,quantity,total,seller,ordinal,own,state,seen,listedBy,vendorEligible,r);
         }
         Offer(String name,int quantity,long total,int seller,int ordinal,boolean own,String state,long seen){
             this(name,quantity,total,seller,ordinal,own,state,seen,"");
@@ -34,9 +43,12 @@ final class Journal {
         double unit(){return (double)total/quantity;}
         String signature(){return name+"|"+quantity+"|"+total+"|"+seller;}
         String key(){return signature()+"|"+ordinal+"|"+own;}
-        boolean absent(){return !own&&!state.equals("seen");}
+        boolean absent(){return !own&&(!state.equals("seen")||rank!=null&&rank.misses()>0);}
+        boolean possibleSale(){return !own&&rank!=null&&(state.equals("missing")||rank.misses()>=3);}
         String label(){
             if(own)return "Yours • "+state;
+            if(possibleSale())return "Possible sale • #"+rank.place()+"/"+rank.size();
+            if(state.equals("seen")&&absent())return "Unseen • last";
             return switch(state){
                 case "missed" -> "Missed once • seen";
                 case "missing" -> "Missing • seen";
@@ -45,7 +57,7 @@ final class Journal {
         }
         Offer missed(){
             if(own||state.equals("missing"))return this;
-            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen,listedBy,vendorEligible);
+            return new Offer(name,quantity,total,seller,ordinal,false,state.equals("missed")?"missing":"missed",seen,listedBy,vendorEligible,rank);
         }
     }
     static class Data {
@@ -55,7 +67,9 @@ final class Journal {
         Map<String,MutationReader.Loadout> loadouts=new TreeMap<>();
         Map<String,String> stats;
         List<Offer> history=new ArrayList<>();
+        List<Sales.Receipt> receipts=List.of();
         TreeMap<Long,Map<String,PriceTrend.Sample>> prices=new TreeMap<>();
+        final transient TreeMap<Long,AskModel> models=new TreeMap<>();
         // The worker reads older snapshots while the client can still receive
         // listings for any window, including one before a clock correction.
         private transient Set<Long> sharedWindows=new HashSet<>();
@@ -64,6 +78,7 @@ final class Journal {
             return new TreeMap<>(prices);
         }
         Map<String,PriceTrend.Sample> editWindow(Long time){
+            if(!models.isEmpty()&&models.lastKey()>time)models.tailMap(time,false).clear();
             var items=prices.get(time);
             if(sharedWindows.remove(time)||items==null){
                 items=items==null?new HashMap<>():new HashMap<>(items);
@@ -79,13 +94,18 @@ final class Journal {
     final Path file;
     Data data=new Data();
     boolean dirty;
+    private volatile boolean preserveOriginal;
     volatile String issue="";
     String toast="",banner="";
     boolean bargain;
     boolean resaleAlerts=true;
+    int dipPercent=30;
+    boolean dipAlerts;
     int vendorMargin;
     long vendorProfit;
     long dealUntil;
+    private int alertPriority;
+    private long alertValue;
     String demo="";
     long demoUntil;
     void simulate(boolean vendor){
@@ -97,9 +117,10 @@ final class Journal {
     static final Gson JSON=new Gson();
     static final long MAX_BYTES=32L*1024*1024;
     static void validate(Data d){
-        if(d.history.size()>3000||d.quests.size()>128||d.loadouts==null||d.loadouts.size()>128||
+        if(d.history.size()>3000||d.receipts.size()>512||d.receipts.stream().anyMatch(r->!r.valid())||
+           d.quests.size()>128||d.loadouts==null||d.loadouts.size()>128||
            d.quotes.size()>4096||d.prices.size()>672)throw new IllegalArgumentException();
-        for(var o:d.history)if(o.name==null||o.name.length()>96||o.state==null||o.quantity<=0||o.total<=0)
+        for(var o:d.history)if(o.name==null||o.name.length()>96||o.state==null||o.quantity<=0||o.total<=0||o.rank!=null&&!o.rank.valid())
             throw new IllegalArgumentException();
         d.quests.forEach((name,q)->{
             if(!name.equals(q.name)||q.level<1||q.level>=100||q.progress<0||q.local<0||q.goal<1||q.progress>q.goal)
@@ -137,8 +158,8 @@ final class Journal {
                     dirty=true;
                 }
             }
-            if(d.prices.isEmpty()&&!d.history.isEmpty()){
-                for(var o:d.history)PriceTrend.add(d,o);
+            if(PriceTrend.migrate(d)){
+                preserveOriginal=path.getFileName().toString().startsWith("journal-");
                 dirty=true;
             }
             data=d;
@@ -193,12 +214,21 @@ final class Journal {
         dirty=false;
         var copy=new Data();copy.quests=new LinkedHashMap<>(data.quests);copy.quotes=Map.copyOf(data.quotes);copy.loadouts=Map.copyOf(data.loadouts);copy.history=List.copyOf(data.history);copy.limits=Map.copyOf(data.limits);
         copy.prices=data.snapshotPrices();
+        copy.receipts=List.copyOf(data.receipts);
         worker.execute(()->{
             try{
                 Path tmp=Files.createTempFile(file.toAbsolutePath().getParent(),"journal-",".tmp");
                 try{
                     try(var output=new JsonBuffer(tmp,copy)){
                         JSON.toJson(copy,output);
+                    }
+                    if(preserveOriginal){
+                        // Preserve legacy means before replacing the first journal.
+                        // The single journal worker serializes this with every save.
+                        Path backup=file.resolveSibling(file.getFileName()+".pre-market.bak");
+                        if(!Files.exists(backup,LinkOption.NOFOLLOW_LINKS))
+                            Files.copy(file,backup,LinkOption.NOFOLLOW_LINKS);
+                        preserveOriginal=false;
                     }
                     Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
                 }finally{Files.deleteIfExists(tmp);}
@@ -297,7 +327,6 @@ final class Journal {
     static List<Offer> offers(List<String> f,long now,Durability.Page page){
         var result=new ArrayList<Offer>();
         if(!browse(f))return result;
-        var repeated=new HashMap<String,Integer>();
         boolean own=personal(f);
         for(int i=2;i<f.size();i++){
             String detail=f.get(i),price=f.get(i-2),name=f.get(i-1);
@@ -312,14 +341,41 @@ final class Journal {
             var stack=STACK.matcher(name);int qty=1;
             if(stack.matches()){qty=Math.toIntExact(number(stack.group(2)));name=stack.group(1);}
             if(qty<=0||number(price)<=0)continue;
-            int ordinal=repeated.merge(name+"|"+price+"|"+qty+"|"+seller,1,Integer::sum);
             if(result.size()>=32)throw new IllegalArgumentException("Unexpected listing count");
-            result.add(new Offer(name,qty,number(price),seller,ordinal,own,state,now,listedBy));
+            var o=new Offer(name,qty,number(price),seller,1,own,state,now,listedBy);
+            if(CardIdentity.isCard(name)){
+                String key=CardIdentity.key(name,List.of());
+                o=o.identified(key,1,CardIdentity.resolved(key)||key.equalsIgnoreCase(name));
+            }
+            result.add(o);
         }
         if(page!=null)page.apply(result);
+        // Two variants with the same seller, price and quantity have independent ordinals.
+        var repeated=new HashMap<String,Integer>();
+        for(int i=0;i<result.size();i++){
+            var o=result.get(i);
+            int ordinal=repeated.merge(o.signature(),1,Integer::sum);
+            boolean ok=o.vendorEligible&&CardIdentity.identifiable(o.name);
+            if(ordinal!=o.ordinal||ok!=o.vendorEligible)result.set(i,o.identified(o.name,ordinal,ok));
+        }
         return result;
     }
-    void notify(String message){demoUntil=0;toast=message;until=System.currentTimeMillis()/1000+9;}
+    void receipt(Sales.Receipt sale){
+        if(sale==null||!sale.valid())return;
+        var list=new ArrayList<Sales.Receipt>();
+        for(var r:data.receipts)if(sale.seen()-r.seen()<30L*86400)list.add(r);
+        if(list.size()>=512)list.removeFirst();
+        list.add(sale);data.receipts=List.copyOf(list);dirty=true;
+    }
+    void notify(String message){demoUntil=0;toast=message;until=System.currentTimeMillis()/1000+9;alertPriority=0;}
+    // At 0.6 seconds per page, a lower-value result on the next page can
+    // otherwise replace a vendor alert before the player has read it.
+    private void marketNotice(String message,int priority,long value){
+        if(!toast.isEmpty()&&until>System.currentTimeMillis()/1000&&
+            (alertPriority>priority||alertPriority==priority&&alertValue>value))return;
+        notify(message);dealUntil=until;alertPriority=priority;alertValue=value;
+        if(priority==1)System.out.println("[Wayfinder] AH price dip alert • "+value+" gems under reference");
+    }
     void observe(String raw,long now){observe(fields(raw),now,null);}
     void observe(List<String> f,long now,Durability.Page page){
         banner="";bargain=false;
@@ -350,43 +406,74 @@ final class Journal {
         recordOffers(offers(f,now,page),now);
     }
     void recordOffers(List<Offer> offers,long now){
+        recordOffers(offers,now,false);
+    }
+    long gross(Offer o,long now){
+        var q=Resale.valid(this,o.name,now);
+        return Resale.meetsMinimums(q,o,vendorMargin,vendorProfit)?q.unit()*o.quantity-o.total:0;
+    }
+    void recordOffers(List<Offer> offers,long now,boolean onlyNewAlerts){
         if(offers.isEmpty())return;
         var seen=new LinkedHashMap<String,Offer>();
         for(var old:data.history)if(now-old.seen<604800)seen.put(old.key(),old);
         Offer deal=null,match=null,resale=null,alert=null;
+        var candidates=new HashSet<String>();
         for(var o:offers){
-            var old=seen.remove(o.key());seen.put(o.key(),o);
+            String key=o.key();
+            var old=seen.remove(key);
+            if(old!=null&&!old.absent()&&old.rank!=null&&MarketEvidence.comparable(o))o=o.ranked(old.rank);
+            seen.put(key,o);
             if(old==null||PriceTrend.window(old.seen())!=PriceTrend.window(o.seen()))PriceTrend.add(data,o);
-            if(resaleAlerts&&Resale.below(this,o,now)){
-                resale=o;
-                if(old==null||!old.vendorEligible||now-old.seen>=300)alert=o;
-            }
-            if(!o.own&&o.unit()<=data.limits.getOrDefault(o.name,-1d)){
+            if(o.own||o.absent()||!CardIdentity.identifiable(o.name))continue;
+            boolean fresh=old==null||old.absent();
+            boolean announce=fresh||!onlyNewAlerts&&now-old.seen>=300;
+            long profit=resaleAlerts?gross(o,now):0;
+            if(profit>0){
+                if(resale==null||profit>gross(resale,now))resale=o;
+                if((announce||!onlyNewAlerts&&old!=null&&!old.vendorEligible)&&(alert==null||profit>gross(alert,now)))alert=o;
+            }else if(fresh&&dipAlerts)candidates.add(key);
+            if(o.unit()<=data.limits.getOrDefault(o.name,-1d)){
                 if(match==null||o.unit()<match.unit())match=o;
-                if(old!=null&&now-old.seen<300)continue;
+                if(!announce)continue;
                 if(deal==null||o.unit()<deal.unit())deal=o;
             }
         }
         PriceTrend.trim(data,now);
         bargain=match!=null;
-        banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > Market for history":"AH  •  "+match.name+"   "+price(match.unit())+" each   /   Under watch limit";
+        banner=match==null?"AH  •  "+offers.size()+" listings read   /   M > Market for history":"AH  •  "+CardIdentity.display(match.name)+"   "+price(match.unit())+" each   /   Under watch limit";
         if(resale!=null){
             var hit=alert==null?resale:alert;
             var quote=Resale.valid(this,hit.name,now);
-            banner="AH • "+hit.name+" x"+hit.quantity+"   "+Resale.profitLabel(quote,hit)+"   /   "+quote.vendor()+" "+fmt(quote.unit())+" each";
+            banner="AH • "+CardIdentity.display(hit.name)+" x"+hit.quantity+"   "+Resale.profitLabel(quote,hit)+"   /   "+quote.vendor()+" "+fmt(quote.unit())+" each"
+                +"   /   Ask "+fmt(hit.total)+(hit.listedBy.isEmpty()?"":" @"+hit.listedBy);
             bargain=true;
-            if(alert!=null){notify(banner);dealUntil=until;}
-        }else if(deal!=null)notify("AH • "+deal.name+"   "+price(deal.unit())+" each");
+            if(alert!=null)marketNotice(banner,3,gross(alert,now));
+        }
+        if(alert==null&&deal!=null)marketNotice("AH • "+CardIdentity.display(deal.name)+"   "+price(deal.unit())+" each",2,0);
         var all=new ArrayList<>(seen.values());data.history=new ArrayList<>(all.subList(Math.max(0,all.size()-3000),all.size()));dirty=true;
+        if(alert==null&&deal==null)alertDips(candidates,now);
+    }
+    void alertDips(Set<String> candidates,long now){
+        if(!dipAlerts||candidates.isEmpty()||!toast.isEmpty()&&until>now&&alertPriority>1)return;
+        var detector=new PriceTrend.Detector(data,now);
+        Offer dip=null;
+        PriceTrend.Deal signal=null;
+        for(var o:data.history){
+            if(o.seen()>now||now-o.seen()>=PriceTrend.RECENT||!candidates.contains(o.key()))continue;
+            var candidate=detector.anomaly(o,dipPercent,vendorProfit);
+            if(candidate!=null&&(signal==null||candidate.saving()>signal.saving())){dip=o;signal=candidate;}
+        }
+        if(signal==null)return;
+        banner="AH • "+CardIdentity.display(dip.name)+"  "+price(dip.unit())+" each  /  "+signal.percent()+"% dip  /  Next seen "+price(signal.nextAsk());
+        bargain=true;marketNotice(banner,1,signal.saving());
     }
     // Identical stacks can change page and ordinal. Any matching sighting
     // prevents a disappearance inference for the entire ambiguous group.
     void compareBrowse(Set<String> found,long started){
-        var updated=new ArrayList<Offer>(data.history.size());
-        for(var o:data.history){
-            updated.add(o.own||o.seen>=started||found.contains(o.signature())?o:o.missed());
-        }
-        data.history=updated;dirty=true;
+        data.history=MarketEvidence.compare(data.history,found,started,true);dirty=true;
+    }
+    void estimateBrowse(Set<String> found,long started){
+        data.history=MarketEvidence.compare(data.history,found,started,false);dirty=true;
     }
     void forget(String name){
         if(data.quests.remove(name)!=null){dirty=true;if(!toast.startsWith("AH"))until=0;}

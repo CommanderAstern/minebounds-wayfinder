@@ -16,6 +16,7 @@ final class Resale {
     record Quote(String vendor,long unit,long seen,String model,boolean ambiguous){}
     static final Pattern CANDIDATE=Pattern.compile("sell|collector|black ?market|rogue|gems|ᴄᴏʟʟᴇᴄᴛᴏʀ|ʙʟᴀᴄᴋ|ʀᴏɢᴜᴇ",Pattern.CASE_INSENSITIVE);
     static final long AGE=86400;
+    private static final Pattern BANKER=Pattern.compile("(?i)\\brogue\\s*banker\\b");
     static final Pattern PRICE=Pattern.compile("(?i)\\b(collector|black\\s*market|rogue\\s*banker)(?:\\s+sell(?: value| price)?)?\\s*:\\s*(?:ꑛ\\s*([0-9][0-9,]{0,12})(?:\\s*gems?)?|([0-9][0-9,]{0,12})\\s*gems?)(?:\\s*(?:each|per item))?\\s*$");
     private static final Pattern AMOUNT=Pattern.compile("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)");
     static String clean(String s){
@@ -58,10 +59,11 @@ final class Resale {
     }
     static void learn(Journal j,String name,Quote q){
         if(q==null||name.isEmpty()||name.length()>96)return;
+        if(CardIdentity.isCard(name)&&(!CardIdentity.resolved(name)||!q.vendor.equals("Rogue Banker")))return;
         var old=j.data.quotes.get(name);
         if(old!=null&&q.seen-old.seen<AGE){
-            boolean conflict=old.ambiguous||old.unit!=q.unit||
-                (!old.model.isEmpty()&&!q.model.isEmpty()&&!old.model.equals(q.model));
+            boolean conflict=old.ambiguous||old.unit!=q.unit||!old.vendor.equals(q.vendor)||
+                (!CardIdentity.resolved(name)&&!old.model.isEmpty()&&!q.model.isEmpty()&&!old.model.equals(q.model));
             if(conflict){
                 if(old.ambiguous)return;
                 q=new Quote(q.vendor,q.unit,q.seen,q.model,true);
@@ -74,13 +76,14 @@ final class Resale {
     static boolean qExpired(Quote quote,long now){return quote==null||quote.seen>now||now-quote.seen>=AGE;}
     static Quote valid(Journal j,String name,long now){
         Quote q=j.data.quotes.get(cardKey(name));
+        if(CardIdentity.isCard(name)&&(!CardIdentity.resolved(name)||q==null||!q.vendor.equals("Rogue Banker")))return null;
         return qExpired(q,now)||q.ambiguous||q.unit<=0?null:q;
     }
     static boolean below(Journal j,Journal.Offer o,long now){
         return meetsMinimums(valid(j,o.name(),now),o,j.vendorMargin,j.vendorProfit);
     }
     static boolean meetsMinimums(Quote q,Journal.Offer o,int percent,long minProfit){
-        if(q==null||!o.vendorEligible()||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
+        if(q==null||q.ambiguous||!o.vendorEligible()||o.own()||o.absent()||o.quantity()<=0||o.total()<=0||q.unit<=0||
            q.unit>Long.MAX_VALUE/o.quantity()||percent<0||percent>99||minProfit<0)return false;
         return o.total()<=maxAsk(q.unit*o.quantity(),percent,minProfit);
     }
@@ -100,7 +103,7 @@ final class Resale {
         var lore=stack.get(DataComponents.LORE);if(lore==null&&page==null)return;
         String name=name(stack.getHoverName().getString(128));
         if(name.isBlank()||name.length()>96)return;
-        if(page!=null)wf.art.remember(name,stack);
+        boolean card=CardIdentity.isCard(name);
         int damage=stack.getOrDefault(DataComponents.DAMAGE,0);
         if(page==null&&damage!=0)return;
         List<String> lines=new ArrayList<>();
@@ -108,9 +111,11 @@ final class Resale {
         if(lore!=null&&complete)for(var c:lore.lines()){
             var raw=c.getString(257);
             if(raw.length()>256){complete=false;break;}
-            if(raw.indexOf('ꑛ')>=0||raw.indexOf('ꜱ')>=0||CANDIDATE.matcher(raw).find()||Durability.relevant(raw))lines.add(raw);
+            if(card||raw.indexOf('ꑛ')>=0||raw.indexOf('ꜱ')>=0||CANDIDATE.matcher(raw).find()||Durability.relevant(raw))lines.add(raw);
         }
-        boolean ok=complete&&Durability.eligible(name,damage,stack.getMaxDamage(),lines);
+        if(card)name=complete?CardIdentity.key(name,lines):CardIdentity.base(name);
+        boolean ok=complete&&Durability.eligible(name,damage,stack.getMaxDamage(),lines)&&sellable(name,lines);
+        if(page!=null&&(!card||CardIdentity.resolved(name)))wf.art.remember(name,stack);
         if(page!=null)page.add(name,ok);
         if(!ok||lines.isEmpty())return;
         var model=stack.get(DataComponents.ITEM_MODEL);
@@ -158,11 +163,31 @@ final class Resale {
         }
         return page;
     }
+    static boolean sellable(String key,List<String> lines){
+        if(!CardIdentity.identifiable(key))return false;
+        boolean card=CardIdentity.resolved(key);
+        long payout=0;
+        for(String line:lines){
+            if(!card&&!CANDIDATE.matcher(line).find())continue;
+            String text=clean(line);
+            if(text.toLowerCase(Locale.ROOT).contains("unsellable"))return false;
+            if(!card)continue;
+            var vendor=BANKER.matcher(text);
+            if(!vendor.find())continue;
+            // An explicit, malformed or inconsistent footer overrides any
+            // cached quote. Do not silently fall back to yesterday's price.
+            var q=quote(List.of(text),"",0);
+            if(vendor.find()||q==null||!q.vendor.equals("Rogue Banker")||payout!=0&&q.unit!=payout)return false;
+            payout=q.unit;
+        }
+        return true;
+    }
     static void tooltip(Journal journal,Durability.Page page,String text,long time){
         var rows=text.lines().toList();
         if(rows.size()<2)return;
-        var name=name(rows.getFirst());
-        boolean ok=text.length()<=4096&&Durability.eligible(name,0,0,rows);
+        var name=CardIdentity.key(name(rows.getFirst()),rows.subList(1,rows.size()));
+        if(text.length()>4096)name=CardIdentity.base(name);
+        boolean ok=text.length()<=4096&&Durability.eligible(name,0,0,rows)&&sellable(name,rows);
         if(page!=null)page.add(name,ok);
         if(ok)learn(journal,name,quote(rows,"",time));
     }

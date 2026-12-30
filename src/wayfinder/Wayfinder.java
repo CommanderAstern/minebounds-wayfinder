@@ -426,6 +426,7 @@ public final class Wayfinder implements ClientModInitializer {
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
             if(!overlay&&active){
                 echo.message(message.getString(513),EchoMine.now());
+                if(journal!=null)journal.receipt(Sales.parse(message,System.currentTimeMillis()/1000));
                 if(prefs.on("statsEnabled")&&Minecraft.getInstance().player!=null)
                     stats.message(message.getString(1025),MiningStats.now(),Minecraft.getInstance().player.getGameProfile().name());
             }
@@ -507,6 +508,8 @@ public final class Wayfinder implements ClientModInitializer {
         journal.resaleAlerts=prefs.on("resaleAlerts");
         journal.vendorMargin=prefs.vendorMargin();
         journal.vendorProfit=prefs.vendorProfit();
+        journal.dipPercent=prefs.dipPercent();
+        journal.dipAlerts=prefs.on("ahDipAlerts");
         if(age%60==1||lastScreen!=mc.gui.screen()&&mc.gui.screen()!=null)Resale.sample(this,mc);
         if(age%10==1&&prefs.on("statsEnabled"))stats.tick(mc);
         sampleMenu(mc);

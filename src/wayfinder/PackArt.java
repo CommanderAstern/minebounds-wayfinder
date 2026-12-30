@@ -102,7 +102,7 @@ final class PackArt {
         };
     }
     ItemStack lookup(String name){
-        String key=slug(name);
+        String key=slug(CardIdentity.iconName(name));
         var icon=model("nexo",key);
         if(icon.isEmpty())icon=model("nexo",alias(key));
         if(icon.isEmpty())icon=model("minebounds","item/misc/"+key);

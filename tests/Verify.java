@@ -17,7 +17,11 @@ class Verify {
         JournalTest.run();
         AtlasMarketTest.run();
         CodexTest.slots(); // AtlasMarketTest binds the offline paper item defaults.
+        CardIdentityTest.run();
+        PriceTrendTest.run();
         ManualActionsTest.run();
+        SalesTest.run();
+        MarketFeaturesTest.run();
         EchoMineTest.run();
         ExtrasTest.run();
         GuidanceTest.run();

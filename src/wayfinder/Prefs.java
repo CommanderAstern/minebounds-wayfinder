@@ -57,6 +57,7 @@ final class Prefs {
         catch(NumberFormatException ex){return def;}
     }
     void toggle(String k){set(k,!on(k));}
+    int dipPercent(){return 10+10*num("ahDipStep",2,5);}
     int vendorMargin(){
         try{return Math.clamp(Integer.parseInt(values.getProperty("vendorMargin","0")),0,99);}
         catch(NumberFormatException ex){return 0;}

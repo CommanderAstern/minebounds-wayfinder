@@ -14,7 +14,8 @@ final class Menu extends Screen {
     static final String[] GROUPS={"Map","Enchants","Market","Timers","Settings"};
     static final String[] NAV={"filled_map","enchanted_book","gold_ingot","bell","comparator"};
     static final String[] PLANNER={"Levels","Mutations","Build","Progress"};
-    static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor"};
+    static final String[] MARKETS={"Prices","Watchlist","My listings","Below vendor","Price dips","Sales"};
+    static final String[] SHORT_MARKETS={"Prices","Watch","Mine","Vendor","Dips","Sales"};
     int marketFilter,trendRange;
     enum SettingPage {
         MAP("Map & HUD","map","Style, layout, terrain and collectibles"),
@@ -226,11 +227,12 @@ final class Menu extends Screen {
             if(active)g.fill(a,t+(palette==Theme.CLASSIC?18:17),b-2,t+19,palette.primary);
         }
         if(inMap()){layers(g);return;}
-        int n=switch(group()){case 9,7->4;default->0;};
+        int n=switch(group()){case 9->MARKETS.length;case 7->PLANNER.length;default->0;};
         for(int i=0;i<n;i++){
             int k=i,l=x+5+(w-8)*i/n,r=x+5+(w-8)*(i+1)/n;
             int id=switch(group()){case 7->i==3?8:7;default->9;};
             String label=group()==7?PLANNER[i]:MARKETS[i];
+            if(id==9&&font.width(label)>r-l-8)label=SHORT_MARKETS[i];
             boolean active=id==tab&&(id!=7||section==i)&&(id!=9||marketFilter==i);
             button(g,l,y+(wideStyle()?33:45),r-l-2,wideStyle()?20:15,label,active?(wideStyle()?palette.selected:palette.raised):palette.bg,active?(wideStyle()?palette.text:palette.gold):palette.muted,()->{
                 if(active)return;
@@ -333,16 +335,18 @@ final class Menu extends Screen {
     boolean sync;
     Routes.Preview preview;
     Walk walkPreview;
-    List<Journal.Offer> marketHistory;
+    final MarketList marketList=new MarketList();
     @Override public void tick(){
         super.tick();
-        if(tab==9&&wf.journal!=null&&marketHistory!=wf.journal.data.history){
+        if(tab==9&&wf.journal!=null&&(marketList.marketHistory!=wf.journal.data.history||marketList.marketReceipts!=wf.journal.data.receipts||
+                System.currentTimeMillis()/1000>=marketList.marketRefresh)){
             String before=choice,typed=limitBox==null?null:limitBox.getValue();
             int page=detailPage,oldIndex=options.indexOf(before);
             toolsFilter();series=null;
             if(Objects.equals(before,choice)){
                 if(typed!=null)limitBox.setValue(typed);
-                detailPage=Math.min(page,Math.max(0,groups.getOrDefault(choice,List.of()).size()-1));
+                int count=receiptsSelected()?marketList.receipts.size():groups.getOrDefault(choice,List.of()).size();
+                detailPage=Math.min(page,Math.max(0,count-1));
                 scroll(oldIndex<0?0:options.indexOf(choice)-oldIndex);
             }else offset=0;
         }
@@ -845,6 +849,12 @@ final class Menu extends Screen {
         if(g.mouseX()>=a&&g.mouseX()<a+half&&g.mouseY()>=t&&g.mouseY()<t+r-2)
             settingHelp(g,"Vendor payout minus the price of the whole stack. Both minimums must be met. Zero disables this limit.");
         t+=r;
+        switcher(g,a,t,half,r-2,"Price dip alerts","ahDipAlerts");
+        button(g,right,t,half,r-2,"Min dip   "+prefs.dipPercent()+"%",palette.raised,palette.text,
+            ()->prefs.set("ahDipStep",prefs.num("ahDipStep",2,5)%5+1));
+        if(g.mouseY()>=t&&g.mouseY()<t+r-2&&g.mouseX()>=a&&g.mouseX()<a+span)
+            settingHelp(g,"Must beat both the next recent ask and the historical estimate. The gem minimum applies to the stack.");
+        t+=r;
         g.enableScissor(a,t,a+span,bottom);
         int next=wrapped(g,"History and alerts use the listings you view. Prices may have changed since your last visit.",a+5,t+6,span-10,palette.muted);
         if(next+15<bottom)text(g,"You can still type /ah in chat.",a+5,next+5,palette.accent,span-10);
@@ -1252,7 +1262,8 @@ final class Menu extends Screen {
     int blockPage,section,detailPage,pitVariant;
     String choice="",feedback="";
     List<String> options=List.of();
-    final Map<String,List<Journal.Offer>> groups=new LinkedHashMap<>();
+    final Map<String,List<Journal.Offer>> groups=marketList.groups;
+    boolean receiptsSelected(){return marketFilter==5&&MarketList.RECEIPTS.equals(choice);}
     final Map<String,net.minecraft.world.item.ItemStack> icons=new HashMap<>(),mineIcons=new HashMap<>();
     Journal journal(){return wf.journal;}
     void toolsInit(){
@@ -1272,18 +1283,8 @@ final class Menu extends Screen {
         String term=query.toLowerCase(Locale.ROOT);
         if(tab==7)options=Book.all.stream().filter(e->(e.name()+" "+e.description()+" "+e.mutations()).toLowerCase(Locale.ROOT).contains(term)).map(Book.Enchant::name).toList();
         else{
-            groups.clear();marketHistory=journal().data.history;
-            long cutoff=System.currentTimeMillis()/1000-604800;
-            boolean bySeller=term.startsWith("@");
-            String seller=bySeller?term.substring(1).strip():"";
-            for(var o:journal().data.history.reversed()){
-                if(bySeller&&(o.listedBy().isBlank()||!o.listedBy().toLowerCase(Locale.ROOT).contains(seller)))continue;
-                if(marketFilter==3&&(o.absent()||o.seen()<cutoff+604800-1800||!Resale.below(journal(),o,cutoff+604800)))continue;
-                if(o.seen()<cutoff||marketFilter==2&&!o.own()||marketFilter==1&&!journal().data.limits.containsKey(o.name()))continue;
-                groups.computeIfAbsent(o.name(),k->new ArrayList<>()).add(o);
-            }
-            if(!bySeller&&marketFilter<2)for(var k:journal().data.limits.keySet())groups.putIfAbsent(k,List.of());
-            options=groups.keySet().stream().filter(n->bySeller||n.toLowerCase(Locale.ROOT).contains(term)).toList();
+            marketList.refresh(journal(),marketFilter,term,System.currentTimeMillis()/1000);
+            options=marketList.options;
         }
         choose(options.contains(choice)?choice:options.isEmpty()?"":options.getFirst());
     }
@@ -1312,14 +1313,28 @@ final class Menu extends Screen {
                 int side=row>=25?20:14;
                 sprite(g,book(name),a+5,t+(row-side)/2,side);pad=side+11;
             }
-            if(tab==9&&wf.art.item(g,name,a+4,t+(row-16)/2,16))pad=24;
-            text(g,(marked?"* ":"")+name,a+pad,t+4,marked?palette.gold:palette.text,rail-pad-4);
+            boolean personal=tab==9&&marketFilter==5&&name.equals(MarketList.RECEIPTS);
+            if(personal){item(g,"paper",a+4,t+(row-16)/2);pad=24;}
+            else if(tab==9&&wf.art.item(g,name,a+4,t+(row-16)/2,16))pad=24;
+            boolean card=tab==9&&CardIdentity.resolved(name);
+            String title=card?CardIdentity.row(name):name;
+            text(g,(marked?"* ":"")+title,a+pad,t+4,marked?palette.gold:palette.text,rail-pad-4);
+            if(tab==9&&hit.at(g.mouseX(),g.mouseY()))tip=CardIdentity.display(name);
             if(row>=25){
                 String sub;
                 if(tab==7){var e=book(name);sub="Tier "+e.tier()+"   /   "+e.weight()+" weight";}
+                else if(personal)sub=marketList.receipts.size()+" confirmed";
                 else{
                     var q=Resale.valid(journal(),name,System.currentTimeMillis()/1000);
-                    sub=q==null?groups.get(name).size()+" sightings"+(marked?"   /   Watching":""):q.vendor()+"  "+Book.fmt(q.unit())+" each";
+                    var group=groups.get(name);
+                    if(marketFilter==4){
+                        var d=marketList.dips.get(group.getFirst());
+                        sub=d.percent()+"% lower  /  "+Book.fmt(d.saving())+" gap";
+                    }else if(marketFilter==5)sub=group.size()+" possible";
+                    else if(marketFilter==3)sub="+"+Book.fmt(journal().gross(group.getFirst(),System.currentTimeMillis()/1000))+" gross";
+                    else if(!CardIdentity.identifiable(name))sub="Unknown edition";
+                    else sub=q==null?group.size()+" sightings"+(marked?"   /   Watching":""):q.vendor()+"  "+Book.fmt(q.unit())+" each";
+                    if(card)sub=CardIdentity.rarity(name)+"  /  "+sub;
                 }
                 if(tab==7&&journal().data.loadouts.containsKey(name)&&rail>=193)sub+="   /   "+journal().data.loadouts.get(name).used()+" slots";
                 text(g,sub,a+pad,t+16,palette.muted,rail-pad-5);
@@ -1333,6 +1348,8 @@ final class Menu extends Screen {
             if(tab==9&&groups.isEmpty())msg=switch(marketFilter){
                 case 1->"Choose an item in Prices and set a watch limit.";
                 case 3->"No profitable offers in the last 30 minutes meet both minimums ("+journal().vendorMargin+"% and "+Book.fmt(journal().vendorProfit)+" gems per listing). Adjust them in Market settings.";
+                case 4->"No qualifying dips. Needs two sellers seen within 30 minutes and five earlier price windows. Adjust limits in Market settings.";
+                case 5->"No previous sale estimates. Browse /ah to record current asking prices.";
                 case 2->"Open My Listings in /ah to sync your listings.";
                 default->"Open AH and browse listings to record prices.";
             };
@@ -1341,7 +1358,8 @@ final class Menu extends Screen {
             return;
         }
         if(tab==7)calculator(g,l,W);
-        else{limitBox.setVisible(true);market(g,l,W);}
+        else if(receiptsSelected()){limitBox.setVisible(false);sales(g,l,W);}
+        else{limitBox.setVisible(marketFilter!=5&&CardIdentity.identifiable(choice));market(g,l,W);}
     }
     Book.Enchant book(String name){
         for(var e:Book.all)if(e.name().equals(name))return e;
@@ -1603,7 +1621,7 @@ final class Menu extends Screen {
             button(g,a+W-4-(3-i)*step,b+3,step-2,14,options[i],trendRange==i?palette.selected:palette.bg,trendRange==i?palette.accent:palette.muted,()->trendRange=j);
         }
         String unit=switch(trendRange){case 1->"1h";case 2->"6h";default->"15m";};
-        text(g,W<245?"Mean / "+unit:"Mean ask per item   /   "+unit,a+6,b+6,palette.text,W-15-3*step);
+        text(g,W<265?"Low / "+unit:"Lowest ask per item   /   "+unit,a+6,b+6,palette.text,W-15-3*step);
         String hi=Book.price(series.high()),lo=Book.price(series.low());
         int pad=Math.min(W/3,Math.max(font.width(hi),font.width(lo))+12);
         int left=a+pad,right=a+W-8,top=b+25,base=b+H-18;
@@ -1629,10 +1647,10 @@ final class Menu extends Screen {
             if(i==hover){
                 g.fill(xx,top-3,xx+1,base+4,palette.muted);
                 long start=series.start()+(long)i*series.stride();
-                tip=time(start)+"  /  "+(sample==null?"No observations":Book.price(sample.mean())+" each   /   "+sample.count()+" samples");
+                tip=time(start)+"  /  "+(sample==null?"No observations":Book.price(sample.low())+" each   /   "+sample.count()+" samples");
             }
             if(sample==null)continue;
-            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(sample.mean()-series.low())/delta);
+            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(sample.low()-series.low())/delta);
             if(i>0&&points[i-1]!=null)line.line(px,py,xx,yy);
             if(Obsidian.active()&&i>0&&points[i-1]!=null){
                 // Only shade intervals with observations on both sides. Preserve gaps.
@@ -1647,7 +1665,7 @@ final class Menu extends Screen {
         line.draw(g,1.7f,palette.accent);
         for(int i=0;i<points.length;i++)if(points[i]!=null){
             int xx=left+(2*i+1)*(right-left)/(2*points.length);
-            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(points[i].mean()-series.low())/delta);
+            int yy=delta==0?(base+top)/2:base-(int)Math.round((base-top)*(points[i].low()-series.low())/delta);
             int r=i==hover?3:2;
             g.fill(xx-r,yy-r,xx+r+1,yy+r+1,i==hover?palette.gold:palette.accent);
         }
@@ -1665,17 +1683,49 @@ final class Menu extends Screen {
         }
     }
     private OfferRow[] offerRows=new OfferRow[0];
+    void sales(GuiGraphicsExtractor g,int a,int W){
+        int b=body;
+        Obsidian.panel(g,a,b,W,34,palette.panel,0xff554965);
+        text(g,"Your AH receipts   /   30 days",a+6,b+5,palette.text,W-12);
+        text(g,marketList.receiptTotal+"  •  "+marketList.receipts.size()+" sales",a+6,b+20,palette.accent,W-12);
+        b+=39;
+        if(marketList.receipts.isEmpty()){
+            wrapped(g,"Your sale receipts appear here. Older estimates are listed separately.",a+5,b+4,W-10,palette.muted);
+            detailMax=0;return;
+        }
+        int visible=Math.max(1,(bottom-b-19)/21);
+        detailMax=Math.max(0,marketList.receipts.size()-visible);
+        int first=Math.min(detailPage,detailMax);
+        for(int i=first;i<Math.min(marketList.receipts.size(),first+visible);i++,b+=21){
+            var r=marketList.receipts.get(i);
+            String name=r.name().isEmpty()?"Item unspecified":CardIdentity.display(r.name())+" x"+r.quantity();
+            String when=time(r.seen()),total=Book.fmt(r.total())+" gems";
+            int edge=a+W-6-font.width(when);
+            g.fill(a,b,a+W,b+19,i%2==0?palette.panel:palette.bg);
+            text(g,total,a+5,b+6,palette.gold,W-10);
+            int left=a+12+font.width(total);
+            if(edge-left>=6)text(g,name,left,b+6,palette.text,edge-left-4);
+            if(edge>=left)text(g,when,edge,b+6,palette.muted,a+W-edge);
+            if(g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<b+19)tip=name+"  /  "+total+"  /  "+when;
+        }
+        text(g,"Server receipts only",a+4,bottom-13,palette.muted,W-55);
+        button(g,a+W-46,bottom-17,22,16,"^",palette.raised,palette.muted,()->detail(-1));
+        button(g,a+W-22,bottom-17,22,16,"v",palette.raised,palette.muted,()->detail(1));
+    }
     void market(GuiGraphicsExtractor g,int a,int W){
         var d=journal().data;var offers=groups.get(choice);
         var stats=selectedStats;
         int b=body;
-        if(Obsidian.active()&&W>=305&&bottom-b>=256&&marketFilter!=2&&stats.getCount()>0){
+        boolean identified=CardIdentity.identifiable(choice);
+        String label=CardIdentity.display(choice);
+        String period=marketFilter==3||marketFilter==4?"30 min":"7 days";
+        if(Obsidian.active()&&W>=305&&bottom-b>=256&&marketFilter<2&&identified&&stats.getCount()>0){
             Obsidian.panel(g,a,b,W,61,palette.panel,0xff554965);
             int pad=wf.art.item(g,choice,a+7,b+8,44)?59:9;
-            text(g,choice+"    •    7 days",a+pad,b+8,palette.text,W-pad-8);
+            text(g,label+"    •    7 days",a+pad,b+8,palette.text,W-pad-8);
             int step=(W-pad-6)/3;
-            String[] names={"Mean ask","Lowest ask","Public asks"};
-            String[] values={Book.price(stats.getAverage()),Book.price(stats.getMin()),""+stats.getCount()};
+            String[] names={"Lowest ask","Mean ask","Public asks"};
+            String[] values={Book.price(stats.getMin()),Book.price(stats.getAverage()),""+stats.getCount()};
             for(int i=0;i<3;i++){
                 int u=a+pad+i*step;
                 if(i>0)g.fill(u-5,b+25,u-4,b+54,palette.hover);
@@ -1686,25 +1736,43 @@ final class Menu extends Screen {
             }
             b+=65;
         }else{
-            String summary=marketFilter==2?offers.size()+" personal listings":stats.getCount()==0?"No public asks":"Avg "+Book.price(stats.getAverage())+"   /   Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
+            String summary=switch(marketFilter){
+                case 2->offers.size()+" personal listings";
+                case 3->"Best   +"+Book.fmt(journal().gross(offers.getFirst(),System.currentTimeMillis()/1000))+" gross per stack";
+                case 4->{
+                    var dip=marketList.dips.get(offers.getFirst());
+                    yield dip.percent()+"% dip   /   Next seen "+Book.price(dip.nextAsk())+"   /   History "+Book.price(dip.historical())+" each";
+                }
+                case 5->offers.size()+" possible sales   /   Last asks only";
+                default->!identified?"Unknown edition   /   Browse again":stats.getCount()==0?"No public asks":
+                    "Low "+Book.price(stats.getMin())+"   /   "+stats.getCount()+" asks";
+            };
             g.fill(a,b,a+W,b+30,palette.panel);
             int pad=W>=225&&wf.art.item(g,choice,a+4,b+2,26)?35:5;
-            text(g,choice+"    •    7 days",a+pad,b+4,palette.accent,W-pad-5);
+            text(g,label+"    •    "+period,a+pad,b+4,palette.accent,W-pad-5);
             text(g,summary,a+pad,b+17,palette.gold,W-pad-5);b+=34;
         }
         long now=System.currentTimeMillis()/1000;
         var quote=Resale.valid(journal(),choice,now);
-        if(quote!=null&&bottom-b>=78){
-            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+Journal.age(quote.seen(),now),a+5,b,palette.accent,W-10);
+        if(quote!=null&&marketFilter!=5&&bottom-b>=78){
+            String suffix=CardIdentity.resolved(choice)?"Check rotation":Journal.age(quote.seen(),now);
+            text(g,quote.vendor()+"  "+Book.fmt(quote.unit())+" gems each   /   "+suffix,a+5,b,palette.accent,W-10);
             b+=14;
         }
-        if(!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
+        if(identified&&!query.startsWith("@")&&marketFilter<2&&bottom-b>=130&&W>=155&&stats.getCount()>0){
             int height=Math.min(Obsidian.active()?Math.clamp((bottom-b)/2,94,204):112,bottom-b-66);
             trend(g,a,b,W,height);
             b+=height+4;
         }
         if(bottom-b>96){
-            text(g,marketFilter==2?"Last status shown by the server": "Per item   /   Public asks only   /   Pages you visited",a+5,b,palette.muted,W-10);b+=15;
+            String hint=switch(marketFilter){
+                case 2->"Last status shown by the server";
+                case 3->"Sorted by stack profit before fees";
+                case 4->"Gap uses the lower of both prices • recent listings only";
+                case 5->"Previous estimates • sales unconfirmed";
+                default->"Asking prices per item   /   Hover for details";
+            };
+            text(g,hint,a+5,b,palette.muted,W-10);b+=15;
         }
         int end=bottom-35;
         g.enableScissor(a,b,a+W,end);
@@ -1715,31 +1783,42 @@ final class Menu extends Screen {
         for(int slot=0;slot<visible;slot++,b+=19){
             var o=offers.get(first+slot);
             g.fill(a,b,a+W,b+17,slot%2==0?palette.panel:palette.bg);
-            boolean below=Resale.meetsMinimums(quote,o,journal().vendorMargin,journal().vendorProfit);
+            boolean below=now-o.seen()<1800&&Resale.meetsMinimums(quote,o,journal().vendorMargin,journal().vendorProfit);
             if(below)g.fill(a,b,a+2,b+17,palette.accent);
             var line=OfferRow.prepare(offerRows[slot],o,quote,W,below,now);
             offerRows[slot]=line;
             String title=line.title(),tail=line.tail();
+            var dip=marketList.dips.get(o);
+            if(dip!=null)tail="-"+dip.percent()+"%   /   "+Book.fmt(dip.saving())+" gap";
+            if(marketFilter==5)tail="#"+o.rank().place()+" / "+o.rank().size()+" sellers";
             int tw=font.width(tail);
-            if(g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)&&tw+font.width(title)+18>W){
-                String full=title+"   /   "+tail;
+            if(g.mouseX()>=a&&g.mouseX()<a+W&&g.mouseY()>=b&&g.mouseY()<Math.min(end,b+17)){
+                String full=title+"   /   "+tail+"   /   "+time(o.seen());
+                if(dip!=null)full+="   /   Next seen "+Book.price(dip.nextAsk())+"   /   History "+Book.price(dip.historical())+" ("+dip.windows()+" windows)";
+                if(o.possibleSale())full+="   /   Possible sale, expiry or withdrawal";
+                if(below&&W<=210)full+="   /   "+Resale.profitLabel(quote,o);
                 g.setTooltipForNextFrame(Component.literal(full),g.mouseX(),g.mouseY());
             }
             text(g,title,a+5,b+5,o.absent()?palette.muted:below||cap!=null&&o.unit()<=cap?palette.accent:palette.text,W-tw-15);
             text(g,tail,a+W-tw-6,b+5,o.own()?palette.gold:palette.muted,tw);
         }
         detailMax=Math.max(0,offers.size()-1);g.disableScissor();
-        String alert=cap!=null?"Watching <= "+Book.price(cap)+" each":"Set max price per item";
+        String alert=marketFilter==5?"Possible sales only":!identified?"Edition unknown":cap!=null?"Watching <= "+Book.price(cap)+" each":"Set max price per item";
         text(g,feedback.isEmpty()?alert:feedback,a+4,bottom-30,palette.gold,W-50);
         button(g,a+W-46,bottom-33,22,14,"^",palette.raised,palette.muted,()->detail(-1));
         button(g,a+W-22,bottom-33,22,14,"v",palette.raised,palette.muted,()->detail(1));
+        if(marketFilter==5||!identified){
+            text(g,marketFilter==5?"Could also expire or be removed":"View the card in /ah to identify it",a+4,bottom-13,palette.muted,W-(cap!=null&&marketFilter!=5?50:8));
+            if(!identified&&cap!=null&&marketFilter!=5)button(g,a+W-41,bottom-17,41,17,"Off",palette.panel,palette.gold,()->{journal().limit(choice,0);toolsFilter();});
+            return;
+        }
         Obsidian.panel(g,a,bottom-17,W-99,17,palette.raised,0xff625776);
         button(g,a+W-97,bottom-17,54,17,"Watch",palette.primary,palette.onPrimary(),()->{
             try{
                 double value=Double.parseDouble(limitBox.getValue().replace(",",""));
                 if(value<=0||!Double.isFinite(value)||value>1e16)throw new NumberFormatException();
                 journal().limit(choice,value);feedback="";
-                if(stats.getCount()>0&&stats.getMin()<=value)journal().notify("AH • "+choice+" seen at "+Book.price(stats.getMin())+" each");
+                if(stats.getCount()>0&&stats.getMin()<=value)journal().notify("AH • "+label+" seen at "+Book.price(stats.getMin())+" each");
             }catch(NumberFormatException ex){feedback="Enter a positive price";}
         });
         button(g,a+W-41,bottom-17,41,17,"Off",palette.panel,palette.gold,()->{journal().limit(choice,0);limitBox.setValue("");feedback="";});

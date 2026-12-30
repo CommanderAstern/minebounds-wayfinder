@@ -58,17 +58,48 @@ final class Durability {
     // tooltip is missing or duplicated, don't guess which copy is worn.
     static final class Page {
         private final Map<String,List<Boolean>> checks=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        private record Card(String key,boolean ok){}
+        private final Map<String,List<Card>> cards=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         boolean failed;
         void add(String name,boolean eligible){
+            if(CardIdentity.isCard(name)){
+                cards.computeIfAbsent(CardIdentity.base(name),k->new ArrayList<>()).add(new Card(name,eligible));
+                return;
+            }
             checks.computeIfAbsent(name,k->new ArrayList<>()).add(eligible);
         }
         void apply(List<Journal.Offer> offers){
             if(offers.isEmpty())return;
             var counts=new TreeMap<String,Integer>(String.CASE_INSENSITIVE_ORDER);
-            for(var o:offers)counts.merge(o.name(),1,Integer::sum);
+            for(var o:offers)counts.merge(CardIdentity.base(o.name()),1,Integer::sum);
             var position=new TreeMap<String,Integer>(String.CASE_INSENSITIVE_ORDER);
+            var conflicts=new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+            for(var o:offers)if(CardIdentity.isCard(o.name())){
+                String base=CardIdentity.base(o.name());
+                var list=cards.get(base);
+                if(!o.vendorEligible())conflicts.add(base);
+                if(list==null)continue;
+                int index=position.merge(base,1,Integer::sum)-1;
+                if(list.size()!=counts.get(base)&&(counts.get(base)!=1||!list.stream().allMatch(list.getFirst()::equals))
+                    ||CardIdentity.resolved(o.name())&&!o.name().equals(list.get(Math.min(index,list.size()-1)).key))
+                    conflicts.add(base);
+            }
+            position.clear();
             for(int i=0;i<offers.size();i++){
                 var o=offers.get(i);
+                if(CardIdentity.isCard(o.name())){
+                    String base=CardIdentity.base(o.name());
+                    var list=cards.get(base);
+                    boolean eligible=!failed&&!conflicts.contains(base);
+                    String key=eligible?o.name():base;
+                    if(list!=null&&eligible){
+                        int index=position.merge(base,1,Integer::sum)-1;
+                        Card tip=list.get(index);
+                        key=tip.key;eligible=tip.ok;
+                    }
+                    offers.set(i,o.identified(key,o.ordinal(),eligible&&CardIdentity.resolved(key)));
+                    continue;
+                }
                 var flags=checks.get(o.name());
                 if(failed)offers.set(i,o.checked(false));
                 else if(flags!=null){

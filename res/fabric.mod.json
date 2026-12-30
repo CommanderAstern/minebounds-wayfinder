@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "mb_wayfinder",
-  "version": "1.9.9",
+  "version": "1.10.0",
   "name": "Wayfinder for MineBounds (Unofficial)",
   "description": "Plan routes on a 2.5D map, look up recipes in the inventory Codex, track upgrades and compare auction prices from pages you browse. Independent fan project.",
   "license": "MIT",

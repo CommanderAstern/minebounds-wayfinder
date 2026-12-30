@@ -18,7 +18,7 @@
   <a href="README.txt">Player guide</a>
 </p>
 
-> **New in 1.9.7** · Jump to the auction house with **Open AH** or check a block goal with **Open Enchants**. Use **Read XP** and **Read gems** to measure your mining session. Hover over **ⓘ** in Market, Enchants or Stats for tips.
+> **New in 1.10.0** · Double-click the Codex search box to highlight items in a chest. Look up cards by printed number, compare the lowest unit prices in **Market**, and see your confirmed sales under **Sales → Your receipts**.
 
 ![The 2.5D map with Gemstone Grotto selected, mine filters on the left and Navigate at the bottom](docs/images/atlas.jpg)
 
@@ -194,7 +194,9 @@ Select **Open AH** or type `/ah` to open the auction house. Choose your search, 
 
 Use **Market** or `/wf ah` to view saved unit prices over **6 hours, 24 hours or 7 days**. Search `@name` for a seller, or select an item, enter a maximum unit price and choose **Watch**.
 
-- **Asking prices** reflect observed offers. A listing can move between pages, expire or be withdrawn. Its absence gives no proof of a sale.
+- **Prices** shows the lowest asking price per item in each 15-minute window. A stack of four listed at 2,000 gems counts as 500 gems per item. Cards have separate histories by number and rarity. Revisit older listings to identify an edition.
+- **Price dips** compares the cheapest offer with both its price history and the next lowest listing seen in the last 30 minutes. It requires two sellers. Check other pages and fees before buying.
+- **Sales** shows up to 512 of your confirmed receipts from the last 30 days. Older estimates stay separate. A missing listing may have expired or been withdrawn.
 - **Below vendor** compares a listing with gem quotes learned from Collector, Black Market and Rogue Banker tooltips. Under **Settings → Market**, set a minimum percentage and a minimum gem profit for the entire listing. Both must pass. Check variants and fees before buying.
 - **Example.** Three cards worth 2,000 gems each give a 6,000-gem payout. With a 2,000-gem minimum and a 0% margin setting, the highest qualifying total price is 4,000 gems.
 
@@ -216,7 +218,7 @@ Open **Timers** or `/wf alerts` and select **Show all enabled timers** to see ev
 | Codex is missing or too wide | Enable **Settings → Codex**. Try `/wf codex` and reset width to **Auto**. |
 | A route stops at the edge of loaded terrain | Follow checked steps as more terrain loads. Check elevation before following an estimated segment. |
 | A quest is missing | After joining, open its **Modify → Upgrades** screen again and check for a block requirement. |
-| A price chart has gaps | Browse more auction pages. Empty periods have no recorded samples. |
+| A price chart has gaps | Browse more auction pages. Gaps mean there is no reliable low for that period. |
 
 ### License
 

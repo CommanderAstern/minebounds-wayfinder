@@ -1,4 +1,4 @@
-WAYFINDER FOR MINEBOUNDS (UNOFFICIAL)   /   1.9.9
+WAYFINDER FOR MINEBOUNDS (UNOFFICIAL)   /   1.10.0
 
 A client-side Fabric add-on for Minecraft Java 26.4.1.
 Independent fan project. MineBounds does not develop or endorse Wayfinder.
@@ -9,11 +9,11 @@ INSTALL IN PRISM
 1. Select a Minecraft 26.4.1 instance and choose Edit > Version.
    Use Fabric Loader 0.20.1 and Java 25.
 2. In Mods, install Fabric API 0.170.0+26.4.1 for that game version.
-3. Add Wayfinder-1.9.9.jar to Mods. Replace any older Wayfinder JAR.
+3. Add Wayfinder-1.10.0.jar to Mods. Replace any older Wayfinder JAR.
 4. Launch and join minebounds.com or a subdomain such as play.minebounds.com.
    Press M or type /wf. Remap Wayfinder in Controls if M is already in use.
 
-TOOLS IN 1.9.9
+TOOLS IN 1.10.0
 
 LOW POWER
 Open M > Settings > Map & HUD > Low power for smaller terrain textures,
@@ -109,7 +109,7 @@ expand it. The minus or plus beside search folds or opens every category.
 Mine letters sort A to Z. Other sections show nearby results first. Right-click
 a pin, a row or the terrain for a route preview. Click Navigate to follow it.
 Enchants groups Levels, Mutations, Build and Progress. Market has Prices,
-Watchlist, My listings and Below vendor. Timers controls mine alerts.
+Watchlist, My listings, Below vendor, Price dips and Sales. Timers controls mine alerts.
 Settings controls the HUD and map. Press M to show an active destination.
 
 M > Settings > Echo controls the Echo Mine HUD. Choose In cave (default),
@@ -169,14 +169,31 @@ When you close the auction house, it leaves your filters alone.
 To refresh a price, view that item's listings again.
 
 Prices are observations at different times. Listings can shift between
-pages. The Prices and Watchlist charts show mean public asking prices per item.
+pages. The Prices and Watchlist charts show the lowest public ask per item
+in each interval. A stack of four at 2,000 counts as 500 per item.
 Choose 6h, 24h or 7d. Hover a point for its local time and sample count.
 Each public listing contributes its unit price once per 15-minute window.
-Blank periods have no samples. Older data uses the last recorded sighting.
+The chart leaves gaps where an exact low cannot be recovered. The first
+load preserves exact legacy single asks and fully reconstructible windows.
+The first migration keeps the old journal alongside it as .pre-market.bak.
 The most recent window can be incomplete. Price charts keep up to
 65,536 item samples across all windows. These are not sale prices.
 
 Open Settings > Market to adjust alerts and minimum profit.
+The Price dips tab compares the cheapest unit ask with the next lowest listing
+seen in the last 30 minutes and a historical estimate for the same item.
+It needs two different sellers. The lower comparison price determines
+the percentage and the stack gap. Other pages may have cheaper offers.
+Check the current competition in /ah before buying. The gap excludes
+fees and does not predict a sale.
+Adjust the minimum drop from 20% to 60% (default 30%). The flat gem
+minimum applies to the whole stack. Turning off Price dip alerts keeps the tab available.
+Five earlier 15-minute windows, recent observations and at least two
+sellers near the reference are required. The check filters out volatile
+prices and small changes. With 40 or more historical examples it uses
+the 16 most similar price patterns from your own journal to estimate a
+low ask. It can lower the reference below the latest low and recent
+median. A dip indicates a price difference, with no assurance of resale.
 Settings > Dev previews a watchlist or vendor alert on the left HUD for
 nine seconds. Test alerts never send a command or add a price.
 Settings > Fun > ranka only mode hides new MEMBER chat messages locally.
@@ -184,8 +201,9 @@ This optional filter is off by default and uses the current rank badge.
 Vendor alerts compare public asks per unit with gem sell values shown
 in Collector, Black Market or Rogue Banker tooltips. Visit the vendor, view items
 in your inventory or browse /ah to learn values. Vendor alerts work only
-as you browse. Below vendor lists matches seen in the last 30 minutes.
-Quotes expire after a day.
+as you browse. Below vendor lists matches seen in the last 30 minutes,
+highest gross stack profit first. Quotes expire after a day. Check the
+Rogue Banker rotation before buying.
 Vendor alerts and Below vendor skip damaged items. For gear with a known
 durability limit, Wayfinder must be able to verify full durability.
 Earlier listings stay in history. View the listings again to check their
@@ -204,9 +222,12 @@ Conflicting quotes are skipped. Check the exact item, currency, quantity
 and sale conditions before buying. Gross difference excludes fees.
 Item and mob artwork uses the active server pack when available. Some
 variants share a head model. Missing models use basic markers or text.
-Market uses the supplied item model when available. Saved card and pack
-names without rarity use standard artwork. The icon alone cannot confirm
-a listing's rarity. Prices and watches still use the original name.
+Set One cards have separate prices, quotes, watches and icons by subject,
+rarity and MB01 card number. Search for 07/67 MB01 or Villager Common. The
+printed number and rarity must agree. Unknown editions stay in history
+without contributing to the chart, opportunity lists or alerts. View
+the listing again and set a watch on the edition you want. Card packs
+remain separate.
 
 Select an item and enter a maximum price per unit,
 then Watch. Matching public asks trigger a HUD alert.
@@ -216,15 +237,20 @@ rolls can share a name. Prices are not verified sales. Listings with
 the same name, seller, quantity and price may merge when revisited.
 The history uses up to 3,000 sightings within seven days. Personal
 listings retain the last status actually shown in My Listings.
-An offer can move between pages, expire or be withdrawn. The time shown
-is when you last saw the offer. Leaving a page does not mark its offers
-as missing or sold.
+Market > Sales > Your receipts shows your own AH sale messages recorded
+while the mod was running. Only explicit receipts contribute to that
+total. An item name requires an unambiguous hover. Sales displays up to 512 receipts
+from the last 30 days.
+Older journals may still show possible public sales. These historical
+estimates never enter your totals. Browsing no longer marks unseen
+listings as missing. Offers can move between pages, expire or be
+withdrawn. The time shown is when you last saw the offer.
 
 Quest, auction summaries and limits stay in config/wayfinder/journal-
 <player UUID>.json. Menu readings and mutation summaries are processed locally.
 New public offers include the displayed seller name. Search @name in
 Prices to filter by seller. Historical fingerprints cannot recover names.
-The seller is the person who listed an item. Browse cannot verify a sale.
+The seller is the person who listed an item. Browsing cannot verify a sale.
 Keep the config folder and game logs private. Share the release ZIP or JAR
 only. Journal files can identify your account, sellers and upgrade activity.
 Wayfinder saves no raw dialogs or chat. Server UI changes can
